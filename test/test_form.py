@@ -10,6 +10,7 @@ from ufl import (
     Form,
     FormSum,
     FunctionSpace,
+    Matrix,
     Mesh,
     SpatialCoordinate,
     TestFunction,
@@ -281,3 +282,13 @@ def test_matmul_only_acts(mass):
             mass @ operand
     with pytest.raises(TypeError):
         mass @ 2
+
+
+def test_matmul_composes_bilinear_forms(mass):
+    V = mass.arguments()[0].ufl_function_space()
+    stiffness = inner(grad(TrialFunction(V)), grad(TestFunction(V))) * dx
+    # An operator from the dual space to the primal space, such as an inverse.
+    inverse = Matrix(V.dual(), V.dual())
+    product = mass @ inverse @ stiffness
+    assert product == Action(Action(mass, inverse), stiffness)
+    assert product.arguments() == (TestFunction(V), TrialFunction(V))
