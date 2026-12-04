@@ -243,8 +243,12 @@ class BaseForm(metaclass=UFLType):
         return NotImplemented
 
     def __matmul__(self, coefficient):
-        """Take the action of this form on a function."""
-        if not isinstance(coefficient, Expr):
+        """Take the action of this form on a function, or compose it with another form.
+
+        For bilinear forms ``A`` and ``B``, ``A @ B`` is ``Action(A, B)``, the
+        product of their operators.
+        """
+        if not isinstance(coefficient, Expr | BaseForm):
             return NotImplemented
         if not isinstance(coefficient, FormArgument | BaseForm):
             raise TypeError(
