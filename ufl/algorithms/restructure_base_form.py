@@ -402,7 +402,9 @@ class BaseFormRestructurer(DAGTraverser):
     @DAGTraverser.postorder
     def _(self, o: Adjoint, form: BaseForm) -> Expr | BaseForm:
         """Swap argument numbers for the Adjoint of a base form operator."""
-        is_row = _rank(form) == 1 and form.arguments()[0].number() > 0
+        is_row = (
+            isinstance(form, BaseForm) and _rank(form) == 1 and form.arguments()[0].number() > 0
+        )
         if is_row:
             if isinstance(form, FormSum):
                 return self.column_sum(form.components(), form.weights())
@@ -472,6 +474,11 @@ class BaseFormRestructurer(DAGTraverser):
         if isinstance(right, FormSum) and _rank(right) > 1 and left_is_rank_one:
             # x^H (c A + d B) = c x^H A + d x^H B
             rows = [Action(left, A) for A in right.components()]
+            if not any(isinstance(row, BaseForm) for row in rows):
+                # The Action of x on a Coargument is x, which is already the column,
+                # so the weights conjugate as in column_sum. A FormSum cannot hold
+                # these expressions.
+                return self(sum(Conj(w) * row for row, w in zip(rows, right.weights())))
             return self(FormSum(*zip(rows, right.weights())))
 
         # An operator is linear in its argument slots. The dual slot takes any

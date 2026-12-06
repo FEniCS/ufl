@@ -386,6 +386,22 @@ def test_adjoint_row_sum_weights(V1, V2):
     assert restructure_base_form(Adjoint(Action(x, FormSum((A, 2j))))) == expected
 
 
+def test_action_coargument_sum(V1):
+    # x^H (2 I) = 2 x, where the Coargument I is the identity on V1*.
+    x = Coefficient(V1)
+    identity = Coargument(V1.dual(), 1)
+    assert restructure_base_form(Action(x, FormSum((identity, 2.0)))) == 2.0 * x
+
+
+@pytest.mark.parametrize("weight", [2.0, 2j])
+def test_adjoint_coargument_sum_weights(V1, weight):
+    # (w x^H I)^H = conj(w) x, where the Coargument I is the identity on V1*.
+    x = Coefficient(V1)
+    identity = Coargument(V1.dual(), 1)
+    restructured = restructure_base_form(Adjoint(Action(x, FormSum((identity, weight)))))
+    assert restructured == conj(as_ufl(weight)) * x
+
+
 def test_adjoint_composed_row_sum_weights(V1, V2):
     # Forms compose with x, and their weights conjugate as those of a Matrix do.
     x = Coefficient(V1)
