@@ -9,6 +9,7 @@
 # Modified by Anders Logg, 2009-2010.
 # Modified by Johan Hake, 2010.
 
+import math
 from itertools import chain
 
 from ufl.algorithms.traversal import iter_expressions
@@ -19,7 +20,8 @@ from ufl.core.base_form_operator import BaseFormOperator
 from ufl.core.expr import Expr
 from ufl.core.terminal import Terminal
 from ufl.corealg.traversal import traverse_unique_terminals, unique_pre_traversal
-from ufl.domain import Mesh
+from ufl.domain import AbstractDomain, Mesh
+from ufl.finiteelement import AbstractFiniteElement
 from ufl.form import BaseForm, Form
 from ufl.geometry import GeometricQuantity
 from ufl.utils.sorting import sorted_by_count, topological_sorting
@@ -279,6 +281,44 @@ def extract_sub_elements(elements):
     if not sub_elements:
         return tuple(elements)
     return (*elements, *extract_sub_elements(sub_elements))
+
+
+def extract_component_element(
+    element: AbstractFiniteElement, domain: AbstractDomain, component: int
+) -> AbstractFiniteElement:
+    """Extract the sub-element holding a flat physical component of an element.
+
+    Recurses into sub-elements that tile the physical value of the
+    element, as those of mixed and blocked elements do. Sizes are
+    physical, so a Piola-mapped sub-element on a manifold is counted with
+    its physical, not reference, value size. An element whose
+    sub-elements do not tile its value, e.g. a symmetric element, is
+    returned whole.
+
+    Args:
+        element: The element.
+        domain: The domain of the element, a mesh sequence for an
+            element on one.
+        component: Flat index into the physical value of the element.
+
+    Returns:
+        The sub-element holding the component, or ``element`` if it has
+        no sub-elements tiling its value.
+    """
+    if element.num_sub_elements == 0:
+        return element
+    domains = list(domain.iterable_like(element))
+    sizes = [
+        math.prod(e.pullback.physical_value_shape(e, d))
+        for e, d in zip(element.sub_elements, domains)
+    ]
+    if sum(sizes) != math.prod(element.pullback.physical_value_shape(element, domain)):
+        return element
+    for e, d, size in zip(element.sub_elements, domains, sizes):
+        if component < size:
+            return extract_component_element(e, d, component)
+        component -= size
+    raise IndexError(f"Component out of range for {element}.")
 
 
 def sort_elements(elements):
