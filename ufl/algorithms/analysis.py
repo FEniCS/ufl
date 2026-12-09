@@ -284,7 +284,7 @@ def extract_sub_elements(elements):
 
 
 def extract_component_element(
-    element: AbstractFiniteElement, domain: AbstractDomain, component: int
+    element: AbstractFiniteElement, domain: AbstractDomain | None, component: int
 ) -> AbstractFiniteElement:
     """Extract the sub-element holding a flat physical component of an element.
 
@@ -298,7 +298,8 @@ def extract_component_element(
     Args:
         element: The element.
         domain: The domain of the element, a mesh sequence for an
-            element on one.
+            element on one, or ``None`` for a function space without a
+            domain.
         component: Flat index into the physical value of the element.
 
     Returns:
@@ -307,12 +308,20 @@ def extract_component_element(
     """
     if element.num_sub_elements == 0:
         return element
-    domains = list(domain.iterable_like(element))
-    sizes = [
-        math.prod(e.pullback.physical_value_shape(e, d))
-        for e, d in zip(element.sub_elements, domains)
-    ]
-    if sum(sizes) != math.prod(element.pullback.physical_value_shape(element, domain)):
+    if domain is None:
+        # A function space without a domain can only hold identity
+        # pullbacks, for which physical and reference sizes coincide.
+        domains = [None] * element.num_sub_elements
+        sizes = [e.reference_value_size for e in element.sub_elements]
+        total = element.reference_value_size
+    else:
+        domains = list(domain.iterable_like(element))
+        sizes = [
+            math.prod(e.pullback.physical_value_shape(e, d))
+            for e, d in zip(element.sub_elements, domains)
+        ]
+        total = math.prod(element.pullback.physical_value_shape(element, domain))
+    if sum(sizes) != total:
         return element
     for e, d, size in zip(element.sub_elements, domains, sizes):
         if component < size:
