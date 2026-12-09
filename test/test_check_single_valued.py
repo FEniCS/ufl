@@ -32,7 +32,10 @@ from ufl.sobolevspace import L2
 
 # Entity dimension of ridges and peaks of a tetrahedral mesh
 entity_dims = pytest.mark.parametrize("entity_dim", [1, 0], ids=["ridge", "peak"])
-multi_valued = pytest.raises(ValueError, match="not single-valued on the integration entities")
+
+
+def multi_valued():
+    return pytest.raises(ValueError, match="not single-valued on the integration entities")
 
 
 def dg_element(cell, degree):
@@ -56,7 +59,7 @@ def test_discontinuous_function(entity_dim, as_argument):
     domain = Mesh(LagrangeElement(tetrahedron, 1, (3,)))
     V = FunctionSpace(domain, dg_element(tetrahedron, 1))
     f = TestFunction(V) if as_argument else Coefficient(V)
-    with multi_valued:
+    with multi_valued():
         check_single_valued(f, entity_dim)
 
 
@@ -71,7 +74,7 @@ def test_derivative(entity_dim, derivative_of, as_argument):
     domain = Mesh(LagrangeElement(tetrahedron, 1, (3,)))
     V = FunctionSpace(domain, LagrangeElement(tetrahedron, 1))
     u = TestFunction(V) if as_argument else Coefficient(V)
-    with multi_valued:
+    with multi_valued():
         check_single_valued(derivative_of(u), entity_dim)
 
 
@@ -83,7 +86,7 @@ def test_derivative(entity_dim, derivative_of, as_argument):
 )
 def test_cell_geometry(entity_dim, quantity):
     domain = Mesh(LagrangeElement(tetrahedron, 1, (3,)))
-    with multi_valued:
+    with multi_valued():
         check_single_valued(quantity(domain), entity_dim)
 
 
@@ -99,11 +102,11 @@ def test_mixed_components(entity_dim):
     u, p = split(w)
     v, _ = TestFunctions(W)
     check_single_valued(inner(u, v), entity_dim)
-    with multi_valued:
+    with multi_valued():
         check_single_valued(p * v[0], entity_dim)
-    with multi_valued:
+    with multi_valued():
         check_single_valued(grad(u)[0, 0] * v[0], entity_dim)
-    with multi_valued:
+    with multi_valued():
         check_single_valued(dot(w, w) * v[0], entity_dim)
 
 
@@ -116,9 +119,9 @@ def test_interpolate(entity_dim):
     DG1 = FunctionSpace(domain, dg_element(tetrahedron, 1))
     u = Coefficient(P1)
     check_single_valued(Interpolate(u, P2), entity_dim)
-    with multi_valued:
+    with multi_valued():
         check_single_valued(Interpolate(u, DG1), entity_dim)
-    with multi_valued:
+    with multi_valued():
         check_single_valued(Interpolate(grad(u)[0], P1), entity_dim)
 
 
@@ -130,21 +133,19 @@ def test_partial_domain():
     f = Coefficient(FunctionSpace(sub_domain, LagrangeElement(tetrahedron, 1)))
     check_single_valued(f * v, 1)
     check_single_valued(v, 1, partial_domains=[sub_domain])
-    with multi_valued:
+    with multi_valued():
         check_single_valued(f * v, 1, partial_domains=[sub_domain])
-    with multi_valued:
+    with multi_valued():
         check_single_valued(SpatialCoordinate(sub_domain)[0] * v, 1, partial_domains=[sub_domain])
 
 
-@pytest.mark.parametrize(
-    "integrand", [lambda f: f, lambda f: grad(f)[0]], ids=["function", "grad"]
-)
+@pytest.mark.parametrize("integrand", [lambda f: f, lambda f: grad(f)[0]], ids=["function", "grad"])
 def test_entity_mesh(integrand):
     """A mesh whose cells are the entities gives each entity one cell."""
     edge_domain = Mesh(LagrangeElement(interval, 1, (3,)))
     f = Coefficient(FunctionSpace(edge_domain, dg_element(interval, 1)))
     check_single_valued(integrand(f), 1)
-    with multi_valued:
+    with multi_valued():
         check_single_valued(integrand(f), 0)
 
 
@@ -153,5 +154,5 @@ def test_lower_dimensional_mesh():
     vertex_domain = Mesh(LagrangeElement(vertex, 1, (3,)))
     f = Coefficient(FunctionSpace(vertex_domain, LagrangeElement(vertex, 1)))
     check_single_valued(f, 0)
-    with multi_valued:
+    with multi_valued():
         check_single_valued(f, 1)
