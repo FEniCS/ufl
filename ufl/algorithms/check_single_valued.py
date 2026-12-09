@@ -22,7 +22,7 @@ from ufl.algorithms.analysis import extract_component_element_and_domain
 from ufl.algorithms.apply_algebra_lowering import apply_algebra_lowering
 from ufl.algorithms.apply_derivatives import apply_derivatives
 from ufl.corealg.dag_traverser import DAGTraverser
-from ufl.domain import AbstractDomain, Mesh, MeshSequence, extract_unique_domain
+from ufl.domain import AbstractDomain, Mesh, MeshSequence, extract_domains, extract_unique_domain
 from ufl.sobolevspace import H1
 from ufl.utils.indexflattening import flatten_multiindex, shape_to_strides
 from ufl.utils.sequences import product
@@ -40,6 +40,12 @@ class SingleValuedChecker(DAGTraverser):
     - multi-valued: derivatives, cell and facet geometry, cell and facet
       averages, and functions not in H1.
 
+    The Jacobian determinant of a facet or ridge is intrinsic to it, so it
+    is single-valued on the facets or ridges respectively. A coordinate
+    derivative is single-valued if its integrand and direction are: a
+    function in H1 moves with the mesh, and the derivative of the scaling
+    of an entity measure is a tangential derivative of the direction.
+
     Arguments follow the rule for coefficients. A fixed component of a
     function is judged by the sub-element holding it, on its own mesh for
     a function on a mesh sequence. An interpolation or other base form
@@ -47,11 +53,11 @@ class SingleValuedChecker(DAGTraverser):
     and argument slots are single-valued, as it may be evaluated cell by
     cell.
 
-    Any quantity on a mesh of the same topological dimension as the
-    entities is single-valued, since each entity is one of its cells.
-    Any quantity on a mesh of lower dimension, which an entity meets in
-    several cells, on a partial domain, or on a whole mesh sequence is
-    multi-valued.
+    Any quantity on a partial domain, on a mesh of lower dimension than
+    the entities, which an entity meets in several cells, on a whole mesh
+    sequence or on several meshes is multi-valued. Otherwise, any quantity
+    on a mesh of the same topological dimension as the entities is
+    single-valued, since each entity is one of its cells.
 
     The expression must have its algebra lowered and derivatives applied.
     """
@@ -69,20 +75,35 @@ class SingleValuedChecker(DAGTraverser):
         self._entity_dim = entity_dim
         self._partial_domains = tuple(partial_domains)
 
-    def _check(
-        self, o: ufl.classes.Expr, single_valued: bool, domain: AbstractDomain | None = None
-    ) -> None:
-        """Raise unless ``o`` is single-valued.
+    def _check(self, o: ufl.classes.Expr, single_valued: bool) -> None:
+        """Raise unless ``o``, on the domain it is defined on, is single-valued.
 
         Args:
             o: The expression.
             single_valued: Whether ``o`` is single-valued on its domain.
-            domain: The domain of ``o``, by default the one it is defined on.
         """
-        if domain is None:
-            domain = extract_unique_domain(o, expand_mesh_sequence=False)
-        if isinstance(domain, MeshSequence):
-            # Judged by its components where it can be, see the handlers
+        domains = extract_domains(o, expand_mesh_sequence=False)
+        if len(domains) > 1:
+            self._check_on(o, False, None)
+        else:
+            self._check_on(o, single_valued, domains[0] if domains else None)
+
+    def _check_on(
+        self, o: ufl.classes.Expr, single_valued: bool, domain: AbstractDomain | None
+    ) -> None:
+        """Raise unless ``o``, on ``domain``, is single-valued.
+
+        Args:
+            o: The expression.
+            single_valued: Whether ``o`` is single-valued on ``domain``.
+            domain: The domain of ``o``, or None if it has none.
+        """
+        if domain is not None and domain in self._partial_domains:
+            single_valued = False
+        elif isinstance(domain, MeshSequence):
+            # Only a coefficient or argument on a mesh sequence, or a fixed
+            # component of one, is judged by its components on their own
+            # meshes, see their handlers
             single_valued = False
         elif domain is not None and domain.topological_dimension == self._entity_dim:
             # Each entity is one cell of a mesh of its own dimension
@@ -90,7 +111,7 @@ class SingleValuedChecker(DAGTraverser):
         elif domain is not None and domain.topological_dimension < self._entity_dim:
             # A lower-dimensional mesh has several cells on an entity
             single_valued = False
-        if single_valued and domain not in self._partial_domains:
+        if single_valued:
             return
         raise ValueError(
             f"{o} is not single-valued on the integration entities: its value depends on "
@@ -117,13 +138,32 @@ class SingleValuedChecker(DAGTraverser):
     @process.register(ufl.classes.Constant)
     @process.register(ufl.classes.QuadratureWeight)
     @process.register(ufl.classes.ReferenceCellVolume)
+    @process.register(ufl.classes.ReferenceFacetVolume)
+    @process.register(ufl.classes.ReferenceRidgeVolume)
     def _(self, o: ufl.classes.Terminal) -> None:
+        return None
+
+    @process.register(ufl.classes.FacetJacobianDeterminant)
+    @process.register(ufl.classes.RidgeJacobianDeterminant)
+    def _(self, o: ufl.classes.GeometricQuantity) -> None:
+        codim = 1 if isinstance(o, ufl.classes.FacetJacobianDeterminant) else 2
+        domain = cast(Mesh, extract_unique_domain(o))
+        self._check(o, domain.topological_dimension - codim == self._entity_dim)
+
+    @process.register(ufl.classes.Derivative)
+    def _(self, o: ufl.classes.Derivative) -> None:
+        # Other derivatives are removed by apply_derivatives
+        self._check(o, False)
+
+    @process.register(ufl.classes.CoordinateDerivative)
+    @DAGTraverser.postorder
+    def _(self, o: ufl.classes.CoordinateDerivative, *operands) -> None:
         return None
 
     @process.register(ufl.classes.SpatialCoordinate)
     def _(self, o: ufl.classes.SpatialCoordinate) -> None:
         domain = cast(Mesh, extract_unique_domain(o))
-        self._check(o, domain.ufl_coordinate_element() in H1)
+        self._check(o, domain.ufl_coordinate_element().sobolev_space <= H1)
 
     @process.register(ufl.classes.Grad)
     @process.register(ufl.classes.ReferenceGrad)
@@ -139,21 +179,21 @@ class SingleValuedChecker(DAGTraverser):
     def _(self, o: ufl.classes.Coefficient | ufl.classes.Argument) -> None:
         domain = extract_unique_domain(o, expand_mesh_sequence=False)
         if not isinstance(domain, MeshSequence):
-            self._check(o, o.ufl_element() in H1, domain)
+            self._check_on(o, o.ufl_element().sobolev_space <= H1, domain)
             return
         # Each component on the mesh of its sub-element
         for component in range(product(o.ufl_shape)):
             element, mesh = extract_component_element_and_domain(o.ufl_element(), domain, component)
-            self._check(o, element in H1, mesh)
+            self._check_on(o, element.sobolev_space <= H1, mesh)
 
     @process.register(ufl.classes.BaseFormOperator)
     def _(self, o: ufl.classes.BaseFormOperator) -> None:
         element = o.ufl_element()
-        self._check(o, element is not None and element in H1)
+        self._check(o, element is not None and element.sobolev_space <= H1)
         # The arguments of a derivative are in the argument slots after the
         # dual slot, which holds no value
         _, *slots = o.argument_slots()
-        for operand in (*o.ufl_operands, *slots):
+        for operand in dict.fromkeys((*o.ufl_operands, *slots)):
             if isinstance(operand, ufl.classes.Expr):
                 self(operand)
 
@@ -168,7 +208,7 @@ class SingleValuedChecker(DAGTraverser):
             )
             domain = extract_unique_domain(f, expand_mesh_sequence=False)
             element, mesh = extract_component_element_and_domain(f.ufl_element(), domain, component)
-            self._check(o, element in H1, mesh)
+            self._check_on(o, element.sobolev_space <= H1, mesh)
         else:
             for operand in o.ufl_operands:
                 self(operand)
@@ -176,26 +216,45 @@ class SingleValuedChecker(DAGTraverser):
 
 def check_single_valued(
     expression: ufl.classes.Expr,
+    integration_domain: AbstractDomain,
     entity_dim: int,
-    partial_domains: Iterable[AbstractDomain] = (),
+    partial_domains: Iterable[AbstractDomain] | None = None,
 ) -> None:
     """Check that an expression is single-valued on mesh entities.
 
     Use this for an integral over entities, e.g. ridges or peaks, that is
     evaluated from one arbitrary cell attached to each entity: the
     integral is then well defined only if its integrand is single-valued.
+    Check the integrand as written, before it is processed: mapping it
+    onto the reference cell introduces geometry, which is multi-valued.
 
     Args:
         expression: Expression to check, e.g. an integrand.
+        integration_domain: The domain whose entities are integrated over.
         entity_dim: Topological dimension of the entities.
         partial_domains: Domains with cells attached to only some of the
             cells around an entity, such as a submesh of the integration
             domain with the same topological dimension. Any quantity on
-            them is multi-valued.
+            them is multi-valued. By default, every domain of the
+            expression of higher topological dimension than the entities,
+            other than the integration domain itself.
 
     Raises:
-        ValueError: If the expression is not single-valued on the
-            entities.
+        TypeError: If the expression is not an expression.
+        ValueError: If ``entity_dim`` is not a dimension of an entity of
+            the integration domain, or the expression is not
+            single-valued on the entities.
     """
+    if not isinstance(expression, ufl.classes.Expr):
+        raise TypeError(f"Expected an expression, not {type(expression).__name__}.")
+    tdim = integration_domain.topological_dimension
+    if not 0 <= entity_dim <= tdim:
+        raise ValueError(f"Entity dimension {entity_dim} is not in [0, {tdim}].")
     expression = apply_derivatives(apply_algebra_lowering(expression))
+    if partial_domains is None:
+        partial_domains = [
+            domain
+            for domain in extract_domains(expression)
+            if domain != integration_domain and domain.topological_dimension > entity_dim
+        ]
     SingleValuedChecker(entity_dim, partial_domains)(expression)
