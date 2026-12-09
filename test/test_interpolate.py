@@ -1576,7 +1576,7 @@ def test_degree_of_interpolation_is_target_degree(V1, V2):
         Interpolate(TestFunction(V1), phi),
         Interpolate(Coefficient(V1), phi),
     ):
-        assert interpolation.target_space() == V2
+        assert interpolation.target_space == V2
         assert estimate_total_polynomial_degree(interpolation) == 2
 
 
@@ -1600,4 +1600,4 @@ def test_function_space_by_rank_and_target_space(V1, V2):
         Interpolate(v1, phi),
         Interpolate(Coefficient(V1), phi),
     ):
-        assert interpolation.target_space() == V2
+        assert interpolation.target_space == V2

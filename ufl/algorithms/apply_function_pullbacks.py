@@ -75,7 +75,7 @@ class FunctionPullbackApplier(DAGTraverser):
     def _(self, o: Interpolate, operand: Expr) -> Expr:
         """Evaluate an interpolation on the reference cell of its target element."""
         dual_arg, _ = o.argument_slots()
-        element = o.target_space().ufl_element()
+        element = o.target_space.ufl_element()
         domain = extract_unique_domain(operand) or dual_arg.ufl_function_space().ufl_domain()
         # Build the node here rather than reconstructing o: the mapped operand
         # no longer has the physical value shape that a subclass may check.

@@ -156,6 +156,8 @@ class BaseFormOperator(Operator, BaseForm, Counted):
         if not isinstance(function_space, AbstractFunctionSpace):
             raise ValueError("Expecting a FunctionSpace or FiniteElement.")
         self._function_space = function_space
+        # The space that the operator maps into, whatever its argument slots
+        self.target_space = function_space
 
         self.derivatives = derivatives
 
@@ -262,10 +264,6 @@ class BaseFormOperator(Operator, BaseForm, Counted):
         function_space = self.ufl_function_space()
         return function_space.value_shape if function_space is not None else ()
 
-    def target_space(self):
-        """Return the space that the operator maps into, whatever its argument slots."""
-        return self._function_space
-
     def ufl_function_space(self):
         """Return the function space associated with the operator's free arguments.
 
@@ -273,11 +271,11 @@ class BaseFormOperator(Operator, BaseForm, Counted):
         With one free argument, return the dual of its function space, which is the
         space of the assembled Function or Cofunction.
         With no free arguments, return ``None``.
-        Use ``target_space()`` for the target whatever the free arguments.
+        Use ``target_space`` for the target whatever the free arguments.
         """
         arguments = self.arguments()
         if len(arguments) > 1:
-            return self.target_space()
+            return self.target_space
         elif len(arguments) == 1:
             return arguments[0].ufl_function_space().dual()
         else:
