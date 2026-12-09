@@ -31,7 +31,7 @@ from ufl.utils.counted import Counted
 from ufl.utils.sorting import sorted_by_count
 
 if typing.TYPE_CHECKING:
-    from ufl.classes import AbstractDomain
+    from ufl.classes import AbstractGeometricDomain
 
 # Export list for ufl.classes
 __all_classes__ = ["Form", "BaseForm", "ZeroBaseForm"]
@@ -48,7 +48,7 @@ def _sorted_integrals(integrals: typing.Iterable[Integral]) -> tuple[Integral, .
     # Group integrals in multilevel dict by keys
     # [domain][integral_type][subdomain_id]
     integrals_dict: dict[
-        AbstractDomain,
+        AbstractGeometricDomain,
         dict[str, dict[tuple[typing.Any, ...], dict[int | tuple[int, ...], list[Integral]]]],
     ] = defaultdict(lambda: defaultdict(lambda: defaultdict(lambda: defaultdict(list))))
     for integral in integrals:

@@ -512,8 +512,44 @@ def test_nonspatial_coefficient_on_different_meshes(shape):
         dx(domain)
     with pytest.raises(ValueError, match="geometric domain"):
         ufl.SpatialCoordinate(domain)
-    with pytest.raises(ValueError, match="spatially constant"):
-        FunctionSpace(domain, LagrangeElement(triangle, 1))
+    spatial_element = LagrangeElement(triangle, 1)
+    with pytest.raises(ValueError, match="without a mesh") as exc:
+        FunctionSpace(domain, spatial_element)
+    assert str(spatial_element) in str(exc.value)
+
+
+def test_as_domain():
+    from ufl.domain import as_domain
+
+    mesh = Mesh(LagrangeElement(triangle, 1, (2,)))
+    domain = ufl.NonSpatialDomain()
+    V = FunctionSpace(mesh, LagrangeElement(triangle, 1))
+    Q = FunctionSpace(domain, RealElement(ufl.vertex))
+    assert as_domain(domain) is domain
+    assert as_domain(ufl.MeshSequence((mesh, mesh))) is mesh
+    assert as_domain(Coefficient(V)) is mesh
+    assert as_domain(V) is mesh
+    assert as_domain(Q) is domain
+    assert as_domain(Coefficient(Q)) is None
+
+
+@pytest.mark.parametrize("field_first", [True, False])
+def test_mixed_space_with_nonspatial_multiplier(field_first):
+    mesh = Mesh(LagrangeElement(triangle, 1, (2,)))
+    V = FunctionSpace(mesh, LagrangeElement(triangle, 1))
+    Q = FunctionSpace(ufl.NonSpatialDomain(), RealElement(ufl.vertex))
+    W = ufl.MixedFunctionSpace(V, Q) if field_first else ufl.MixedFunctionSpace(Q, V)
+    field, multiplier = (0, 1) if field_first else (1, 0)
+    trial, test = ufl.TrialFunctions(W), ufl.TestFunctions(W)
+    u, p = trial[field], trial[multiplier]
+    v, q = test[field], test[multiplier]
+    # The multiplier constrains the integral of the field on the mesh.
+    a = (u * v + p * v + u * q) * dx(mesh)
+    for i, j in ((field, multiplier), (multiplier, field)):
+        block = ufl.extract_blocks(a, i, j)
+        assert block.arguments() == (test[i], trial[j])
+        assert block.ufl_domains() == (mesh,)
+        assert compute_form_data(block).rank == 2
 
 
 def test_sum_nonspatial_forms_on_different_dimensions():

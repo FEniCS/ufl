@@ -10,7 +10,7 @@ from __future__ import annotations  # To avoid cyclic import when type-hinting.
 
 import numbers
 from abc import ABC, abstractmethod
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -42,6 +42,10 @@ class AbstractDomain(ABC):
     which supplies topological and geometric dimensions.
     """
 
+    def as_domain(self) -> AbstractDomain:
+        """Return the domain represented by this object."""
+        return self
+
     @abstractmethod
     def can_make_function_space(self, element: AbstractFiniteElement) -> bool:
         """Return whether the domain supports the element."""
@@ -50,7 +54,9 @@ class AbstractDomain(ABC):
 
 @attach_ufl_id
 class NonSpatialDomain(AbstractDomain, UFLObject):
-    """Domain for spatially constant values that can be used on any mesh."""
+    """Domain for values that have no mesh or spatial coordinates."""
+
+    _init_ufl_id: Callable[[int | None], int]  # Supplied by attach_ufl_id.
 
     def __init__(self, ufl_id: int | None = None):
         """Declare an independent domain."""
@@ -118,6 +124,11 @@ class AbstractGeometricDomain(AbstractDomain):
     def _ufl_sort_key_(self):
         """Return UFL sort key."""
         raise NotImplementedError("_ufl_sort_key_() method not implemented")
+
+    def as_domain(self) -> Mesh:
+        """Return the unique component mesh."""
+        (mesh,) = set(self.meshes)
+        return mesh
 
     @property
     def meshes(self):
@@ -383,22 +394,18 @@ class MeshView(AbstractGeometricDomain, UFLObject):
 
 def as_domain(domain):
     """Convert any valid object to an AbstractDomain type."""
-    if isinstance(domain, NonSpatialDomain):
-        return domain
-    if isinstance(domain, AbstractGeometricDomain):
-        # Modern UFL files and dolfin behaviour
-        (domain,) = set(domain.meshes)
-        return domain
     try:
-        return extract_unique_domain(domain)
+        convert = domain.as_domain
     except AttributeError:
-        domain = domain.ufl_domain()
-        (domain,) = set(domain.meshes)
-        return domain
+        try:
+            return extract_unique_domain(domain)
+        except AttributeError:
+            return domain.ufl_domain().as_domain()
+    return convert()
 
 
-def sort_domains(domains: Iterable[AbstractDomain]) -> tuple[AbstractDomain, ...]:
-    """Sort domains in a canonical ordering.
+def sort_domains(domains: Iterable[AbstractGeometricDomain]) -> tuple[AbstractGeometricDomain, ...]:
+    """Sort geometric domains in a canonical ordering.
 
     Args:
         domains: Sequence of domains.
@@ -410,8 +417,8 @@ def sort_domains(domains: Iterable[AbstractDomain]) -> tuple[AbstractDomain, ...
     return tuple(sorted(domains, key=lambda domain: domain._ufl_sort_key_()))
 
 
-def join_domains(domains: Sequence[AbstractDomain], expand_mesh_sequence: bool = True):
-    """Take a list of domains and return a set with only unique domain objects.
+def join_domains(domains: Iterable[AbstractDomain | None], expand_mesh_sequence: bool = True):
+    """Return the distinct geometric domains.
 
     Args:
         domains: Sequence of domains.
@@ -421,8 +428,7 @@ def join_domains(domains: Sequence[AbstractDomain], expand_mesh_sequence: bool =
         `set` of domains.
 
     """
-    # Use hashing to join domains, ignore None
-    joined_domains = {d for d in domains if d is not None and not isinstance(d, NonSpatialDomain)}
+    joined_domains = {d for d in domains if isinstance(d, AbstractGeometricDomain)}
     if expand_mesh_sequence:
         unrolled_joined_domains = set()
         for domain in joined_domains:

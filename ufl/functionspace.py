@@ -47,7 +47,7 @@ class BaseFunctionSpace(AbstractFunctionSpace, UFLObject):
             pass
         elif isinstance(domain, NonSpatialDomain):
             if not domain.can_make_function_space(element):
-                raise ValueError("A nonspatial space requires a spatially constant element.")
+                raise ValueError(f"Element {element} cannot be used on a domain without a mesh.")
         else:
             try:
                 domain_cell = domain.ufl_cell()
