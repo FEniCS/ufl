@@ -7,10 +7,13 @@ from ufl import (
     CellDiameter,
     CellVolume,
     Coefficient,
+    ExternalOperator,
     FacetNormal,
     FunctionSpace,
+    Interpolate,
     Jacobian,
     Mesh,
+    MeshSequence,
     SpatialCoordinate,
     TestFunction,
     TestFunctions,
@@ -26,9 +29,8 @@ from ufl import (
     vertex,
 )
 from ufl.algorithms import check_single_valued
-from ufl.core.interpolate import Interpolate
 from ufl.pullback import identity_pullback
-from ufl.sobolevspace import L2
+from ufl.sobolevspace import L2, HInf
 
 # Entity dimension of ridges and peaks of a tetrahedral mesh
 entity_dims = pytest.mark.parametrize("entity_dim", [1, 0], ids=["ridge", "peak"])
@@ -117,12 +119,61 @@ def test_interpolate(entity_dim):
     P1 = FunctionSpace(domain, LagrangeElement(tetrahedron, 1))
     P2 = FunctionSpace(domain, LagrangeElement(tetrahedron, 2))
     DG1 = FunctionSpace(domain, dg_element(tetrahedron, 1))
-    u = Coefficient(P1)
+    u, v = Coefficient(P1), TestFunction(P1)
     check_single_valued(Interpolate(u, P2), entity_dim)
+    check_single_valued(Interpolate(v, P2), entity_dim)
     with multi_valued():
         check_single_valued(Interpolate(u, DG1), entity_dim)
     with multi_valued():
+        check_single_valued(Interpolate(v, DG1), entity_dim)
+    with multi_valued():
         check_single_valued(Interpolate(grad(u)[0], P1), entity_dim)
+
+
+@entity_dims
+def test_external_operator_derivative(entity_dim):
+    """The direction of a derivative of an external operator is in its argument slots."""
+    domain = Mesh(LagrangeElement(tetrahedron, 1, (3,)))
+    P1 = FunctionSpace(domain, LagrangeElement(tetrahedron, 1))
+    DG1 = FunctionSpace(domain, dg_element(tetrahedron, 1))
+    f = Coefficient(P1)
+    N = ExternalOperator(f, function_space=P1)
+    check_single_valued(N, entity_dim)
+    check_single_valued(
+        derivative(N * dx, f, TestFunction(P1)).integrals()[0].integrand(), entity_dim
+    )
+    with multi_valued():
+        check_single_valued(
+            derivative(N * dx, f, TestFunction(DG1)).integrals()[0].integrand(), entity_dim
+        )
+
+
+@entity_dims
+def test_real_function(entity_dim):
+    """A function of a real space is constant over the domain."""
+    domain = Mesh(LagrangeElement(tetrahedron, 1, (3,)))
+    real = FiniteElement("Real", tetrahedron, 0, (), identity_pullback, HInf)
+    check_single_valued(Coefficient(FunctionSpace(domain, real)), entity_dim)
+
+
+@entity_dims
+def test_mesh_sequence(entity_dim):
+    """A function on a mesh sequence is judged by each component on its own mesh."""
+    domain = Mesh(LagrangeElement(tetrahedron, 1, (3,)))
+    sub_domain = Mesh(LagrangeElement(tetrahedron, 1, (3,)))
+    meshes = MeshSequence([domain, sub_domain])
+    P1 = LagrangeElement(tetrahedron, 1)
+    W = FunctionSpace(
+        meshes, MixedElement([P1, dg_element(tetrahedron, 0)], make_cell_sequence=True)
+    )
+    w = Coefficient(W)
+    check_single_valued(w[0], entity_dim)
+    with multi_valued():
+        check_single_valued(w[1], entity_dim)
+    with multi_valued():
+        check_single_valued(w, entity_dim)
+    W_continuous = FunctionSpace(meshes, MixedElement([P1, P1], make_cell_sequence=True))
+    check_single_valued(Coefficient(W_continuous), entity_dim)
 
 
 def test_partial_domain():
