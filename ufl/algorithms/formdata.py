@@ -13,7 +13,12 @@ from functools import cached_property
 from itertools import chain
 from typing import Any
 
-from ufl.algorithms.analysis import extract_coefficients, extract_sub_elements, unique_tuple
+from ufl.algorithms.analysis import (
+    extract_base_form_operators,
+    extract_coefficients,
+    extract_sub_elements,
+    unique_tuple,
+)
 from ufl.algorithms.apply_coefficient_split import CoefficientSplitter, build_coefficient_split
 from ufl.algorithms.apply_restrictions import apply_restrictions, default_restriction_map
 from ufl.algorithms.check_arities import check_integrand_arity
@@ -310,15 +315,15 @@ class FormData:
                         domain: default_restriction_map[integral_type]
                         for domain, integral_type in itg_data.domain_integral_type_map.items()
                     }
-                    # Need the following dict update in case not all participating domains
-                    # have been included in the Measure (backwards compat).
-                    extra = {
-                        domain: default_restriction_map[itg_data.integral_type]
-                        for integral in itg_data.integrals
-                        for domain in extract_domains(integral)
-                        if domain not in default_restrictions
-                    }
-                    default_restrictions.update(extra)
+                    # Undeclared domains inherit the main integral's restriction.
+                    implicit_restriction = default_restriction_map[itg_data.integral_type]
+                    for integral in itg_data.integrals:
+                        domains = set(extract_domains(integral))
+                        # Integrand traversal misses domains in operator argument slots.
+                        for operator in extract_base_form_operators(integral.integrand()):
+                            domains.update(operator.ufl_domains())
+                        for domain in domains:
+                            default_restrictions.setdefault(domain, implicit_restriction)
                 else:
                     default_restrictions = None
                 new_integrals = []

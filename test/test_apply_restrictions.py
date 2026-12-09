@@ -15,7 +15,7 @@ from ufl import (
     interval,
     triangle,
 )
-from ufl.algorithms import validate_form
+from ufl.algorithms import compute_form_data, validate_form
 from ufl.algorithms.apply_restrictions import apply_restrictions
 from ufl.algorithms.renumbering import renumber_indices
 from ufl.core.interpolate import Interpolate
@@ -92,11 +92,15 @@ def test_restrict_interpolation_into_facet_mesh(side):
     facets = Mesh(LagrangeElement(interval, 1, (2,)))
     source = FunctionSpace(cells, LagrangeElement(triangle, 2))
     target = FunctionSpace(facets, LagrangeElement(interval, 2))
-    interpolation = Interpolate(Coefficient(source), target)
+    x = SpatialCoordinate(cells)
+    interpolation = Interpolate(Coefficient(source) * (1 + x[1]), target)
+    integrand = interpolation(side) * (1 + x[0])
 
-    assert apply_restrictions(
-        interpolation(side), default_restrictions={cells: "+"}
-    ) == interpolation(side)
+    compute_form_data(integrand * dS(domain=cells), do_apply_restrictions=True)
+
+    measure = dS(domain=cells, intersect_measures=(dx(domain=facets),))
+    with pytest.raises(ValueError, match="Inconsistent restrictions"):
+        compute_form_data(integrand * measure, do_apply_restrictions=True)
 
 
 def test_validate_form_restricted_integrand():
