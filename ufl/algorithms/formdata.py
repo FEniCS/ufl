@@ -21,7 +21,7 @@ from ufl.algorithms.domain_analysis import IntegralData, reconstruct_form_from_i
 from ufl.algorithms.replace import replace
 from ufl.classes import Argument, Coefficient, FunctionSpace, GeometricFacetQuantity
 from ufl.corealg.traversal import traverse_unique_terminals
-from ufl.domain import AbstractDomain, MeshSequence, extract_domains, extract_unique_domain
+from ufl.domain import AbstractGeometricDomain, MeshSequence, extract_domains, extract_unique_domain
 from ufl.form import Form, Zero
 from ufl.utils.formatting import estr, lstr, tstr
 from ufl.utils.sequences import max_degree
@@ -298,7 +298,7 @@ class FormData:
                     for _, integral_type in itg_data.domain_integral_type_map.items()
                 ):
                     continue
-                default_restrictions: dict[AbstractDomain, str | None] | None
+                default_restrictions: dict[AbstractGeometricDomain, str | None] | None
                 if do_apply_default_restrictions:
                     default_restrictions = {
                         domain: default_restriction_map[integral_type]

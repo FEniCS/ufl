@@ -417,7 +417,9 @@ def sort_domains(domains: Iterable[AbstractGeometricDomain]) -> tuple[AbstractGe
     return tuple(sorted(domains, key=lambda domain: domain._ufl_sort_key_()))
 
 
-def join_domains(domains: Iterable[AbstractDomain | None], expand_mesh_sequence: bool = True):
+def join_domains(
+    domains: Iterable[AbstractDomain | None], expand_mesh_sequence: bool = True
+) -> set[AbstractGeometricDomain]:
     """Return the distinct geometric domains.
 
     Args:
@@ -458,8 +460,8 @@ def join_domains(domains: Iterable[AbstractDomain | None], expand_mesh_sequence:
 def extract_domains(
     expr: Expr | Form | Integral,
     expand_mesh_sequence: bool = True,
-) -> tuple[AbstractDomain, ...]:
-    """Return all domains expression is defined on.
+) -> tuple[AbstractGeometricDomain, ...]:
+    """Return the geometric domains of an expression.
 
     Args:
         expr: Expr or Form.
@@ -509,8 +511,8 @@ def extract_domains(
 
 def extract_unique_domain(
     expr: Expr | Form, expand_mesh_sequence: bool = True
-) -> AbstractDomain | None:
-    """Return the single unique domain expression is defined on or throw an error.
+) -> AbstractGeometricDomain | None:
+    """Return the unique geometric domain, if any, or raise for multiple domains.
 
     Args:
         expr: UFL-expression or form to extract domain from.
