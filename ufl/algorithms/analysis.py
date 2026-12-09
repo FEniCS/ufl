@@ -308,6 +308,7 @@ def extract_component_element(
     """
     if element.num_sub_elements == 0:
         return element
+    domains: list[AbstractDomain | None]
     if domain is None:
         # A function space without a domain can only hold identity
         # pullbacks, for which physical and reference sizes coincide.
