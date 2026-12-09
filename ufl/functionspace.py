@@ -323,7 +323,8 @@ class MixedFunctionSpace(AbstractFunctionSpace, UFLObject):
         """Return ufl domain."""
         domains = self.ufl_domains()
         if len(domains) == 1:
-            return domains[0]
+            (domain,) = domains
+            return domain
         elif domains:
             raise ValueError("Found multiple domains, cannot return just one.")
         else:
