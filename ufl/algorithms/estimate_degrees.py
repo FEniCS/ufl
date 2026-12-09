@@ -174,7 +174,7 @@ class SumDegreeEstimator(DAGTraverser):
 
         An interpolated field has the polynomial degree of its target element.
         """
-        e = o.ufl_element()
+        e = o.target_space.ufl_element()
         e = self.element_replace_map.get(e, e)
         d = e.embedded_superdegree
         if d is None:

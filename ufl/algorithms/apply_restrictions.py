@@ -269,7 +269,7 @@ class RestrictionPropagator(DAGTraverser):
     @process.register(ufl.classes.Interpolate)
     def _(self, o: ufl.classes.Interpolate):
         """Restrict an interpolated finite element field."""
-        if o.ufl_element() in H1:
+        if o.target_space.ufl_element() in H1:
             return self._default_restricted(o)
         else:
             return self._require_restriction(o)
