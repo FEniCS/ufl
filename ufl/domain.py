@@ -452,7 +452,7 @@ def extract_unique_domain(
     """Return the single unique domain that the expression is defined on, or throw an error.
 
     For a base form operator, return the domain of the space returned by
-    ``ufl_function_space()``, which depends on whether the dual slot is free.
+    ``ufl_function_space()``. This space depends on the number of free arguments.
     Use the domains of the operands if that space is ``None``.
 
     Args:

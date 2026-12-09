@@ -1188,7 +1188,7 @@ def test_interpolate_composition(V1, V2, V3, V4, V5):
     assert adjoint_twoform.ufl_function_space().ufl_element() == adjoint_twoform.ufl_element()
     assert adjoint_twoform.arguments() == (Argument(V2, 0), Argument(V1.dual(), 1))
     Iu_adj = Interpolate(Argument(V3, 0), adjoint_twoform)  # V1^* x V3 -> R, equiv V1^* -> V3^*
-    assert Iu_adj.ufl_function_space() == V3.dual()
+    assert Iu_adj.ufl_function_space() == V2
     assert Iu_adj.ufl_function_space().ufl_element() == Iu_adj.ufl_element()
     assert Iu_adj.arguments() == (Argument(V3, 0), Argument(V1.dual(), 1))
     assert set(extract_arguments(Iu_adj)) == {
@@ -1315,7 +1315,7 @@ def test_interpolate_form(V1, V2):
     # Adjoint interpolation of Form
     G3 = Interpolate(V2_test, F_act)
     assert G3.arguments() == (V2_test, V1_trial)
-    assert G3.ufl_function_space() == V2.dual()
+    assert G3.ufl_function_space() == V1
 
 
 def test_interpolate_adjoint(V1, V2):
@@ -1580,24 +1580,24 @@ def test_degree_of_interpolation_is_target_degree(V1, V2):
         assert estimate_total_polynomial_degree(interpolation) == 2
 
 
-def test_function_space_follows_dual_slot(V1, V2):
-    """The space is the target if the dual slot is a free Coargument.
-
-    Otherwise the dual slot contracts the target, and the space is the dual of
-    the space of the lowest-numbered free argument, however many are free.
-    """
+def test_function_space_by_rank_and_target_space(V1, V2):
+    """The space follows the rank of the operator; the target is always available."""
     v1, v2 = TestFunction(V1), TestFunction(V2)
     u1 = TrialFunction(V1)
+    phi = Cofunction(V2.dual())
 
-    # Free Coargument, with and without a free primal argument
+    # Rank 1: the space of the assembled Function or Cofunction
     assert Interpolate(Coefficient(V1), V2).ufl_function_space() == V2
+    assert Interpolate(v1, phi).ufl_function_space() == V1.dual()
+    # Rank 2: the target space, whether or not the dual slot contracts it
     assert Interpolate(v1, V2).ufl_function_space() == V2
+    assert Interpolate(v2, u1 * v1 * dx).ufl_function_space() == V1
+    # Rank 0: no space
+    assert Interpolate(Coefficient(V1), phi).ufl_function_space() is None
 
-    # Contracted target, with one and with two free arguments
-    one_free = Interpolate(v1, Cofunction(V2.dual()))
-    two_free = Interpolate(v2, u1 * v1 * dx)
-    assert one_free.arguments() == (v1,)
-    assert one_free.ufl_function_space() == V1.dual()
-    assert two_free.arguments() == (v2, u1)
-    assert two_free.ufl_function_space() == V2.dual()
-    assert two_free.target_space() == V1
+    for interpolation in (
+        Interpolate(Coefficient(V1), V2),
+        Interpolate(v1, phi),
+        Interpolate(Coefficient(V1), phi),
+    ):
+        assert interpolation.target_space() == V2

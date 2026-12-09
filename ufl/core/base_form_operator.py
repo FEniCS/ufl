@@ -267,17 +267,21 @@ class BaseFormOperator(Operator, BaseForm, Counted):
         return self._function_space
 
     def ufl_function_space(self):
-        """Return the function space of the operator's value.
+        """Return the function space associated with the operator's free arguments.
 
-        With a free Coargument in the dual slot, the value is a function in the
-        target space. Otherwise the dual slot contracts the target, and the value is
-        a form: return the dual of the space of the lowest-numbered free argument,
-        or ``None`` if no argument is free.
+        With more than one free argument, return the operator's target space.
+        With one free argument, return the dual of its function space, which is the
+        space of the assembled Function or Cofunction.
+        With no free arguments, return ``None``.
+        Use ``target_space()`` for the target whatever the free arguments.
         """
-        if isinstance(self.argument_slots()[0], Coargument):
-            return self.target_space()
         arguments = self.arguments()
-        return arguments[0].ufl_function_space().dual() if arguments else None
+        if len(arguments) > 1:
+            return self.target_space()
+        elif len(arguments) == 1:
+            return arguments[0].ufl_function_space().dual()
+        else:
+            return None
 
     def ufl_element(self):
         """Return the element of the reported function space, or None for a scalar."""
