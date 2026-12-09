@@ -514,6 +514,10 @@ def extract_unique_domain(
 ) -> AbstractGeometricDomain | None:
     """Return the unique geometric domain, if any, or raise for multiple domains.
 
+    For a base form operator, return the domain of the space returned by
+    ``ufl_function_space()``. This space depends on the number of free arguments.
+    Use the domains of the operands if that space is ``None``.
+
     Args:
         expr: UFL-expression or form to extract domain from.
         expand_mesh_sequence: If True, :py:class:`ufl.MeshSequence` components are expanded.
@@ -525,13 +529,16 @@ def extract_unique_domain(
     from ufl.core.base_form_operator import BaseFormOperator
 
     if isinstance(expr, BaseFormOperator):
-        # The domain of the operator value comes from its operands.
-        operand_domains = [
-            domain
-            for operand in expr.ufl_operands
-            for domain in extract_domains(operand, expand_mesh_sequence=expand_mesh_sequence)
-        ]
-        domains = tuple(join_domains(operand_domains, expand_mesh_sequence=expand_mesh_sequence))
+        space = expr.ufl_function_space()
+        if space is None:
+            operator_domains = [
+                domain
+                for operand in expr.ufl_operands
+                for domain in extract_domains(operand, expand_mesh_sequence=expand_mesh_sequence)
+            ]
+        else:
+            operator_domains = space.ufl_domains()
+        domains = tuple(join_domains(operator_domains, expand_mesh_sequence=expand_mesh_sequence))
     else:
         domains = extract_domains(expr, expand_mesh_sequence=expand_mesh_sequence)
     if len(domains) == 1:

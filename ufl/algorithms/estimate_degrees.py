@@ -14,6 +14,7 @@ import warnings
 from functools import singledispatchmethod
 
 import ufl.classes
+from ufl.algorithms.analysis import extract_component_element
 from ufl.argument import Argument
 from ufl.checks import is_cellwise_constant
 from ufl.coefficient import Coefficient
@@ -173,7 +174,7 @@ class SumDegreeEstimator(DAGTraverser):
 
         An interpolated field has the polynomial degree of its target element.
         """
-        e = o.ufl_element()
+        e = o.target_space.ufl_element()
         e = self.element_replace_map.get(e, e)
         d = e.embedded_superdegree
         if d is None:
@@ -219,20 +220,15 @@ class SumDegreeEstimator(DAGTraverser):
             element = op.ufl_element()
             if isinstance(op, Coefficient):
                 element = self.element_replace_map.get(element, element)
-            sub_elements = element.sub_elements
-            if sub_elements and len(multiindex) == len(op.ufl_shape):
+            if element.num_sub_elements > 0 and len(multiindex) == len(op.ufl_shape):
                 component = flatten_multiindex(
                     [int(idx) for idx in multiindex], shape_to_strides(op.ufl_shape)
                 )
-                # Walk the sub-elements in order to find which one covers
-                # this flattened component.
-                offset = 0
-                for sub_element in sub_elements:
-                    sub_size = sub_element.reference_value_size
-                    if component < offset + sub_size:
-                        d = sub_element.embedded_superdegree
-                        return self.default_degree if d is None else d
-                    offset += sub_size
+                domain = extract_unique_domain(op, expand_mesh_sequence=False)
+                sub_element = extract_component_element(element, domain, component)
+                if sub_element is not element:
+                    d = sub_element.embedded_superdegree
+                    return self.default_degree if d is None else d
         return A
 
     # A sum takes the max degree of its operands, and so does a list tensor:
