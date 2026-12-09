@@ -12,6 +12,7 @@ from ufl import (
     dx,
     grad,
     i,
+    interval,
     triangle,
 )
 from ufl.algorithms import validate_form
@@ -83,6 +84,19 @@ def test_apply_restrictions():
     # This would be nicer, but -f is translated to -1*f which is
     # translated to as_tensor(-1*f[i], i). assert
     # apply_restrictions(n('-'), default_restrictions={domain: '+'}) == -n('+')
+
+
+@pytest.mark.parametrize("side", ["+", "-"])
+def test_restrict_interpolation_into_facet_mesh(side):
+    cells = Mesh(LagrangeElement(triangle, 1, (2,)))
+    facets = Mesh(LagrangeElement(interval, 1, (2,)))
+    source = FunctionSpace(cells, LagrangeElement(triangle, 2))
+    target = FunctionSpace(facets, LagrangeElement(interval, 2))
+    interpolation = Interpolate(Coefficient(source), target)
+
+    assert apply_restrictions(
+        interpolation(side), default_restrictions={cells: "+"}
+    ) == interpolation(side)
 
 
 def test_validate_form_restricted_integrand():

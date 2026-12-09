@@ -85,8 +85,14 @@ class RestrictionPropagator(DAGTraverser):
     # --- Reusable rules
 
     def _extract_and_check_domain(self, o):
-        """Extract single domain from a ufl."""
-        domain = extract_unique_domain(o, expand_mesh_sequence=True)
+        """Find the domain on which to interpret a side restriction."""
+        domain = None
+        if isinstance(o, ufl.classes.Interpolate):
+            # The side selects the source cell used to evaluate the interpolation.
+            (source,) = o.ufl_operands
+            domain = extract_unique_domain(source)
+        if domain is None:
+            domain = extract_unique_domain(o)
         if domain not in self.default_restrictions:
             raise RuntimeError(f"Integral type on {domain} not known")
         return domain
