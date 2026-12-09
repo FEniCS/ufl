@@ -7,6 +7,7 @@ from ufl import (
     CellDiameter,
     CellVolume,
     Coefficient,
+    Cofunction,
     ExternalOperator,
     FacetNormal,
     FunctionSpace,
@@ -32,7 +33,10 @@ from ufl import (
 from ufl.algorithms import check_single_valued
 from ufl.classes import (
     CellAvg,
+    FacetArea,
     FacetJacobianDeterminant,
+    MaxFacetEdgeLength,
+    MinFacetEdgeLength,
     ReferenceRidgeVolume,
     RidgeJacobianDeterminant,
 )
@@ -101,10 +105,16 @@ def test_cell_geometry(entity_dim, quantity):
 
 @pytest.mark.parametrize("entity_dim", [2, 1, 0], ids=["facet", "ridge", "peak"])
 def test_entity_geometry(entity_dim):
-    """The Jacobian determinant of an entity is single-valued on that entity only."""
+    """Quantities intrinsic to an entity are single-valued on that entity only."""
     domain = Mesh(LagrangeElement(tetrahedron, 1, (3,)))
     check_single_valued(ReferenceRidgeVolume(domain), domain, entity_dim)
-    for quantity, dim in [(FacetJacobianDeterminant, 2), (RidgeJacobianDeterminant, 1)]:
+    for quantity, dim in [
+        (FacetJacobianDeterminant, 2),
+        (FacetArea, 2),
+        (MinFacetEdgeLength, 2),
+        (MaxFacetEdgeLength, 2),
+        (RidgeJacobianDeterminant, 1),
+    ]:
         if entity_dim == dim:
             check_single_valued(quantity(domain), domain, entity_dim)
         else:
@@ -156,7 +166,7 @@ def test_several_domains(entity_dim):
     u = Coefficient(FunctionSpace(domain, LagrangeElement(tetrahedron, 1)))
     g = Coefficient(FunctionSpace(other, LagrangeElement(tetrahedron, 1)))
     with multi_valued():
-        check_single_valued(CellAvg(u * g), domain, entity_dim, partial_domains=[])
+        check_single_valued(CellAvg(u * g), domain, entity_dim, complete_domains=[other])
 
 
 def test_invalid_input():
@@ -205,6 +215,20 @@ def test_interpolate(entity_dim):
         check_single_valued(Interpolate(v, DG1), domain, entity_dim)
     with multi_valued():
         check_single_valued(Interpolate(grad(u)[0], P1), domain, entity_dim)
+    # Contracting the dual slot gives a number, not a function
+    with multi_valued():
+        check_single_valued(Interpolate(u, Cofunction(P1.dual())), domain, entity_dim)
+
+
+@entity_dims
+def test_restriction(entity_dim):
+    """A restriction of a single-valued function is single-valued."""
+    domain = Mesh(LagrangeElement(tetrahedron, 1, (3,)))
+    u = Coefficient(FunctionSpace(domain, LagrangeElement(tetrahedron, 1)))
+    f = Coefficient(FunctionSpace(domain, dg_element(tetrahedron, 1)))
+    check_single_valued(u("+"), domain, entity_dim)
+    with multi_valued():
+        check_single_valued(f("+"), domain, entity_dim)
 
 
 @entity_dims
@@ -249,41 +273,44 @@ def test_mesh_sequence(entity_dim):
         check_single_valued(w[1], domain, entity_dim)
     with multi_valued():
         check_single_valued(w, domain, entity_dim)
-    # The second mesh is partial unless declared otherwise
+    # The second mesh is incomplete unless declared complete
     w_continuous = Coefficient(
         FunctionSpace(meshes, MixedElement([P1, P1], make_cell_sequence=True))
     )
     with multi_valued():
         check_single_valued(w_continuous, domain, entity_dim)
-    check_single_valued(w_continuous, domain, entity_dim, partial_domains=[])
+    check_single_valued(w_continuous, domain, entity_dim, complete_domains=[sub_domain])
 
 
-def test_partial_domain():
-    """Any quantity on a partial domain is multi-valued, even an H1 function.
-
-    By default, every other domain of higher dimension than the entities is
-    partial.
-    """
+def test_complete_domains():
+    """Any quantity on another domain of higher dimension is multi-valued unless it is complete."""
     domain = Mesh(LagrangeElement(tetrahedron, 1, (3,)))
     sub_domain = Mesh(LagrangeElement(tetrahedron, 1, (3,)))
-    v = TestFunction(FunctionSpace(domain, LagrangeElement(tetrahedron, 1)))
-    f = Coefficient(FunctionSpace(sub_domain, LagrangeElement(tetrahedron, 1)))
+    P1 = FunctionSpace(domain, LagrangeElement(tetrahedron, 1))
+    P1_sub = FunctionSpace(sub_domain, LagrangeElement(tetrahedron, 1))
+    v, u = TestFunction(P1), Coefficient(P1)
+    f = Coefficient(P1_sub)
+    x_sub = SpatialCoordinate(sub_domain)
+    for integrand in [
+        f * v,
+        x_sub[0] * v,
+        Interpolate(v, P1_sub),
+        u * Interpolate(u, P1_sub),
+        ExternalOperator(u, function_space=P1_sub),
+    ]:
+        with multi_valued():
+            check_single_valued(integrand, domain, 1)
+        check_single_valued(integrand, domain, 1, complete_domains=[sub_domain])
+    # Integrating over a submesh of a complete mesh
     with multi_valued():
-        check_single_valued(f * v, domain, 1)
-    check_single_valued(f * v, domain, 1, partial_domains=[])
-    check_single_valued(v, domain, 1, partial_domains=[sub_domain])
-    with multi_valued():
-        check_single_valued(f * v, domain, 1, partial_domains=[sub_domain])
-    with multi_valued():
-        check_single_valued(
-            SpatialCoordinate(sub_domain)[0] * v, domain, 1, partial_domains=[sub_domain]
-        )
+        check_single_valued(u * f, sub_domain, 1)
+    check_single_valued(u * f, sub_domain, 1, complete_domains=[domain])
     # A facet submesh need not have a cell on the cell an entity is evaluated in
     facet_domain = Mesh(LagrangeElement(triangle, 1, (3,)))
     h = Coefficient(FunctionSpace(facet_domain, LagrangeElement(triangle, 1)))
     with multi_valued():
         check_single_valued(h * v, domain, 1)
-    check_single_valued(h * v, domain, 1, partial_domains=[])
+    check_single_valued(h * v, domain, 1, complete_domains=[facet_domain])
 
 
 @pytest.mark.parametrize("integrand", [lambda f: f, lambda f: grad(f)[0]], ids=["function", "grad"])
@@ -293,8 +320,6 @@ def test_entity_mesh(integrand):
     edge_domain = Mesh(LagrangeElement(interval, 1, (3,)))
     f = Coefficient(FunctionSpace(edge_domain, dg_element(interval, 1)))
     check_single_valued(integrand(f), domain, 1)
-    with multi_valued():
-        check_single_valued(integrand(f), domain, 1, partial_domains=[edge_domain])
     with multi_valued():
         check_single_valued(integrand(f), domain, 0)
 
