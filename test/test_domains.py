@@ -533,6 +533,18 @@ def test_as_domain():
     assert as_domain(Coefficient(Q)) is None
 
 
+def test_nonspatial_component_element():
+    from ufl.algorithms.analysis import extract_component_element
+
+    scalar = RealElement(ufl.vertex)
+    vector = FiniteElement(
+        "Real", ufl.vertex, 0, (2,), identity_pullback, ufl.HInf, [scalar, scalar]
+    )
+    Q = FunctionSpace(ufl.NonSpatialDomain(), vector)
+    assert extract_component_element(vector, Q.ufl_domain(), 1) == scalar
+    assert ufl.algorithms.estimate_total_polynomial_degree(Coefficient(Q)[1]) == 0
+
+
 @pytest.mark.parametrize("field_first", [True, False])
 def test_mixed_space_with_nonspatial_multiplier(field_first):
     mesh = Mesh(LagrangeElement(triangle, 1, (2,)))

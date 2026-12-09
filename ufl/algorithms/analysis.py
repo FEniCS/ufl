@@ -20,7 +20,7 @@ from ufl.core.base_form_operator import BaseFormOperator
 from ufl.core.expr import Expr
 from ufl.core.terminal import Terminal
 from ufl.corealg.traversal import traverse_unique_terminals, unique_pre_traversal
-from ufl.domain import AbstractDomain, Mesh
+from ufl.domain import AbstractDomain, AbstractGeometricDomain, Mesh
 from ufl.finiteelement import AbstractFiniteElement
 from ufl.form import BaseForm, Form
 from ufl.geometry import GeometricQuantity
@@ -309,10 +309,9 @@ def extract_component_element(
     if element.num_sub_elements == 0:
         return element
     domains: list[AbstractDomain | None]
-    if domain is None:
-        # A function space without a domain can only hold identity
-        # pullbacks, for which physical and reference sizes coincide.
-        domains = [None] * element.num_sub_elements
+    if not isinstance(domain, AbstractGeometricDomain):
+        # Without geometry the pullback is the identity on each component.
+        domains = [domain] * element.num_sub_elements
         sizes = [e.reference_value_size for e in element.sub_elements]
         total = element.reference_value_size
     else:
