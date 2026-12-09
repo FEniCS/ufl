@@ -288,6 +288,28 @@ def extract_component_element(
 ) -> AbstractFiniteElement:
     """Extract the sub-element holding a flat physical component of an element.
 
+    See :func:`extract_component_element_and_domain`, which also gives the
+    domain of the sub-element.
+
+    Args:
+        element: The element.
+        domain: The domain of the element, a mesh sequence for an
+            element on one, or ``None`` for a function space without a
+            domain.
+        component: Flat index into the physical value of the element.
+
+    Returns:
+        The sub-element holding the component, or ``element`` if it has
+        no sub-elements tiling its value.
+    """
+    return extract_component_element_and_domain(element, domain, component)[0]
+
+
+def extract_component_element_and_domain(
+    element: AbstractFiniteElement, domain: AbstractDomain | None, component: int
+) -> tuple[AbstractFiniteElement, AbstractDomain | None]:
+    """Extract the sub-element holding a flat physical component of an element, and its domain.
+
     Recurses into sub-elements that tile the physical value of the
     element, as those of mixed and blocked elements do. Sizes are
     physical, so a Piola-mapped sub-element on a manifold is counted with
@@ -303,11 +325,13 @@ def extract_component_element(
         component: Flat index into the physical value of the element.
 
     Returns:
-        The sub-element holding the component, or ``element`` if it has
-        no sub-elements tiling its value.
+        The sub-element holding the component and its domain, which is
+        the mesh of the sub-element for an element on a mesh sequence, or
+        ``element`` and ``domain`` if it has no sub-elements tiling its
+        value.
     """
     if element.num_sub_elements == 0:
-        return element
+        return element, domain
     domains: list[AbstractDomain | None]
     if domain is None:
         # A function space without a domain can only hold identity
@@ -323,10 +347,10 @@ def extract_component_element(
         ]
         total = math.prod(element.pullback.physical_value_shape(element, domain))
     if sum(sizes) != total:
-        return element
+        return element, domain
     for e, d, size in zip(element.sub_elements, domains, sizes):
         if component < size:
-            return extract_component_element(e, d, component)
+            return extract_component_element_and_domain(e, d, component)
         component -= size
     raise IndexError(f"Component out of range for {element}.")
 
