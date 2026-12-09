@@ -415,3 +415,11 @@ def test_mixed_component_degree_on_manifold():
     domain = Mesh(LagrangeElement(triangle, 1, (3,)))
     w = Coefficient(FunctionSpace(domain, MixedElement([RT2, P1])))
     assert [estimate_total_polynomial_degree(w[c]) for c in range(4)] == [2, 2, 2, 1]
+
+
+def test_mixed_component_degree_without_domain():
+    """Component lookup works on a function space with no domain."""
+    P1 = LagrangeElement(triangle, 1)
+    P3 = LagrangeElement(triangle, 3)
+    w = Coefficient(FunctionSpace(None, MixedElement([P1, P3])))
+    assert [estimate_total_polynomial_degree(w[c]) for c in range(2)] == [1, 3]
