@@ -45,10 +45,10 @@ class SingleValuedChecker(DAGTraverser):
     is H1 and its operands are single-valued, as it may be evaluated
     cell by cell.
 
-    Any quantity on a mesh of topological dimension at most that of the
-    entities is single-valued, since its cells are the entities or
-    lower-dimensional ones. Any quantity on a partial domain is
-    multi-valued.
+    Any quantity on a mesh of the same topological dimension as the
+    entities is single-valued, since each entity is one of its cells.
+    Any quantity on a mesh of lower dimension, which an entity meets in
+    several cells, or on a partial domain is multi-valued.
 
     The expression must have its algebra lowered and derivatives applied.
     """
@@ -69,8 +69,12 @@ class SingleValuedChecker(DAGTraverser):
     def _check(self, o: ufl.classes.Expr, single_valued: bool) -> None:
         """Raise unless ``o`` is single-valued."""
         domain = extract_unique_domain(o)
-        if domain is not None and domain.topological_dimension <= self._entity_dim:
+        # Each entity is one cell of a mesh of its own dimension
+        if domain is not None and domain.topological_dimension == self._entity_dim:
             return
+        # A lower-dimensional mesh has several cells on an entity
+        if domain is not None and domain.topological_dimension < self._entity_dim:
+            single_valued = False
         if single_valued and domain not in self._partial_domains:
             return
         raise ValueError(
