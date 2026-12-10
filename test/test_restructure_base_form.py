@@ -402,6 +402,14 @@ def test_adjoint_coargument_sum_weights(V1, weight):
     assert restructured == conj(as_ufl(weight)) * x
 
 
+def test_adjoint_operator_coargument_sum_weights(V1, V2):
+    # (2i N^H I)^H = -2i N, where the Coargument I is the identity on V2*.
+    N = Interpolate(Coefficient(V1), V2)
+    identity = Coargument(V2.dual(), 1)
+    restructured = restructure_base_form(Adjoint(Action(N, FormSum((identity, 2j)))))
+    assert restructured == FormSum((N, -2j))
+
+
 def test_adjoint_composed_row_sum_weights(V1, V2):
     # Forms compose with x, and their weights conjugate as those of a Matrix do.
     x = Coefficient(V1)
