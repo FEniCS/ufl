@@ -79,6 +79,7 @@ A very brief overview of the language contents follows:
     -HCurlDiv
     -H1Div
     -H1Curl
+    -HGradCurl
 
 
 * Pull backs::
@@ -314,7 +315,7 @@ from ufl.objects import (
     dc,
     dI,
     dO,
-    dP,
+    dp,
     dr,
     dS,
     ds,
@@ -442,6 +443,7 @@ from ufl.sobolevspace import (
     HDiv,
     HDivDiv,
     HEin,
+    HGradCurl,
     HInf,
 )
 from ufl.split_functions import split
@@ -500,6 +502,7 @@ __all__ = [
     "HDiv",
     "HDivDiv",
     "HEin",
+    "HGradCurl",
     "HInf",
     "Identity",
     "Index",
@@ -567,7 +570,6 @@ __all__ = [
     "dC",
     "dI",
     "dO",
-    "dP",
     "dS",
     "dS_h",
     "dS_v",
@@ -583,6 +585,7 @@ __all__ = [
     "dot",
     "double_contravariant_piola",
     "double_covariant_piola",
+    "dp",
     "dr",
     "ds",
     "ds_b",

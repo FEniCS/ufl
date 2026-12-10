@@ -247,7 +247,8 @@ class MeshSequence(AbstractDomain, UFLObject):
 
     def _ufl_sort_key_(self):
         """UFL sort key."""
-        return ("MeshSequence", tuple(m._ufl_sort_key_() for m in self._meshes))
+        typespecific = tuple(m._ufl_sort_key_() for m in self._meshes)
+        return (self.geometric_dimension, self.topological_dimension, "MeshSequence", typespecific)
 
     @property
     def meshes(self):
@@ -372,6 +373,10 @@ def join_domains(domains: Sequence[AbstractDomain], expand_mesh_sequence: bool =
         for domain in joined_domains:
             unrolled_joined_domains.update(domain.meshes)
         joined_domains = unrolled_joined_domains
+    else:
+        # Drop each mesh contained in a MeshSequence, so that the result expands to the same meshes.
+        for domain in [d for d in joined_domains if isinstance(d, MeshSequence)]:
+            joined_domains.difference_update(domain.meshes)
 
     if not joined_domains:
         return set()
@@ -444,7 +449,11 @@ def extract_domains(
 def extract_unique_domain(
     expr: Expr | Form, expand_mesh_sequence: bool = True
 ) -> AbstractDomain | None:
-    """Return the single unique domain expression is defined on or throw an error.
+    """Return the single unique domain that the expression is defined on, or throw an error.
+
+    For a base form operator, return the domain of the space returned by
+    ``ufl_function_space()``. This space depends on the number of free arguments.
+    Use the domains of the operands if that space is ``None``.
 
     Args:
         expr: UFL-expression or form to extract domain from.
@@ -457,10 +466,18 @@ def extract_unique_domain(
     from ufl.core.base_form_operator import BaseFormOperator
 
     if isinstance(expr, BaseFormOperator):
-        # A base form operator has the domains of its argument slots as well,
-        # but it takes its value on the one its operands are defined over.
-        (expr,) = expr.ufl_operands
-    domains = extract_domains(expr, expand_mesh_sequence=expand_mesh_sequence)
+        space = expr.ufl_function_space()
+        if space is None:
+            operator_domains = [
+                domain
+                for operand in expr.ufl_operands
+                for domain in extract_domains(operand, expand_mesh_sequence=expand_mesh_sequence)
+            ]
+        else:
+            operator_domains = space.ufl_domains()
+        domains = tuple(join_domains(operator_domains, expand_mesh_sequence=expand_mesh_sequence))
+    else:
+        domains = extract_domains(expr, expand_mesh_sequence=expand_mesh_sequence)
     if len(domains) == 1:
         return domains[0]
     elif domains:

@@ -8,10 +8,14 @@ from ufl import (
     Mesh,
     SpatialCoordinate,
     as_tensor,
+    dS,
+    dx,
     grad,
     i,
+    interval,
     triangle,
 )
+from ufl.algorithms import compute_form_data, validate_form
 from ufl.algorithms.apply_restrictions import apply_restrictions
 from ufl.algorithms.renumbering import renumber_indices
 from ufl.core.interpolate import Interpolate
@@ -80,3 +84,31 @@ def test_apply_restrictions():
     # This would be nicer, but -f is translated to -1*f which is
     # translated to as_tensor(-1*f[i], i). assert
     # apply_restrictions(n('-'), default_restrictions={domain: '+'}) == -n('+')
+
+
+@pytest.mark.parametrize("side", ["+", "-"])
+def test_restrict_interpolation_into_facet_mesh(side):
+    cells = Mesh(LagrangeElement(triangle, 1, (2,)))
+    facets = Mesh(LagrangeElement(interval, 1, (2,)))
+    source = FunctionSpace(cells, LagrangeElement(triangle, 2))
+    target = FunctionSpace(facets, LagrangeElement(interval, 2))
+    x = SpatialCoordinate(cells)
+    interpolation = Interpolate(Coefficient(source) * (1 + x[1]), target)
+    integrand = interpolation(side) * (1 + x[0])
+
+    compute_form_data(integrand * dS(domain=cells), do_apply_restrictions=True)
+
+    measure = dS(domain=cells, intersect_measures=(dx(domain=facets),))
+    with pytest.raises(ValueError, match="Inconsistent restrictions"):
+        compute_form_data(integrand * measure, do_apply_restrictions=True)
+
+
+def test_validate_form_restricted_integrand():
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    u = Coefficient(FunctionSpace(domain, LagrangeElement(triangle, 1)))
+
+    validate_form(u("+") * dS)
+    with pytest.raises(ValueError, match="only allowed for interior facet integrals"):
+        validate_form(u("+") * dx)
+    with pytest.raises(ValueError, match="must be restricted in interior facet integrals"):
+        validate_form(u * dS)

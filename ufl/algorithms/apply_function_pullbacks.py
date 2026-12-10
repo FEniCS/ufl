@@ -8,34 +8,44 @@
 
 from __future__ import annotations
 
+import warnings
 from functools import singledispatchmethod
 
 from ufl.algorithms.map_integrands import map_integrands
-from ufl.classes import Argument, Coefficient, Expr, FormArgument, Interpolate, ReferenceValue
+from ufl.classes import (
+    Argument,
+    Coargument,
+    Coefficient,
+    Expr,
+    FormArgument,
+    Interpolate,
+    ReferenceValue,
+)
 from ufl.corealg.dag_traverser import DAGTraverser
 from ufl.domain import extract_unique_domain
 from ufl.form import BaseForm
 
 
 class FunctionPullbackApplier(DAGTraverser):
-    """A pull back applier."""
+    """A pull back applier for form arguments and interpolations."""
 
     @singledispatchmethod
-    def process(self, o: Expr) -> Expr:
+    def process(self, o: Expr | BaseForm) -> Expr | BaseForm:
         """Process ``o``.
 
         Args:
-            o: `Expr` to be processed.
+            o: `Expr` or `BaseForm` to be processed.
 
         Returns:
-            Processed `Expr`.
+            Processed `Expr` or `BaseForm`.
 
         """
         return super().process(o)
 
     @process.register(Expr)
-    def _(self, o: Expr) -> Expr:
-        """Handle Expr."""
+    @process.register(BaseForm)
+    def _(self, o: Expr | BaseForm) -> Expr | BaseForm:
+        """Handle Expr and BaseForm."""
         return self.reuse_if_untouched(o)
 
     @process.register(FormArgument)
@@ -60,39 +70,19 @@ class FunctionPullbackApplier(DAGTraverser):
         assert f.ufl_shape == o.ufl_shape
         return f
 
-
-class InterpolatePullbackApplier(DAGTraverser):
-    """A pull back applier for interpolation."""
-
-    @singledispatchmethod
-    def process(self, o: Expr | BaseForm) -> Expr | BaseForm:
-        """Process ``o``.
-
-        Args:
-            o: `Expr` or `BaseForm` to be processed.
-
-        Returns:
-            Processed `Expr` or `BaseForm`.
-
-        """
-        return super().process(o)
-
-    @process.register(Expr)
-    @process.register(BaseForm)
-    def _(self, o: Expr | BaseForm) -> Expr | BaseForm:
-        """Handle Expr and BaseForm."""
-        return self.reuse_if_untouched(o)
-
     @process.register(Interpolate)
     @DAGTraverser.postorder
     def _(self, o: Interpolate, operand: Expr) -> Expr:
         """Evaluate an interpolation on the reference cell of its target element."""
         dual_arg, _ = o.argument_slots()
-        element = o.ufl_element()
+        element = o.target_space.ufl_element()
         domain = extract_unique_domain(operand) or dual_arg.ufl_function_space().ufl_domain()
         # Build the node here rather than reconstructing o: the mapped operand
         # no longer has the physical value shape that a subclass may check.
         r = Interpolate(apply_inverse_pullback(operand, element, domain), dual_arg)
+        if not isinstance(dual_arg, Coargument):
+            # The dual slot contracts the target, so the value is not a field to pull back.
+            return r
         return element.pullback.apply(ReferenceValue(r), domain)
 
 
@@ -101,7 +91,7 @@ def apply_inverse_pullback(expr, element, domain=None):
 
     This is a rule on a single node, not a DAG traversal: the expression is
     mapped as a whole, and an interpolation inside it is left alone for
-    `apply_interpolate_pullbacks` to lower.
+    `apply_function_pullbacks` to lower.
 
     Args:
         expr: An expression on a physical cell, whose shape must be the
@@ -132,26 +122,34 @@ def apply_inverse_pullback(expr, element, domain=None):
 
 
 def apply_interpolate_pullbacks(expr):
-    """Change the representation of the interpolations in an expression.
+    """Return the expression unchanged.
 
-    An interpolation is evaluated on the reference cell of its target element,
-    so its operand is mapped there and the result is pulled back to the
-    physical cell for the expression that holds it.
+    Deprecated: `apply_function_pullbacks` now changes the representation of
+    the interpolations together with the form arguments.
 
     Args:
         expr: An Expr or Form
 
     Returns:
-        The expression with its interpolations on their reference cells
+        The expression, unchanged
     """
-    return map_integrands(InterpolatePullbackApplier(), expr)
+    warnings.warn(
+        "apply_interpolate_pullbacks is deprecated, "
+        "apply_function_pullbacks now applies the interpolation pullbacks.",
+        DeprecationWarning,
+        stacklevel=2,
+    )
+    return expr
 
 
 def apply_function_pullbacks(expr):
     """Change representation of coefficients and arguments in an expression.
 
     Applies Piola mappings where applicable and represents all
-    form arguments in reference value.
+    form arguments in reference value. An interpolation is evaluated on the
+    reference cell of its target element, so its operand is mapped there and
+    the result is pulled back to the physical cell for the expression that
+    holds it.
 
     Args:
         expr: An Expression

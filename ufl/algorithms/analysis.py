@@ -9,6 +9,7 @@
 # Modified by Anders Logg, 2009-2010.
 # Modified by Johan Hake, 2010.
 
+import math
 from itertools import chain
 
 from ufl.algorithms.traversal import iter_expressions
@@ -19,7 +20,8 @@ from ufl.core.base_form_operator import BaseFormOperator
 from ufl.core.expr import Expr
 from ufl.core.terminal import Terminal
 from ufl.corealg.traversal import traverse_unique_terminals, unique_pre_traversal
-from ufl.domain import Mesh
+from ufl.domain import AbstractDomain, Mesh
+from ufl.finiteelement import AbstractFiniteElement
 from ufl.form import BaseForm, Form
 from ufl.geometry import GeometricQuantity
 from ufl.utils.sorting import sorted_by_count, topological_sorting
@@ -64,11 +66,8 @@ def extract_type(a, ufl_types, base_form_op_as_expr=None):
         ufl_types = (ufl_types,)
     original_ufl_types = tuple(ufl_types)
 
-    if all(t is not BaseFormOperator for t in ufl_types):
-        remove_base_form_ops = True
-        ufl_types += (BaseFormOperator,)
-    else:
-        remove_base_form_ops = False
+    # Always collect BaseFormOperators, since their slots are searched below.
+    ufl_types = (*original_ufl_types, BaseFormOperator)
 
     if base_form_op_as_expr is None:
         base_form_op_as_expr = isinstance(a, Form | Expr) and not isinstance(a, BaseFormOperator)
@@ -102,7 +101,12 @@ def extract_type(a, ufl_types, base_form_op_as_expr=None):
         # This accounts for having BaseFormOperator in Forms: if N is a BaseFormOperator
         # `N(u; v*) * v * dx` <=> `action(v1 * v * dx, N(...; v*))`
         # where `v`, `v1` are `Argument`s and `v*` a `Coargument`.
-        for ai in tuple(arg for arg in o.argument_slots(outer_form=base_form_op_as_expr)):
+        argument_slots = o.argument_slots()
+        if base_form_op_as_expr:
+            argument_slots = tuple(
+                arg for arg in argument_slots[1:] if len(extract_arguments(arg)) != 0
+            )
+        for ai in argument_slots:
             # Extracting BaseArguments of an object of which a
             # Coargument is an argument, then we just return the dual
             # argument of the Coargument and not its primal argument.
@@ -111,10 +115,6 @@ def extract_type(a, ufl_types, base_form_op_as_expr=None):
                 extracted = extract_type(ai, new_types, base_form_op_as_expr)
             else:
                 extracted = extract_type(ai, ufl_types, base_form_op_as_expr)
-            # Filter out any BaseFormOperators if necessary
-            # from the recursively extracted results
-            if remove_base_form_ops:
-                extracted = {obj for obj in extracted if not isinstance(obj, BaseFormOperator)}
             base_form_objects.extend(extracted)
         # Look for BaseArguments in BaseFormOperator's argument slots
         # only since that's where they are by definition. Don't look
@@ -126,10 +126,7 @@ def extract_type(a, ufl_types, base_form_op_as_expr=None):
             base_form_objects.extend(extract_type(ai, ufl_types_no_args, base_form_op_as_expr))
     objects.update(base_form_objects)
 
-    # `Remove BaseFormOperator` objects if there were initially not in `ufl_types`
-    if remove_base_form_ops:
-        objects -= {o for o in base_form_ops if not isinstance(o, original_ufl_types)}
-    return objects
+    return {o for o in objects if isinstance(o, original_ufl_types)}
 
 
 def has_type(a, ufl_type):
@@ -284,6 +281,78 @@ def extract_sub_elements(elements):
     if not sub_elements:
         return tuple(elements)
     return (*elements, *extract_sub_elements(sub_elements))
+
+
+def extract_component_element(
+    element: AbstractFiniteElement, domain: AbstractDomain | None, component: int
+) -> AbstractFiniteElement:
+    """Extract the sub-element holding a flat physical component of an element.
+
+    See :func:`extract_component_element_and_domain`, which also gives the
+    domain of the sub-element.
+
+    Args:
+        element: The element.
+        domain: The domain of the element, a mesh sequence for an
+            element on one, or ``None`` for a function space without a
+            domain.
+        component: Flat index into the physical value of the element.
+
+    Returns:
+        The sub-element holding the component, or ``element`` if it has
+        no sub-elements tiling its value.
+    """
+    return extract_component_element_and_domain(element, domain, component)[0]
+
+
+def extract_component_element_and_domain(
+    element: AbstractFiniteElement, domain: AbstractDomain | None, component: int
+) -> tuple[AbstractFiniteElement, AbstractDomain | None]:
+    """Extract the sub-element holding a flat physical component of an element, and its domain.
+
+    Recurses into sub-elements that tile the physical value of the
+    element, as those of mixed and blocked elements do. Sizes are
+    physical, so a Piola-mapped sub-element on a manifold is counted with
+    its physical, not reference, value size. An element whose
+    sub-elements do not tile its value, e.g. a symmetric element, is
+    returned whole.
+
+    Args:
+        element: The element.
+        domain: The domain of the element, a mesh sequence for an
+            element on one, or ``None`` for a function space without a
+            domain.
+        component: Flat index into the physical value of the element.
+
+    Returns:
+        The sub-element holding the component and its domain, which is
+        the mesh of the sub-element for an element on a mesh sequence, or
+        ``element`` and ``domain`` if it has no sub-elements tiling its
+        value.
+    """
+    if element.num_sub_elements == 0:
+        return element, domain
+    domains: list[AbstractDomain | None]
+    if domain is None:
+        # A function space without a domain can only hold identity
+        # pullbacks, for which physical and reference sizes coincide.
+        domains = [None] * element.num_sub_elements
+        sizes = [e.reference_value_size for e in element.sub_elements]
+        total = element.reference_value_size
+    else:
+        domains = list(domain.iterable_like(element))
+        sizes = [
+            math.prod(e.pullback.physical_value_shape(e, d))
+            for e, d in zip(element.sub_elements, domains)
+        ]
+        total = math.prod(element.pullback.physical_value_shape(element, domain))
+    if sum(sizes) != total:
+        return element, domain
+    for e, d, size in zip(element.sub_elements, domains, sizes):
+        if component < size:
+            return extract_component_element_and_domain(e, d, component)
+        component -= size
+    raise IndexError(f"Component out of range for {element}.")
 
 
 def sort_elements(elements):
