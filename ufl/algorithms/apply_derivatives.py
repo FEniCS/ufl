@@ -1553,8 +1553,10 @@ class GateauxDerivativeRuleset(GenericDerivativeRuleset):
             raise ValueError(f"Expecting gradient of a FormArgument, not {ufl_err_str(o)}.")
 
         def apply_grads(f):
+            # Expand gradients of directions such as 2*v or v+v.
+            grad_ruleset = GradRuleset(g.ufl_shape[-1])
             for i in range(ngrads):
-                f = Grad(f)
+                f = grad_ruleset(f)
             return f
 
         if isinstance(o, BaseFormOperator) and o not in self._w:
@@ -1568,7 +1570,7 @@ class GateauxDerivativeRuleset(GenericDerivativeRuleset):
         # Find o among all w without any indexing, which makes this
         # easy
         for w, v in zip(self._w, self._v):
-            if o == w and isinstance(v, FormArgument):
+            if o == w:
                 # Case: d/dt [w + t v]
                 return apply_grads(v)
 
