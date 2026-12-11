@@ -45,6 +45,16 @@ def _rank(o: Expr | BaseForm) -> int:
     return len(o.arguments()) if isinstance(o, BaseForm) else 1
 
 
+def _is_row(o: Expr | BaseForm) -> bool:
+    """Return whether ``o`` is a row: a rank-one BaseForm whose Argument is not numbered 0."""
+    return isinstance(o, BaseForm) and _rank(o) == 1 and o.arguments()[0].number() > 0
+
+
+def _is_column(o: Expr | BaseForm) -> bool:
+    """Return whether ``o`` has rank one and is not a row, such as ``x`` or ``A x``."""
+    return _rank(o) == 1 and not _is_row(o)
+
+
 class BaseFormRestructurer(DAGTraverser):
     """Split operator compositions, associate Actions and compose their operands.
 
@@ -60,8 +70,8 @@ class BaseFormRestructurer(DAGTraverser):
     Here ``N`` is an operator, ``v*`` its Coargument and ``uhat`` an Argument in a primal
     slot, numbered as subscripted. ``x`` has rank one, ``L`` is a rank one BaseForm and
     ``w`` a rank one expression. ``A`` and ``B`` have rank two, except that the left
-    operand of a chain can have a higher rank. ``F`` is a Form, ``c`` and ``d`` are
-    weights and ``y + z`` is an expression Sum. Composing comes before distributing,
+    operand of a chain can have a higher rank. ``F`` is a Form, ``I`` a Coargument, ``c`` and
+    ``d`` are weights and ``y + z`` is an expression Sum. Composing comes before distributing,
     so an operand composes with a sum whole. A product or sum of rank-two operands stays as it
     is, since its assembly cost depends on information unavailable here.
 
@@ -74,6 +84,7 @@ class BaseFormRestructurer(DAGTraverser):
     ``Action(Action(A, B), x)``        ``Action(A, Action(B, x))``
     ``Action(c * A + d * B, x)``       ``c * Action(A, x) + d * Action(B, x)``
     ``Action(x, c * A + d * B)``       ``c * Action(x, A) + d * Action(x, B)``
+    ``Action(x, c * I)``               ``conj(c) * x``
     ``Action(L, N(u; v_0*, uhat_1))``  ``N(u; L, uhat_0)``
     ``Action(w, N(u; v_1*, uhat_0))``  ``N(u; v_0*, w)``
     ``Action(N(u; v_1*, uhat_0), L)``  ``N(u; L, uhat_0)``
@@ -172,12 +183,12 @@ class BaseFormRestructurer(DAGTraverser):
             return composed
         raise ValueError("Expecting a Form operand.")
 
-    def column_sum(self, rows: Iterable[BaseForm], weights: Iterable) -> BaseForm:
+    def column_sum(self, rows: Iterable[Expr | BaseForm], weights: Iterable) -> Expr | BaseForm:
         """Return the column conj(c) A^H x + conj(d) B^H x of the sum of rows c x^H A + d x^H B.
 
         Composing a row with its left operand gives the column, so such a row stays as it is.
         """
-        columns = [r if r.arguments()[0].number() == 0 else self(Adjoint(r)) for r in rows]
+        columns = [r if _is_column(r) else self(Adjoint(r)) for r in rows]
         return FormSum(*zip(columns, map(Conj, weights)))
 
     @singledispatchmethod
@@ -299,10 +310,9 @@ class BaseFormRestructurer(DAGTraverser):
 
     @process.register(FormSum)
     @DAGTraverser.postorder
-    def _(self, o: FormSum, *components: BaseForm) -> BaseForm:
+    def _(self, o: FormSum, *components: BaseForm) -> Expr | BaseForm:
         """Traverse the components of a FormSum."""
-        is_row = _rank(o) == 1 and o.arguments()[0].number() > 0
-        if is_row and any(c.arguments()[0].number() == 0 for c in components):
+        if _is_row(o) and any(_is_column(c) for c in components):
             return self.column_sum(components, o.weights())
         return FormSum(*zip(components, o.weights()))
 
@@ -400,10 +410,9 @@ class BaseFormRestructurer(DAGTraverser):
 
     @process.register(Adjoint)
     @DAGTraverser.postorder
-    def _(self, o: Adjoint, form: BaseForm) -> Expr | BaseForm:
+    def _(self, o: Adjoint, form: Expr | BaseForm) -> Expr | BaseForm:
         """Swap argument numbers for the Adjoint of a base form operator."""
-        is_row = _rank(form) == 1 and form.arguments()[0].number() > 0
-        if is_row:
+        if _is_row(form):
             if isinstance(form, FormSum):
                 return self.column_sum(form.components(), form.weights())
             return Adjoint(form)
@@ -472,6 +481,9 @@ class BaseFormRestructurer(DAGTraverser):
         if isinstance(right, FormSum) and _rank(right) > 1 and left_is_rank_one:
             # x^H (c A + d B) = c x^H A + d x^H B
             rows = [Action(left, A) for A in right.components()]
+            if any(_is_column(row) for row in rows):
+                # Action(x, I) returns x, the column of the row x^H I.
+                return self.column_sum(rows, right.weights())
             return self(FormSum(*zip(rows, right.weights())))
 
         # An operator is linear in its argument slots. The dual slot takes any

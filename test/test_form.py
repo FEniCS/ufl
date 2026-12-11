@@ -218,6 +218,7 @@ def test_formsum(mass):
     assert df.weights()[0] == 9
 
     assert FormSum((mass, 1)) is mass
+    assert FormSum((u, 2.0), (u, 3.0)) == 2.0 * u + 3.0 * u
 
 
 def test_form_divided_by_constant_scales(mass):
