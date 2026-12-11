@@ -11,7 +11,7 @@ This module contains classes and functions to remove component tensors.
 from functools import singledispatchmethod
 
 from ufl.algorithms.map_integrands import map_integrands
-from ufl.classes import ComponentTensor, Expr, Index, Indexed, MultiIndex, Zero
+from ufl.classes import ComponentTensor, Expr, Index, Indexed, IndexSum, MultiIndex, Zero
 from ufl.corealg.dag_traverser import DAGTraverser
 from ufl.index_combination_utils import unique_sorted_indices
 
@@ -41,6 +41,23 @@ class IndexReplacer(DAGTraverser):
         if all(a is b for a, b in zip(o.ufl_operands, ops)):
             return o
         return o._ufl_expr_reconstruct_(*ops)
+
+    @process.register(IndexSum)
+    @process.register(ComponentTensor)
+    def _(self, o: Expr) -> Expr:
+        """Replace free indices while respecting bound index scopes."""
+        expr, multiindex = o.ufl_operands
+        fimap = {i: j for i, j in self.fimap.items() if i not in multiindex}
+        for i in multiindex:
+            if i in fimap.values():
+                # Rename bound indices that would capture a replacement.
+                fimap[i] = Index()
+
+        if fimap == self.fimap:
+            return self.reuse_if_untouched(o)
+
+        rule = IndexReplacer(fimap)
+        return o._ufl_expr_reconstruct_(rule(expr), rule(multiindex))
 
     @process.register(Zero)
     def _(self, o: Zero) -> Zero:
