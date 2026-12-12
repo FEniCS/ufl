@@ -12,7 +12,7 @@
 import numpy as np
 
 from ufl.core.ufl_type import UFLObject
-from ufl.domain import join_domains
+from ufl.domain import NonSpatialDomain, join_domains
 from ufl.duals import is_dual, is_primal
 from ufl.utils.sequences import product
 
@@ -45,6 +45,9 @@ class BaseFunctionSpace(AbstractFunctionSpace, UFLObject):
             # DOLFIN hack
             # TODO: Is anything expected from element.cell in this case?
             pass
+        elif isinstance(domain, NonSpatialDomain):
+            if not domain.can_make_function_space(element):
+                raise ValueError(f"Element {element} cannot be used on a domain without a mesh.")
         else:
             try:
                 domain_cell = domain.ufl_cell()
@@ -107,7 +110,7 @@ class BaseFunctionSpace(AbstractFunctionSpace, UFLObject):
     def ufl_domains(self):
         """Return ufl domains."""
         domain = self.ufl_domain()
-        if domain is None:
+        if domain is None or isinstance(domain, NonSpatialDomain):
             return ()
         else:
             return (domain,)
@@ -320,7 +323,8 @@ class MixedFunctionSpace(AbstractFunctionSpace, UFLObject):
         """Return ufl domain."""
         domains = self.ufl_domains()
         if len(domains) == 1:
-            return domains[0]
+            (domain,) = domains
+            return domain
         elif domains:
             raise ValueError("Found multiple domains, cannot return just one.")
         else:

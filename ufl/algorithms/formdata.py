@@ -26,7 +26,7 @@ from ufl.algorithms.domain_analysis import IntegralData, reconstruct_form_from_i
 from ufl.algorithms.replace import replace
 from ufl.classes import Argument, Coefficient, FunctionSpace, GeometricFacetQuantity
 from ufl.corealg.traversal import traverse_unique_terminals
-from ufl.domain import AbstractDomain, MeshSequence, extract_domains, extract_unique_domain
+from ufl.domain import AbstractGeometricDomain, MeshSequence, extract_domains, extract_unique_domain
 from ufl.form import Form, Zero
 from ufl.utils.formatting import estr, lstr, tstr
 from ufl.utils.sequences import max_degree
@@ -160,14 +160,8 @@ def _build_coefficient_replace_map(
     for i, f in enumerate(coefficients):
         old_e = f.ufl_element()
         new_e = element_mapping.get(old_e, old_e)
-        # XXX: This is a hack to ensure that if the original
-        # coefficient had a domain, the new one does too.
-        # This should be overhauled with requirement that Expressions
-        # always have a domain.
-        domain = extract_unique_domain(f, expand_mesh_sequence=False)
-        if domain is not None:
-            new_e = FunctionSpace(domain, new_e)
-        new_f = Coefficient(new_e, count=i)
+        space = FunctionSpace(f.ufl_function_space().ufl_domain(), new_e)
+        new_f = Coefficient(space, count=i)
         new_coefficients.append(new_f)
         replace_map[f] = new_f
 
@@ -309,7 +303,7 @@ class FormData:
                     for _, integral_type in itg_data.domain_integral_type_map.items()
                 ):
                     continue
-                default_restrictions: dict[AbstractDomain, str | None] | None
+                default_restrictions: dict[AbstractGeometricDomain, str | None] | None
                 if do_apply_default_restrictions:
                     default_restrictions = {
                         domain: default_restriction_map[integral_type]

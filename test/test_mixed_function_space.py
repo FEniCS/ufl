@@ -29,6 +29,13 @@ from ufl.algorithms.formsplitter import extract_blocks
 from ufl.algorithms.formtransformations import compute_form_adjoint
 
 
+def test_mixed_function_space_on_one_mesh():
+    mesh = Mesh(LagrangeElement(triangle, 1, (2,)))
+    V = FunctionSpace(mesh, LagrangeElement(triangle, 1))
+    Q = FunctionSpace(mesh, LagrangeElement(triangle, 2))
+    assert MixedFunctionSpace(V, Q).ufl_domain() == mesh
+
+
 def test_mixed_functionspace(self):
     # Domains
     domain_3d = Mesh(LagrangeElement(tetrahedron, 1, (3,)))

@@ -1,4 +1,4 @@
-"""Types for representing a geometric domain."""
+"""Domains of function spaces and geometric domains of integration."""
 
 # Copyright (C) 2008-2016 Martin Sandve Alnæs
 #
@@ -9,7 +9,8 @@
 from __future__ import annotations  # To avoid cyclic import when type-hinting.
 
 import numbers
-from collections.abc import Iterable, Sequence
+from abc import ABC, abstractmethod
+from collections.abc import Callable, Iterable, Sequence
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -22,13 +23,71 @@ from ufl.cell import AbstractCell, CellSequence
 from ufl.core.ufl_id import attach_ufl_id
 from ufl.core.ufl_type import UFLObject
 from ufl.corealg.traversal import traverse_unique_terminals
-from ufl.sobolevspace import H1
+from ufl.sobolevspace import H1, HInf
 
 # Export list for ufl.classes
-__all_classes__ = ["AbstractDomain", "Mesh", "MeshView"]
+__all_classes__ = [
+    "AbstractDomain",
+    "AbstractGeometricDomain",
+    "Mesh",
+    "MeshView",
+    "NonSpatialDomain",
+]
 
 
-class AbstractDomain:
+class AbstractDomain(ABC):
+    """Base class for domains on which function spaces can be defined.
+
+    Geometric domain implementations derive from AbstractGeometricDomain,
+    which supplies topological and geometric dimensions.
+    """
+
+    def as_domain(self) -> AbstractDomain:
+        """Return the domain represented by this object."""
+        return self
+
+    @abstractmethod
+    def can_make_function_space(self, element: AbstractFiniteElement) -> bool:
+        """Return whether the domain supports the element."""
+        raise NotImplementedError
+
+
+@attach_ufl_id
+class NonSpatialDomain(AbstractDomain, UFLObject):
+    """Domain for values that have no mesh or spatial coordinates."""
+
+    _init_ufl_id: Callable[[int | None], int]  # Supplied by attach_ufl_id.
+
+    def __init__(self, ufl_id: int | None = None):
+        """Declare an independent domain."""
+        self._ufl_id = self._init_ufl_id(ufl_id)
+
+    def can_make_function_space(self, element: AbstractFiniteElement) -> bool:
+        """Accept elements whose values are independent of the geometry."""
+        from ufl.pullback import identity_pullback
+
+        return (
+            element.sobolev_space == HInf
+            and element.is_cellwise_constant()
+            and element.pullback == identity_pullback
+        )
+
+    def _ufl_hash_data_(self):
+        """Identify the domain in symbolic expressions."""
+        return ("NonSpatialDomain", self._ufl_id)
+
+    def _ufl_signature_data_(self, renumbering):
+        """The declaration of a nonspatial value does not affect generated kernels."""
+        return ("NonSpatialDomain",)
+
+    def __repr__(self):
+        """Return the constructor representation."""
+        return f"NonSpatialDomain({self._ufl_id})"
+
+    __str__ = __repr__
+
+
+class AbstractGeometricDomain(AbstractDomain):
     """Symbolic representation of a geometric domain.
 
     Domain has only a geometric and a topological dimension.
@@ -66,6 +125,11 @@ class AbstractDomain:
         """Return UFL sort key."""
         raise NotImplementedError("_ufl_sort_key_() method not implemented")
 
+    def as_domain(self) -> Mesh:
+        """Return the unique component mesh."""
+        (mesh,) = set(self.meshes)
+        return mesh
+
     @property
     def meshes(self):
         """Return the component meshes."""
@@ -96,13 +160,13 @@ class AbstractDomain:
 
 # TODO: Would it be useful to have a domain representing R^d? E.g. for
 # Expression.
-# class EuclideanSpace(AbstractDomain):
+# class EuclideanSpace(AbstractGeometricDomain):
 #     def __init__(self, geometric_dimension):
-#         AbstractDomain.__init__(self, geometric_dimension, geometric_dimension)
+#         super().__init__(geometric_dimension, geometric_dimension)
 
 
 @attach_ufl_id
-class Mesh(AbstractDomain, UFLObject):
+class Mesh(AbstractGeometricDomain, UFLObject):
     """Symbolic representation of a mesh."""
 
     def __init__(self, coordinate_element, ufl_id=None, cargo=None):
@@ -126,7 +190,7 @@ class Mesh(AbstractDomain, UFLObject):
         # Derive dimensions from element
         (gdim,) = coordinate_element.reference_value_shape
         tdim = coordinate_element.cell.topological_dimension
-        AbstractDomain.__init__(self, tdim, gdim)
+        super().__init__(tdim, gdim)
 
     def ufl_cargo(self):
         """Return carried object that will not be used by UFL."""
@@ -184,7 +248,7 @@ class Mesh(AbstractDomain, UFLObject):
         return True
 
 
-class MeshSequence(AbstractDomain, UFLObject):
+class MeshSequence(AbstractGeometricDomain, UFLObject):
     """Symbolic representation of a mixed mesh.
 
     This class represents a collection of meshes that, along with
@@ -222,7 +286,7 @@ class MeshSequence(AbstractDomain, UFLObject):
         self._ufl_cell = CellSequence(tuple(m.ufl_cell() for m in meshes))
         (gdim,) = set(m.geometric_dimension for m in meshes)
         tdim = self._ufl_cell.topological_dimension
-        AbstractDomain.__init__(self, tdim, gdim)
+        super().__init__(tdim, gdim)
         self._meshes = tuple(meshes)
 
     def ufl_cell(self):
@@ -271,7 +335,7 @@ class MeshSequence(AbstractDomain, UFLObject):
 
 
 @attach_ufl_id
-class MeshView(AbstractDomain, UFLObject):
+class MeshView(AbstractGeometricDomain, UFLObject):
     """Symbolic representation of a mesh."""
 
     def __init__(self, mesh, topological_dimension, ufl_id=None):
@@ -285,7 +349,7 @@ class MeshView(AbstractDomain, UFLObject):
         coordinate_element = mesh.ufl_coordinate_element()
         (gdim,) = coordinate_element.value_shape
         tdim = coordinate_element.cell.topological_dimension
-        AbstractDomain.__init__(self, tdim, gdim)
+        super().__init__(tdim, gdim)
 
     def ufl_mesh(self):
         """Get the mesh."""
@@ -330,20 +394,18 @@ class MeshView(AbstractDomain, UFLObject):
 
 def as_domain(domain):
     """Convert any valid object to an AbstractDomain type."""
-    if isinstance(domain, AbstractDomain):
-        # Modern UFL files and dolfin behaviour
-        (domain,) = set(domain.meshes)
-        return domain
     try:
-        return extract_unique_domain(domain)
+        convert = domain.as_domain
     except AttributeError:
-        domain = domain.ufl_domain()
-        (domain,) = set(domain.meshes)
-        return domain
+        try:
+            return extract_unique_domain(domain)
+        except AttributeError:
+            return domain.ufl_domain().as_domain()
+    return convert()
 
 
-def sort_domains(domains: Iterable[AbstractDomain]) -> tuple[AbstractDomain, ...]:
-    """Sort domains in a canonical ordering.
+def sort_domains(domains: Iterable[AbstractGeometricDomain]) -> tuple[AbstractGeometricDomain, ...]:
+    """Sort geometric domains in a canonical ordering.
 
     Args:
         domains: Sequence of domains.
@@ -355,8 +417,10 @@ def sort_domains(domains: Iterable[AbstractDomain]) -> tuple[AbstractDomain, ...
     return tuple(sorted(domains, key=lambda domain: domain._ufl_sort_key_()))
 
 
-def join_domains(domains: Sequence[AbstractDomain], expand_mesh_sequence: bool = True):
-    """Take a list of domains and return a set with only unique domain objects.
+def join_domains(
+    domains: Iterable[AbstractDomain | None], expand_mesh_sequence: bool = True
+) -> set[AbstractGeometricDomain]:
+    """Return the distinct geometric domains.
 
     Args:
         domains: Sequence of domains.
@@ -366,8 +430,7 @@ def join_domains(domains: Sequence[AbstractDomain], expand_mesh_sequence: bool =
         `set` of domains.
 
     """
-    # Use hashing to join domains, ignore None
-    joined_domains = set(domains) - set((None,))
+    joined_domains = {d for d in domains if isinstance(d, AbstractGeometricDomain)}
     if expand_mesh_sequence:
         unrolled_joined_domains = set()
         for domain in joined_domains:
@@ -397,8 +460,8 @@ def join_domains(domains: Sequence[AbstractDomain], expand_mesh_sequence: bool =
 def extract_domains(
     expr: Expr | Form | Integral,
     expand_mesh_sequence: bool = True,
-) -> tuple[AbstractDomain, ...]:
-    """Return all domains expression is defined on.
+) -> tuple[AbstractGeometricDomain, ...]:
+    """Return the geometric domains of an expression.
 
     Args:
         expr: Expr or Form.
@@ -448,8 +511,8 @@ def extract_domains(
 
 def extract_unique_domain(
     expr: Expr | Form, expand_mesh_sequence: bool = True
-) -> AbstractDomain | None:
-    """Return the single unique domain that the expression is defined on, or throw an error.
+) -> AbstractGeometricDomain | None:
+    """Return the unique geometric domain, if any, or raise for multiple domains.
 
     For a base form operator, return the domain of the space returned by
     ``ufl_function_space()``. This space depends on the number of free arguments.
