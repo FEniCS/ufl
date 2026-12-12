@@ -16,6 +16,7 @@ from itertools import chain
 from ufl.checks import is_true_ufl_scalar
 from ufl.constantvalue import as_ufl
 from ufl.core.expr import Expr
+from ufl.corealg.traversal import unique_pre_traversal
 from ufl.domain import AbstractDomain, as_domain, extract_domains
 from ufl.protocols import id_or_none
 
@@ -437,7 +438,8 @@ class Measure:
         Integration properties are taken from this Measure object.
         """
         # Avoid circular imports
-        from ufl.form import Form
+        from ufl.core.base_form_operator import BaseFormOperator
+        from ufl.form import BaseForm, Form
         from ufl.integral import Integral
 
         # Allow python literals: 1*dx and 1.0*dx
@@ -446,7 +448,10 @@ class Measure:
 
         # Let other types implement multiplication with Measure if
         # they want to (to support the dolfin-adjoint TimeMeasure)
-        if not isinstance(integrand, Expr):
+        if not isinstance(integrand, Expr) or (
+            isinstance(integrand, BaseForm)
+            and getattr(integrand, "_parent_type", BaseForm) is BaseForm
+        ):
             return NotImplemented
 
         # Allow only scalar integrands
@@ -456,6 +461,15 @@ class Measure:
                 f"tensor expression with value shape {integrand.ufl_shape} and "
                 f"free indices with labels {integrand.ufl_free_indices}."
             )
+
+        for e in unique_pre_traversal(integrand):
+            if isinstance(e, BaseFormOperator):
+                if e._contracts_output and len(e.argument_slots()[0].arguments()) > 1:
+                    raise ValueError(
+                        "Cannot integrate an expression containing a dual-valued BaseFormOperator."
+                    )
+            elif isinstance(e, BaseForm):
+                raise ValueError("Cannot integrate an expression containing a BaseForm.")
 
         # If we have a tuple of domain ids build the integrals one by
         # one and construct as a Form in one go.

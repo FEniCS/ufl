@@ -75,6 +75,7 @@ from ufl.core.interpolate import Interpolate
 from ufl.domain import extract_unique_domain
 from ufl.form import Form, FormSum, ZeroBaseForm
 from ufl.geometry import Jacobian
+from ufl.integral import Integral
 from ufl.pullback import identity_pullback
 from ufl.sobolevspace import H1
 
@@ -255,6 +256,43 @@ def test_zero_form_operator_is_number(domain_2d, V1, V2):
     assert isinstance(I0 - 1, Sum)
     # A Form is not an expression, so adding one gives a FormSum
     assert isinstance(I0 + u * dx, FormSum)
+
+
+def test_form_valued_operator_rejected_as_integrand(domain_2d, V1, V2):
+    u = Coefficient(V1)
+    v1 = TestFunction(V1)
+    v2 = TestFunction(V2)
+    w2 = TrialFunction(V2)
+    c = Cofunction(V2.dual())
+    A = inner(w2, v2) * dx
+    L = v2 * dx
+
+    form_valued = [
+        Interpolate(u, A),
+        Interpolate(v1, c),
+        Interpolate(v1, L),
+        ExternalOperator(u, function_space=V2, argument_slots=(A,)),
+        derivative(Interpolate(u, A), u),
+    ]
+    for op in form_valued:
+        with pytest.raises(TypeError):
+            op * dx
+        with pytest.raises(ValueError, match="Expr"):
+            Integral(op, "cell", domain_2d, "everywhere", {}, None)
+
+    for compound in (sin(Interpolate(u, A)), u * Interpolate(u, A)):
+        with pytest.raises(ValueError, match="BaseForm"):
+            compound * dx
+
+    # Primal-valued and 0-form operators remain valid integrands.
+    for expr in (
+        Interpolate(u, V2),
+        Interpolate(v1, V2),
+        Interpolate(u, c),
+        Interpolate(u, L),
+        ExternalOperator(u, function_space=V2, argument_slots=(c,)),
+    ):
+        assert isinstance(expr * dx, Form)
 
 
 def test_zero_form_has_nothing_to_act_on(V1, V2):

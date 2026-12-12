@@ -62,7 +62,12 @@ class Integral:
                 `integrand` to specific integral types on this domain;
                 see: `ufl.measure._integral_types` for possible types.
         """
-        if not isinstance(integrand, Expr):
+        from ufl.form import BaseForm
+
+        if not isinstance(integrand, Expr) or (
+            isinstance(integrand, BaseForm)
+            and getattr(integrand, "_parent_type", BaseForm) is BaseForm
+        ):
             raise ValueError("Expecting integrand to be an Expr instance.")
         self._integrand = integrand
         self._integral_type = integral_type
