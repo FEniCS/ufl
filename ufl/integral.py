@@ -12,7 +12,7 @@
 from __future__ import annotations
 
 import numbers
-from typing import Any, Literal
+from typing import Any
 
 import ufl
 from ufl.checks import is_python_scalar, is_scalar_constant_expression
@@ -22,6 +22,18 @@ from ufl.protocols import id_or_none
 
 # Export list for ufl.classes
 __all_classes__ = ["Integral"]
+
+
+SubdomainId = numbers.Integral | str | tuple[numbers.Integral | str, ...]
+
+
+def subdomain_id_key(sid: SubdomainId) -> tuple:
+    """Order integer and named subdomains, including mixed tuples."""
+    if isinstance(sid, tuple):
+        return tuple(subdomain_id_key(i) for i in sid)
+    if sid == "otherwise":
+        return (False, -1)
+    return (isinstance(sid, str), sid)
 
 
 class Integral:
@@ -42,7 +54,7 @@ class Integral:
         integrand: Expr,
         integral_type: str,
         domain,
-        subdomain_id: numbers.Integral | tuple[numbers.Integral, ...] | Literal["everywhere"],
+        subdomain_id: SubdomainId,
         metadata: dict,
         subdomain_data: Any,
         extra_domain_integral_type_map: dict[Mesh, str] | None = None,
@@ -53,7 +65,7 @@ class Integral:
             integrand: Integrand of the integral
             integral_type: Type of integral, see: `ufl.measure._integral_types` for available types.
             domain: Integration domain as an `ufl.Mesh`.
-            subdomain_id: Integer or tuple of integer restricting the integral to a subset of
+            subdomain_id: Id or tuple of ids restricting the integral to a subset of
                 entities, marked in some way through `subdomain_data`.
             metadata: Metadata that is usually passed to the form compiler
             subdomain_data: Data associated with the subdomain, can be anything

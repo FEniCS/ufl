@@ -360,6 +360,14 @@ def test_everywhere_integrals_with_backwards_compatibility():
     assert itg1.ufl_element() == itg2.ufl_element()
 
 
+def test_named_subdomains():
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    c = Constant(domain)
+    form = c * dx((1, "wall")) + 2 * c * dx("fluid")
+    data = compute_form_data(form).integral_data
+    assert {itg.subdomain_id for itg in data} == {(1, "wall"), ("fluid",)}
+
+
 def test_merge_sort_integral_data():
     D = Mesh(LagrangeElement(triangle, 1, (2,)))
 
