@@ -583,11 +583,6 @@ agrees with ``f**2`` at the nodes, use interpolation::
   g = interpolate(f**2, V)
   L = inner(g, TestFunction(V))*dx
 
-For example, suppose ``f`` goes from 0 to 1 along an edge. At the
-midpoint, ``f**2`` is :math:`\tfrac{1}{4}`. The interpolant ``g`` varies
-linearly between the squared endpoint values 0 and 1, so its midpoint
-value is :math:`\tfrac{1}{2}`.
-
 The call to ``interpolate`` creates a symbolic ``Interpolate`` object.
 If you have your own routine that takes ``f`` and ``g`` as inputs and
 returns a function in ``V``, you can represent it in UFL with an
