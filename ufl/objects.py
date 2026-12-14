@@ -21,10 +21,7 @@ ds = Measure("exterior_facet")
 dS = Measure("interior_facet")
 dr = Measure("ridge")
 dP = Measure("vertex")
-dc = Measure("custom")
-dC = Measure("cutcell")
 dI = Measure("interface")
-dO = Measure("overlap")
 ds_b = Measure("exterior_facet_bottom")
 ds_t = Measure("exterior_facet_top")
 ds_v = Measure("exterior_facet_vert")
@@ -34,9 +31,6 @@ dS_v = Measure("interior_facet_vert")
 
 # TODO: Firedrake hack, remove later
 ds_tb = ds_b + ds_t
-
-# Default measure dX including both uncut and cut cells
-dX = dx + dC
 
 # Create objects for builtin known cell types
 vertex = Cell("vertex")
