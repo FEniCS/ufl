@@ -164,11 +164,6 @@ compiler and assembly software.
   top and vertical exterior facets. Use ``ds_tb`` for ``ds_b + ds_t``.
   The interior facet measures are ``dS_h`` for horizontal facets and
   ``dS_v`` for vertical facets.
-* For quadrature points supplied at run time, ``dc`` denotes a custom
-  region and ``dC`` the remaining part of a cut cell. Use ``dX`` for
-  ``dx + dC`` to include both uncut and cut cells. In regions where
-  cells overlap, ``dI`` integrates over interface fragments and ``dO``
-  over overlapping cell fragments.
 
 
 Finite element spaces
