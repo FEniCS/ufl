@@ -579,8 +579,10 @@ freedom of the finite element to it::
 
   g = interpolate(f**2, V)
 
-The result is an ``Interpolate`` object, equivalent to
-``Interpolate(f**2, Coargument(V.dual(), 0))``.
+The result is an ``Interpolate`` object. With the coargument ``dual_test``
+in ``Vstar`` from above, it is equivalent to::
+
+  g = Interpolate(f**2, dual_test)
 
 An ``ExternalOperator`` represents an operator implemented outside UFL,
 acting on its operands and taking values in ``V``::
