@@ -468,9 +468,9 @@ Use ``MixedFunctionSpace`` to form a product space while keeping its
 component spaces separate. For example, given another space
 ``Q``, form a block diagonal mass operator::
 
-  W = MixedFunctionSpace(V, Q)
-  v, q = TestFunctions(W)
-  u, p = TrialFunctions(W)
+  Z = MixedFunctionSpace(V, Q)
+  v, q = TestFunctions(Z)
+  u, p = TrialFunctions(Z)
   mass = inner(u, v)*dx + inner(p, q)*dx
 
 Both test arguments have number 0 and both trial arguments have
@@ -1459,7 +1459,7 @@ Exterior derivative
 space of the element of ``f``. For ``H1``, ``HCurl`` and ``HDiv``
 it returns ``grad(f)``, ``curl(f)`` and ``div(f)``, respectively.
 In one dimension the ``H1`` case returns ``grad(f)[0]``. For ``L2``
-it returns ``f`` itself. Use this operator on a field whose element
+it returns zero with the same shape as ``f``. Use a field whose element
 UFL can identify, such as a coefficient or an argument.
 
 
@@ -1579,7 +1579,7 @@ of an expression across a common facet of two cells:
 
 .. math::
 
-   \mathtt{avg(v)} \leftrightarrow [[ v ]] = \frac{1}{2} (v^+ + v^-)
+   \mathtt{avg(v)} \leftrightarrow \langle v \rangle = \frac{1}{2} (v^+ + v^-)
 
 The expression ``avg(v)`` has the same value shape as the expression ``v``.
 
@@ -1804,8 +1804,8 @@ in a ``Form``, and is used like this::
   L = action(a, w)
   f = action(L, w)
 
-For a coefficient ``w``, both ``a * w`` and ``a @ w`` denote
-``action(a, w)``. Calling an integral form with positional arguments
+For a coefficient ``w``, ``a @ w`` denotes ``action(a, w)``.
+Calling an integral form with positional arguments
 replaces *all* its arguments in the order given by ``a.arguments()``.
 For a bilinear form on a single space, ``a(w, w)`` replaces both
 test and trial functions and produces a functional.
@@ -1922,7 +1922,7 @@ A functional can be differentiated to obtain a linear form,
 
 .. math::
 
-   F(v; w) = \frac{d}{dw} f(;w)
+   F(v; w) = \left.\frac{d}{dt} f(w + t v)\right|_{t=0}
 
 and a linear form can be differentiated to obtain the bilinear form
 corresponding to its Jacobi matrix.
@@ -1933,7 +1933,7 @@ corresponding to its Jacobi matrix.
 
 .. math::
 
-   J(v, u; w) = \frac{d}{dw} F(v; w).
+   J(v, u; w) = \left.\frac{d}{dt} F(v; w + t u)\right|_{t=0}.
 
 The UFL code to express this is (for a simple functional
 :math:`f(w)=\int_\Omega \frac 1 2 w^2\,dx`)
@@ -1961,7 +1961,7 @@ Assume in the following examples that
   w = Coefficient(element)
 
 The stiffness matrix can be computed from the functional
-:math:`\int_\Omega \nabla w : \nabla w \, dx`, by
+:math:`\frac{1}{2}\int_\Omega |\nabla w|^2 \, dx`, by
 
 ::
 
@@ -1998,7 +1998,7 @@ same mesh ``domain``::
   x = Coefficient(V)
   y = Coefficient(Q)
 
-  L = inner(grad(x), grad(x))*dx + dot(x, x)*y*dx
+  L = inner(grad(x), grad(x))*dx + (dot(x, x) - 1)*y*dx
 
   F = derivative(L, (x, y))
   J = derivative(F, (x, y))
@@ -2015,7 +2015,7 @@ and differentiate with respect to it::
   u = Coefficient(W)
   x, y = split(u)
 
-  L = inner(grad(x), grad(x))*dx + dot(x, x)*y*dx
+  L = inner(grad(x), grad(x))*dx + (dot(x, x) - 1)*y*dx
 
   F = derivative(L, u)
   J = derivative(F, u)
@@ -2089,8 +2089,8 @@ list with the forms and elements to export can be defined. Simply write
 
 ::
 
-  elements = [V, P, TH]
-  forms = [a, L, F, J, L2, H1]
+  elements = [element, TH]
+  forms = [a, L, F, J]
 
 at the end of the file to export the elements and forms held by these
 variables.
