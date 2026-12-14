@@ -7,6 +7,7 @@ decomposes mixed coefficients in the given Expr into components.
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Mapping, Sequence
 from functools import singledispatchmethod
 
 import numpy as np
@@ -28,7 +29,7 @@ from ufl.classes import (
     Zero,
 )
 from ufl.core.multiindex import indices
-from ufl.corealg.dag_traverser import DAGTraverser
+from ufl.corealg.dag_traverser import DAGTraverser, VisitedCacheKey
 from ufl.domain import extract_unique_domain
 from ufl.form import BaseForm
 from ufl.tensors import as_tensor
@@ -39,9 +40,9 @@ class CoefficientSplitter(DAGTraverser):
 
     def __init__(
         self,
-        coefficient_split: dict,
+        coefficient_split: Mapping[Coefficient, Sequence[Coefficient]],
         compress: bool | None = True,
-        visited_cache: dict[tuple, Expr | BaseForm] | None = None,
+        visited_cache: dict[VisitedCacheKey, Expr | BaseForm] | None = None,
         result_cache: dict[Expr | BaseForm, Expr | BaseForm] | None = None,
     ) -> None:
         """Initialise.
@@ -283,7 +284,9 @@ class CoefficientSplitter(DAGTraverser):
         return c
 
 
-def apply_coefficient_split(expr: Expr, coefficient_split: dict) -> Expr:
+def apply_coefficient_split(
+    expr: Expr, coefficient_split: Mapping[Coefficient, Sequence[Coefficient]]
+) -> Expr:
     """Split mixed coefficients.
 
     Args:
@@ -299,7 +302,9 @@ def apply_coefficient_split(expr: Expr, coefficient_split: dict) -> Expr:
     return CoefficientSplitter(coefficient_split)(expr)
 
 
-def build_coefficient_split(coefficients_to_split) -> dict:
+def build_coefficient_split(
+    coefficients_to_split: Iterable[Coefficient],
+) -> dict[Coefficient, list[Coefficient]]:
     """Map each mixed coefficient in ``coefficients_to_split`` to its per-mesh components.
 
     Args:

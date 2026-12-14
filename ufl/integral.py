@@ -43,7 +43,7 @@ class Integral:
         integral_type: str,
         domain,
         subdomain_id: numbers.Integral | tuple[numbers.Integral, ...] | Literal["everywhere"],
-        metadata: dict,
+        metadata: dict[str, Any],
         subdomain_data: Any,
         extra_domain_integral_type_map: dict[Mesh, str] | None = None,
     ):

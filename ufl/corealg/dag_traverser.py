@@ -8,7 +8,10 @@ from typing import Any, overload
 from ufl.classes import Expr
 from ufl.form import BaseForm
 
-__all__ = ["DAGTraverser"]
+__all__ = ["DAGTraverser", "VisitedCacheKey"]
+
+VisitedCacheKey = tuple[Expr | BaseForm, tuple[tuple[str, Any], ...]]
+"""Key of a ``visited_cache``: the node and the keyword arguments it was processed with."""
 
 
 class DAGTraverser:
@@ -26,7 +29,7 @@ class DAGTraverser:
     def __init__(
         self,
         compress: bool | None = True,
-        visited_cache: dict[tuple, Expr | BaseForm] | None = None,
+        visited_cache: dict[VisitedCacheKey, Expr | BaseForm] | None = None,
         result_cache: dict[Expr | BaseForm, Expr | BaseForm] | None = None,
         *,
         preserve_types: tuple[type, ...] = (),

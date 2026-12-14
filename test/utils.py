@@ -1,5 +1,7 @@
 """UFL test utils."""
 
+from collections.abc import Sequence
+
 from ufl.cell import AbstractCell, Cell, CellSequence
 from ufl.classes import Derivative
 from ufl.core.ufl_type import ufl_type
@@ -146,7 +148,7 @@ class FiniteElement(AbstractFiniteElement):
         return self._reference_value_shape
 
     @property
-    def sub_elements(self) -> list:
+    def sub_elements(self) -> Sequence[AbstractFiniteElement]:
         """Return list of sub-elements.
 
         This function does not recurse: ie it does not extract the

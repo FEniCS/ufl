@@ -60,6 +60,7 @@ warn_redundant_casts = true
 strict_equality = true
 disallow_subclassing_any = true
 no_implicit_reexport = true
+disallow_any_generics = true
 
 [tool.ruff]
 line-length = 100

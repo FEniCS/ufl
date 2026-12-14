@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import numbers
 from collections import defaultdict
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 if TYPE_CHECKING:
     from ufl.classes import Coefficient
@@ -54,7 +54,7 @@ class IntegralData:
         integral_type: str,
         subdomain_id: Literal["everywhere"] | numbers.Integral | tuple[numbers.Integral, ...],
         integrals: list[Integral],
-        metadata: dict,
+        metadata: dict[str, Any],
         domain_integral_type_map: dict[Mesh, str],
     ):
         """Initialise.
