@@ -90,16 +90,18 @@ UFL can infer the integration domain from an integrand that refers to
 a single mesh. Supply the mesh explicitly for a literal integrand, for
 example ``1*dx(domain=mesh)`` for the volume of the mesh.
 
-Suppose ``markers`` assigns integer labels to exterior facets. The
-problem solving environment supplies and interprets this data. Attach
-it to a measure and select labels when using the measure::
+The problem solving environment supplies and interprets
+``subdomain_data``. In this example, it is a list of
+``(subdomain_id, mesh_entities)`` pairs. Each integer ID identifies
+a set of exterior facets to integrate over::
 
-  boundary = Measure("ds", domain=mesh, subdomain_data=markers)
-  load = v*boundary(1)
-  total = v*boundary((1, 2))
+  markers = [(1, facets_1), (2, facets_2)]
+  ds_marked = Measure("ds", domain=mesh, subdomain_data=markers)
+  load = v*ds_marked(1)
+  total = v*ds_marked((1, 2))
 
-The last line expands to ``v*boundary(1) + v*boundary(2)``. Equivalently,
-write ``v*(boundary(1) + boundary(2))``. The constructor also accepts
+The last line expands to ``v*ds_marked(1) + v*ds_marked(2)``. Equivalently,
+write ``v*(ds_marked(1) + ds_marked(2))``. The constructor also accepts
 the long name ``"exterior_facet"`` and a ``subdomain_id`` keyword.
 
 Use metadata to pass quadrature options to the form compiler. These
