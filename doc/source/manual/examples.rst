@@ -37,23 +37,19 @@ of demonstration forms included with the UFL source distribution.
 Poisson equation
 ================
 
-The bilinear and linear forms form for Poisson's equation,
+The bilinear and linear forms for Poisson's equation,
 
 .. math::
 
    a(v, u) &= \int_{\Omega} \nabla v \cdot \nabla u \mathop{dx}, \\
    L(v; f) &= \int_{\Omega} v \, f \mathop{dx},
 
-can be implemented as follows::
+are implemented in ``demo/Poisson.py`` using ``LagrangeElement`` from
+``demo/utils.py``.
 
-  element = FiniteElement("Lagrange", triangle, 1)
-
-  v = TestFunction(element)
-  u = TrialFunction(element)
-  f = Coefficient(element)
-
-  a = dot(grad(v), grad(u))*dx
-  L = v*f*dx
+.. literalinclude:: ../../../demo/Poisson.py
+   :language: python
+   :start-at: element = LagrangeElement
 
 Alternatively, index notation can be used to express the scalar product
 like this::
@@ -63,10 +59,6 @@ like this::
 or like this::
 
   a = v.dx(i)*u.dx(i)*dx
-
-This example is implemented in the file ``Poisson.py`` in the collection
-of demonstration forms included with the UFL source distribution.
-
 
 Vector-valued Poisson
 =====================
@@ -353,30 +345,12 @@ where
 Here :math:`[[ w ]]_n = w^+ n^+ + w^- n^-` on interior facets and
 :math:`[[ w ]]_n = w n` on exterior facets.
 
-Given the function space ``V`` on the mesh ``domain``, the forms are::
+In ``demo/PoissonDG.py``, ``space`` represents :math:`V`, ``gN`` represents
+the boundary data :math:`g`, and the mesh size :math:`h` is constant.
 
-  v = TestFunction(V)
-  u = TrialFunction(V)
-  f = Coefficient(V)
-  g = Coefficient(V)
-
-  n = FacetNormal(domain)
-  h = 2.0*Circumradius(domain)
-  alpha = 4.0
-  gamma = 8.0
-
-  a = dot(grad(v), grad(u))*dx \
-    - dot(avg(grad(v)), jump(u, n))*dS \
-    - dot(jump(v, n), avg(grad(u)))*dS \
-    + alpha/h('+')*dot(jump(v, n), jump(u, n))*dS \
-    - dot(grad(v), u*n)*ds \
-    - dot(v*n, grad(u))*ds \
-    + gamma/h*v*u*ds
-  L = v*f*dx + v*g*ds
-
-This example is implemented in the file ``PoissonDG.py`` in
-the collection of demonstration forms included with the UFL source
-distribution.
+.. literalinclude:: ../../../demo/PoissonDG.py
+   :language: python
+   :start-at: cell = triangle
 
 
 The Quadrature family
