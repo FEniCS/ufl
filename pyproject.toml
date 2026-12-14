@@ -55,6 +55,7 @@ packages = [
 
 [tool.mypy]
 packages = ["ufl"]
+warn_unused_ignores = true
 
 [tool.ruff]
 line-length = 100
