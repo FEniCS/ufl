@@ -9,12 +9,23 @@
 # Modified by Massimiliano Leoni, 2016
 # Modified by Cecile Daversin-Catty, 2018
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
 import numpy as np
 
 from ufl.core.ufl_type import UFLObject
 from ufl.domain import join_domains
 from ufl.duals import is_dual, is_primal
 from ufl.utils.sequences import product
+
+if TYPE_CHECKING:
+    from ufl.domain import AbstractDomain
+    from ufl.finiteelement import AbstractFiniteElement
+
+if TYPE_CHECKING:
+    pass
 
 # Export list for ufl.classes
 __all_classes__ = [
@@ -39,7 +50,9 @@ class AbstractFunctionSpace:
 class BaseFunctionSpace(AbstractFunctionSpace, UFLObject):
     """Base function space."""
 
-    def __init__(self, domain, element, label=""):
+    def __init__(
+        self, domain: AbstractDomain | None, element: AbstractFiniteElement, label: str = ""
+    ) -> None:
         """Initialise."""
         if domain is None:
             # DOLFIN hack
@@ -149,7 +162,11 @@ class BaseFunctionSpace(AbstractFunctionSpace, UFLObject):
     @property
     def value_shape(self) -> tuple[int, ...]:
         """Return the shape of the value space on a physical domain."""
-        return self._ufl_element.pullback.physical_value_shape(self._ufl_element, self._ufl_domain)
+        # The domain may be None (DOLFIN hack); pullbacks that need one fail on their own.
+        return self._ufl_element.pullback.physical_value_shape(
+            self._ufl_element,
+            self._ufl_domain,  # type: ignore[arg-type]
+        )
 
     @property
     def value_size(self) -> int:
@@ -190,7 +207,9 @@ class DualSpace(BaseFunctionSpace, UFLObject):
     _primal = False
     _dual = True
 
-    def __init__(self, domain, element, label=""):
+    def __init__(
+        self, domain: AbstractDomain | None, element: AbstractFiniteElement, label: str = ""
+    ) -> None:
         """Initialise."""
         BaseFunctionSpace.__init__(self, domain, element, label)
 

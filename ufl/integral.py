@@ -42,7 +42,9 @@ class Integral:
         integrand: Expr,
         integral_type: str,
         domain: AbstractDomain,
-        subdomain_id: numbers.Integral | tuple[numbers.Integral, ...] | Literal["everywhere"],
+        subdomain_id: numbers.Integral
+        | tuple[numbers.Integral, ...]
+        | Literal["everywhere", "otherwise"],
         metadata: dict[str, Any],
         subdomain_data: Any,
         extra_domain_integral_type_map: dict[Mesh, str] | None = None,
@@ -82,14 +84,17 @@ class Integral:
 
     def reconstruct(
         self,
-        integrand=None,
-        integral_type=None,
-        domain=None,
-        subdomain_id=None,
-        metadata=None,
-        subdomain_data=None,
-        extra_domain_integral_type_map=None,
-    ):
+        integrand: Expr | None = None,
+        integral_type: str | None = None,
+        domain: AbstractDomain | None = None,
+        subdomain_id: numbers.Integral
+        | tuple[numbers.Integral, ...]
+        | Literal["everywhere", "otherwise"]
+        | None = None,
+        metadata: dict[str, Any] | None = None,
+        subdomain_data: Any = None,
+        extra_domain_integral_type_map: dict[Mesh, str] | None = None,
+    ) -> Integral:
         """Construct a new Integral object with some properties replaced with new values.
 
         Example:
@@ -121,7 +126,7 @@ class Integral:
             extra_domain_integral_type_map=extra_domain_integral_type_map,
         )
 
-    def integrand(self):
+    def integrand(self) -> Expr:
         """Return the integrand expression, which is an ``Expr`` instance."""
         return self._integrand
 

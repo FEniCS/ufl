@@ -10,6 +10,9 @@
 # as part of a careful refactoring process, and this file depends on ufl.form
 # which drags in a lot of stuff.
 
+from collections.abc import Callable, Container
+from typing import Any, cast, overload
+
 from ufl.action import Action
 from ufl.adjoint import Adjoint
 from ufl.constantvalue import Zero
@@ -19,7 +22,43 @@ from ufl.form import BaseForm, Form, FormSum, ZeroBaseForm
 from ufl.integral import Integral
 
 
-def map_integrands(function, form, only_integral_type=None):
+@overload
+def map_integrands(
+    function: Callable[[Any], Expr | BaseForm],
+    form: Form,
+    only_integral_type: Container[str] | None = None,
+) -> Form: ...
+
+
+@overload
+def map_integrands(
+    function: Callable[[Any], Expr | BaseForm],
+    form: Integral,
+    only_integral_type: Container[str] | None = None,
+) -> Integral: ...
+
+
+@overload
+def map_integrands(
+    function: Callable[[Any], Expr | BaseForm],
+    form: Expr,
+    only_integral_type: Container[str] | None = None,
+) -> Expr: ...
+
+
+@overload
+def map_integrands(
+    function: Callable[[Any], Expr | BaseForm],
+    form: BaseForm,
+    only_integral_type: Container[str] | None = None,
+) -> BaseForm | Expr: ...
+
+
+def map_integrands(
+    function: Callable[[Any], Expr | BaseForm],
+    form: Expr | BaseForm | Integral,
+    only_integral_type: Container[str] | None = None,
+) -> Expr | BaseForm | Integral:
     """Map integrands.
 
     Apply transform(expression) to each integrand expression in form, or
@@ -36,7 +75,8 @@ def map_integrands(function, form, only_integral_type=None):
     elif isinstance(form, Integral):
         itg = form
         if (only_integral_type is None) or (itg.integral_type() in only_integral_type):
-            return itg.reconstruct(function(itg.integrand()))
+            # The integrand of an Integral is an Expr.
+            return itg.reconstruct(cast(Expr, function(itg.integrand())))
         else:
             return itg
     elif isinstance(form, FormSum):
@@ -63,7 +103,9 @@ def map_integrands(function, form, only_integral_type=None):
             # Every component vanished: preserve the argument shape (which may
             # include a new derivative direction picked up while mapping)
             # instead of collapsing to a bare `0` and losing it.
-            return ZeroBaseForm(mapped_components[0].arguments())
+            vanished = mapped_components[0]
+            assert isinstance(vanished, BaseForm)
+            return ZeroBaseForm(vanished.arguments())
 
         # Simplify case with one nonzero component and the corresponding weight is 1
         if len(nonzero_components) == 1 and nonzero_components[0][1] == 1:
@@ -73,7 +115,9 @@ def map_integrands(function, form, only_integral_type=None):
             # Simplification of `BaseForm` objects may turn `FormSum` into a sum of `Expr` objects
             # that are not `BaseForm`, i.e. into a `Sum` object.
             # Example: `Action(Adjoint(c*), u)` with `c*` a `Coargument` and u a `Coefficient`.
-            return sum(component * w for component, w in nonzero_components)
+            total = sum(component * w for component, w in nonzero_components)
+            assert isinstance(total, Expr)
+            return total
         return FormSum(*nonzero_components)
     elif isinstance(form, Adjoint):
         # Zeros are caught inside `Adjoint.__new__`

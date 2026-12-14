@@ -10,7 +10,7 @@ from collections import defaultdict
 from collections.abc import Iterable
 from functools import singledispatchmethod
 from math import inf
-from typing import Any
+from typing import Any, cast
 
 from ufl.action import Action
 from ufl.adjoint import Adjoint
@@ -46,7 +46,7 @@ def _rank(o: Expr | BaseForm) -> int:
     return len(o.arguments()) if isinstance(o, BaseForm) else 1
 
 
-class BaseFormRestructurer(DAGTraverser):
+class BaseFormRestructurer(DAGTraverser[Expr | BaseForm]):
     """Split operator compositions, associate Actions and compose their operands.
 
     ``Action(A, x)`` is the product ``A x``. A rank-one left operand enters through the
@@ -192,7 +192,7 @@ class BaseFormRestructurer(DAGTraverser):
         return o
 
     @process.register(Form)
-    def _(self, o: Form) -> BaseForm:
+    def _(self, o: Form) -> Expr | BaseForm:
         """Move an operator that does not compose with a Form out of its integrand.
 
         Take the first operator ``N(u; v*, w)`` that occurs outside all other operators, and
@@ -309,7 +309,7 @@ class BaseFormRestructurer(DAGTraverser):
 
     @process.register(BaseFormDerivative)
     @process.register(BaseFormOperatorDerivative)
-    def _(self, o: BaseFormDerivative) -> BaseForm:
+    def _(self, o: BaseFormDerivative) -> Expr | BaseForm:
         """Restructure the operand of a derivative and renumber its direction to match."""
         operand, coefficients, directions, coefficient_derivatives = o.ufl_operands
         restructured = self(operand)
@@ -334,7 +334,7 @@ class BaseFormRestructurer(DAGTraverser):
     @process.register(BaseFormOperator)
     def _(self, o: BaseFormOperator) -> Expr | BaseForm:
         """Split compositions in argument slots into Actions."""
-        operands = tuple(self(op) for op in o.ufl_operands)
+        operands = tuple(cast(Expr, self(op)) for op in o.ufl_operands)
         argument_slots = tuple(self(slot) for slot in o.argument_slots())
         if operands != o.ufl_operands or argument_slots != o.argument_slots():
             o = o._ufl_expr_reconstruct_(*operands, argument_slots=argument_slots)
@@ -348,6 +348,7 @@ class BaseFormRestructurer(DAGTraverser):
             # so an operator with more than one such slot is not split.
             (i,) = rank_two_slots
             B = slots[i]
+            assert isinstance(B, BaseForm)
             # The Coargument of B is contracted by the Action, so
             # only the other argument of B stays free.
             (vstar_B,) = (a for a in B.arguments() if isinstance(a, Coargument))

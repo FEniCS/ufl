@@ -27,7 +27,7 @@ from ufl.integral import Integral
 from ufl.utils.indexflattening import flatten_multiindex, shape_to_strides
 
 
-class SumDegreeEstimator(DAGTraverser):
+class SumDegreeEstimator(DAGTraverser[int | tuple[int, ...] | None]):
     """Sum degree estimator.
 
     This algorithm is exact for a few operators and heuristic for many.

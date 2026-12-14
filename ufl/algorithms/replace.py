@@ -9,7 +9,9 @@
 # Modified by Anders Logg, 2009-2010
 
 from collections import OrderedDict
+from collections.abc import Mapping
 from functools import singledispatchmethod
+from typing import Any, overload
 
 import ufl.classes
 from ufl.algorithms.analysis import extract_type, has_exact_type
@@ -20,10 +22,10 @@ from ufl.constantvalue import Zero, as_ufl
 from ufl.core.base_form_operator import _split_dual_slot_arguments
 from ufl.core.expr import Expr
 from ufl.corealg.dag_traverser import DAGTraverser
-from ufl.form import ZeroBaseForm
+from ufl.form import Form, ZeroBaseForm
 
 
-class Replacer(DAGTraverser):
+class Replacer(DAGTraverser[Expr | BaseForm]):
     """Replacer."""
 
     def __init__(self, mapping):
@@ -134,7 +136,21 @@ class Replacer(DAGTraverser):
         return replace(expand_coefficient_derivatives(o), self.mapping)
 
 
-def replace(e, mapping):
+@overload
+def replace(e: Form, mapping: Mapping[Any, Expr | BaseForm | complex]) -> Form: ...
+
+
+@overload
+def replace(e: Expr, mapping: Mapping[Any, Expr | BaseForm | complex]) -> Expr: ...
+
+
+@overload
+def replace(e: BaseForm, mapping: Mapping[Any, Expr | BaseForm | complex]) -> BaseForm | Expr: ...
+
+
+def replace(
+    e: Expr | BaseForm, mapping: Mapping[Any, Expr | BaseForm | complex]
+) -> Expr | BaseForm:
     """Replace subexpressions in expression.
 
     Params:

@@ -85,6 +85,18 @@ class AbstractDomain:
         """Return iterable component meshes."""
         return iter(self.meshes)
 
+    def ufl_cell(self) -> AbstractCell:
+        """Return the cell of this domain."""
+        raise NotImplementedError("ufl_cell() method not implemented")
+
+    def ufl_coordinate_element(self) -> AbstractFiniteElement:
+        """Return the coordinate element of this domain."""
+        raise NotImplementedError("ufl_coordinate_element() method not implemented")
+
+    def is_piecewise_linear_simplex_domain(self) -> bool:
+        """Check if the domain is a piecewise linear simplex domain."""
+        raise NotImplementedError("is_piecewise_linear_simplex_domain() method not implemented")
+
     def iterable_like(self, element: AbstractFiniteElement) -> Iterable[Mesh] | MeshSequence:
         """Return iterable object that is iterable like ``element``."""
         raise NotImplementedError("iterable_like() method not implemented")
@@ -467,6 +479,7 @@ def extract_unique_domain(
     """
     from ufl.core.base_form_operator import BaseFormOperator
 
+    domains: tuple[AbstractDomain, ...]
     if isinstance(expr, BaseFormOperator):
         space = expr.ufl_function_space()
         if space is None:

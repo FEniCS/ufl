@@ -9,8 +9,11 @@
 # Modified by Anders Logg, 2011.
 # Modified by Massimiliano Leoni, 2016.
 
+from __future__ import annotations
+
 import numbers
 from math import atan2
+from typing import overload
 
 import ufl
 
@@ -65,7 +68,7 @@ class Zero(ConstantValue):
 
     __slots__ = ("ufl_free_indices", "ufl_index_dimensions", "ufl_shape")
 
-    _cache: dict[tuple[int], "Zero"] = {}
+    _cache: dict[tuple[int], Zero] = {}
 
     def __getnewargs__(self):
         """Get new args."""
@@ -362,7 +365,7 @@ class IntValue(RealValue):
 
     __slots__ = ()
 
-    _cache: dict[int, "IntValue"] = {}
+    _cache: dict[int, IntValue] = {}
 
     def __getnewargs__(self):
         """Get new args."""
@@ -501,7 +504,19 @@ class PermutationSymbol(ConstantValue):
         return result
 
 
-def as_ufl(expression):
+@overload
+def as_ufl(expression: Expr) -> Expr: ...
+
+
+@overload
+def as_ufl(expression: ufl.BaseForm) -> ufl.BaseForm: ...
+
+
+@overload
+def as_ufl(expression: complex) -> Expr: ...
+
+
+def as_ufl(expression: object) -> Expr | ufl.BaseForm:
     """Converts expression to an Expr if possible."""
     if isinstance(expression, Expr | ufl.BaseForm):
         return expression

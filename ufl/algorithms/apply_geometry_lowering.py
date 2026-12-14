@@ -51,7 +51,7 @@ from ufl.operators import conj, max_value, min_value, real, sqrt
 from ufl.tensors import as_tensor, as_vector
 
 
-class GeometryLoweringApplier(DAGTraverser):
+class GeometryLoweringApplier(DAGTraverser[ufl.classes.Expr]):
     """Geometry lowering."""
 
     def __init__(self, preserve_types=()):

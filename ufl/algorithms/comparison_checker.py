@@ -17,7 +17,7 @@ from ufl.indexed import Indexed
 from ufl.mathfunctions import Sqrt
 
 
-class CheckComparisons(DAGTraverser):
+class CheckComparisons(DAGTraverser[Expr]):
     """Raises an error if comparisons are done with complex quantities.
 
     If quantities are real, adds the Real operator to the compared quantities.

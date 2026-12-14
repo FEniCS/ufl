@@ -28,7 +28,7 @@ from ufl.utils.indexflattening import flatten_multiindex, shape_to_strides
 from ufl.utils.sequences import product
 
 
-class SingleValuedChecker(DAGTraverser):
+class SingleValuedChecker(DAGTraverser[None]):
     """Raise if an expression is multi-valued on mesh entities.
 
     The rules follow

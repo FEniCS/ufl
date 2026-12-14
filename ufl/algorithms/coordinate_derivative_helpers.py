@@ -17,14 +17,14 @@ from ufl.corealg.dag_traverser import DAGTraverser
 from ufl.differentiation import CoordinateDerivative
 
 
-class CoordinateDerivativeIsOutermostChecker(DAGTraverser):
+class CoordinateDerivativeIsOutermostChecker(DAGTraverser[bool]):
     """Traverses the tree to make sure that CoordinateDerivatives are only on the outside.
 
     The visitor returns False as long as no CoordinateDerivative has been seen.
     """
 
     @singledispatchmethod
-    def process(self, o: ufl.classes.Expr) -> ufl.classes.Expr:
+    def process(self, o: ufl.classes.Expr) -> bool:
         """Process ``o``."""
         return super().process(o)
 
