@@ -44,12 +44,15 @@ The bilinear and linear forms for Poisson's equation,
    a(v, u) &= \int_{\Omega} \nabla v \cdot \nabla u \mathop{dx}, \\
    L(v; f) &= \int_{\Omega} v \, f \mathop{dx},
 
-are implemented in ``demo/Poisson.py`` using ``LagrangeElement`` from
-``demo/utils.py``.
+are implemented in ``demo/Poisson.py``:
 
 .. literalinclude:: ../../../demo/Poisson.py
    :language: python
-   :start-at: element = LagrangeElement
+   :start-at: from utils import
+
+UFL does not define concrete finite elements; these are provided by the
+problem solving environment. The demos use minimal element classes from
+UFL's test suite (``test/utils.py``).
 
 Alternatively, index notation can be used to express the scalar product
 like this::
@@ -350,7 +353,7 @@ the boundary data :math:`g`, and the mesh size :math:`h` is constant.
 
 .. literalinclude:: ../../../demo/PoissonDG.py
    :language: python
-   :start-at: cell = triangle
+   :start-at: from utils import
 
 
 The Quadrature family
