@@ -6,7 +6,7 @@ import pytest
 from mockobjects import MockMesh, MockMeshFunction
 from utils import LagrangeElement
 
-from ufl import Cell, Coefficient, FunctionSpace, Measure, Mesh, as_ufl, dI, triangle
+from ufl import Cell, Coefficient, FunctionSpace, Measure, Mesh, as_ufl, triangle
 
 
 def test_construct_forms_from_default_measures():
@@ -21,8 +21,6 @@ def test_construct_forms_from_default_measures():
 
     dP = Measure("dP")
     # dV = Measure("dV")
-
-    # dI = Measure("dI")
 
     ds_b = Measure("ds_b")
     ds_t = Measure("ds_t")
@@ -43,8 +41,6 @@ def test_construct_forms_from_default_measures():
     # TODO: Change dP to dV:
     # assert dP.integral_type() == "point"
     # assert dV.integral_type() == "vertex"
-
-    assert dI.integral_type() == "interface"
 
     # TODO: Remove firedrake hacks:
     assert ds_b.integral_type() == "exterior_facet_bottom"
