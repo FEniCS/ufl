@@ -570,8 +570,10 @@ on each, illustrated here::
 Interpolation and external operators
 ------------------------------------
 
-The function ``interpolate`` represents the interpolation of an
-expression into a function space ``V``::
+Nonlinear operations on a ``Coefficient`` generally leave its finite
+element space. For instance, if ``f`` is piecewise linear in ``V``, then
+``f**2`` is piecewise quadratic. The function ``interpolate`` maps
+such an expression back into ``V`` by interpolation::
 
   g = interpolate(f**2, V)
 
