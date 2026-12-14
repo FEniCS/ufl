@@ -21,11 +21,9 @@ of ``Expr``.  You can import all of them from the submodule
 Structure of a form
 ===================
 
-A ``Form`` contains a sequence of ``Integral`` objects. Multiplying an
-integrand by a ``Measure`` creates a form. Each resulting ``Integral``
-stores the integrand expression and the integration properties, including
-the integral type, domain, subdomain identifier, metadata and subdomain
-data. It does not retain the ``Measure`` object itself.
+A ``Form`` contains a sequence of ``Integral`` objects. Each ``Integral``
+stores an integrand and the integration properties specified by the
+``Measure``, such as the integral type, domain and subdomain identifier.
 
 ``Expr`` is the base class of all expressions. It has two direct
 subclasses ``Terminal`` and ``Operator``.

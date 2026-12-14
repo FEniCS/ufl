@@ -405,9 +405,7 @@ Basis functions
 ---------------
 
 An ``Argument`` represents a form argument in a function space ``V``.
-Its number determines its position in the form. UFL orders arguments
-by number and then by part (if supplied), independently of the order
-in which they are declared::
+UFL orders arguments by number, then by part::
 
   v = Argument(V, 0)
   u = Argument(V, 1)
@@ -938,9 +936,6 @@ Multiplication, ``a * b``:
 Basic nonlinear functions
 =========================
 
-Some basic nonlinear functions are also available, their meaning mostly
-obvious.
-
 The following functions are available from ``ufl`` and take scalar
 arguments without free indices.
 
@@ -970,9 +965,8 @@ arguments without free indices.
 
 * ``atan(f)``: inverse tangent of f
 
-* ``atan2(y, x)``: the angle in radians from the positive :math:`x`-axis
-  to the point :math:`(x, y)`, using the signs of both arguments to
-  determine the quadrant.
+* ``atan2(y, x)``: polar angle of :math:`(x, y)` in radians, with the quadrant
+  determined by the signs of both arguments.
 
 * ``erf(f)``: error function of f, :math:`{2\over\sqrt{\pi}} \int_0^f \exp(-t^2) \mathop{dt}`
 
@@ -984,17 +978,13 @@ arguments without free indices.
 
 * ``bessel_K(nu, f)``: Modified Bessel function of the second kind, :math:`K_\nu(f)`
 
-The following Python built-in functions can be used without an import
-statement.
+UFL also supports the Python built-in functions ``abs`` and ``pow``.
 
 * ``abs(f)`` gives the absolute value of ``f``.
 
-* ``pow(f, g)`` or ``f**g`` gives :math:`f^g`. Both operands must be scalar
-  expressions without free indices, with one exception. For a tensor
-  ``A`` without free indices, ``A**2`` is shorthand for ``inner(A, A)``.
-
-Nonlinear functions of an ``Argument`` generally violate the linearity
-required of form arguments.
+* ``pow(f, g)`` or ``f**g`` gives :math:`f^g` for scalar expressions without
+  free indices. For a tensor ``A`` without free indices, ``A**2`` gives
+  ``inner(A, A)``.
 
 
 Tensor algebra operators
@@ -1529,8 +1519,7 @@ Restriction: ``v('+')`` and ``v('-')``
 
 When integrating over interior facets (``*dS``), one may restrict
 expressions to the positive or negative side of the facet. For example,
-let ``V`` be a discontinuous piecewise linear space so that the gradients
-can be nonzero on each cell::
+let ``V`` be a discontinuous piecewise linear space::
 
   v = TestFunction(V)
   u = TrialFunction(V)
@@ -1675,11 +1664,8 @@ strain operator may be defined as follows::
 Complex values
 ==============
 
-UFL supports forms over the real and complex fields. The form compiler
-determines the scalar type. Even when the basis functions are real,
-their linear combinations with complex coefficients can be complex.
-In complex mode, test and trial arguments, coefficients and constants
-can all represent complex values.
+The form compiler determines whether form arguments, coefficients and
+constants take real or complex values.
 
 Complex operators
 -----------------
@@ -1998,45 +1984,35 @@ as in
   F = derivative(f, w, v) + dot(w-g,v)*dx
   J = derivative(F, w, u)
 
-Derivatives can also be computed w.r.t. functions in mixed spaces.
-Consider this example, an implementation of the harmonic map equations
-using automatic differentiation::
+To differentiate a functional with respect to two coefficients, pass
+them as a tuple to ``derivative``. In the harmonic map example, let ``X``
+and ``Y`` be vector and scalar Lagrange elements of degree one on the
+same mesh ``domain``::
 
-  X = VectorElement("Lagrange", cell, 1)
-  Y = FiniteElement("Lagrange", cell, 1)
+  x = Coefficient(FunctionSpace(domain, X))
+  y = Coefficient(FunctionSpace(domain, Y))
 
-  x = Coefficient(X)
-  y = Coefficient(Y)
+  L = inner(grad(x), grad(x))*dx + dot(x, x)*y*dx
 
-  L = inner(grad(x), grad(x))*dx + dot(x,x)*y*dx
+  F = derivative(L, (x, y))
+  J = derivative(F, (x, y))
 
-  F = derivative(L, (x,y))
-  J = derivative(F, (x,y))
+UFL constructs the mixed space for the arguments of the linear form
+``F`` and the bilinear form ``J``. We can retrieve it from the test
+function of ``F``::
 
-Here ``L`` is defined as a functional with two coefficient functions
-``x`` and ``y`` from separate finite element spaces.  However, ``F`` and
-``J`` become linear and bilinear forms respectively with basis functions
-defined on the mixed finite element
+  W = F.arguments()[0].ufl_function_space()
 
-::
+Alternatively, we can define a single coefficient ``u`` in this space
+and differentiate with respect to it::
 
-  M = X * Y
-
-There is a subtle difference between defining ``x`` and ``y``
-separately and this alternative implementation
-(reusing the elements ``X``, ``Y``, ``M``)::
-
-  u = Coefficient(M)
+  u = Coefficient(W)
   x, y = split(u)
 
-  L = inner(grad(x), grad(x))*dx + dot(x,x)*y*dx
+  L = inner(grad(x), grad(x))*dx + dot(x, x)*y*dx
 
   F = derivative(L, u)
   J = derivative(F, u)
-
-The difference is that the forms here have *one* coefficient function
-``u`` in the mixed space, and the forms above have *two* coefficient
-functions ``x`` and ``y``.
 
 
 Dependent coefficients
@@ -2097,13 +2073,10 @@ a form, because ``derivative`` changes the arity of the form::
 Form files
 ==========
 
-UFL forms and elements can be collected in a *form file*. Form files
-are standard Python files which usually import entire UFL namespace.
-UFL's form file loader executes the file and collects the exported
-forms and elements. By default, it looks for an element named
-``element`` and collects forms named ``a``, ``L`` and ``M``, in that order.
-If either ``a`` or ``L`` is missing or is not a form, the loader also
-looks for forms named ``F`` and ``J``, in that order.
+A *form file* is a Python file defining UFL forms and elements.
+By default, the loader exports the element named ``element`` and the
+forms ``a``, ``L`` and ``M``. If either form ``a`` or ``L`` is absent,
+it also looks for ``F`` and ``J``.
 
 To export multiple forms and elements or use other names, an explicit
 list with the forms and elements to export can be defined. Simply write

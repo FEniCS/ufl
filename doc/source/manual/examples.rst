@@ -328,10 +328,9 @@ distribution.
 Poisson equation with DG elements
 =================================
 
-We consider again Poisson's equation, but now in an (interior penalty)
-discontinuous Galerkin formulation. Let :math:`V` be the space of
-piecewise linear functions with no continuity constraints across
-facets. Find :math:`u \in V` such that
+For the interior penalty discontinuous Galerkin formulation of Poisson's
+equation, let :math:`V` be the space of discontinuous piecewise linear
+functions. Find :math:`u \in V` such that
 
 .. math::
 
@@ -347,20 +346,37 @@ where
    - [[ v ]]_n \cdot \langle \nabla u \rangle
    + (\alpha/h) [[ v ]]_n \cdot [[ u ]]_n \mathop{dS} \\
    &+ \int_{\partial\Omega}
-   - u \nabla v \cdot n - v n \cdot \nabla u
+   - \nabla v \cdot [[ u ]]_n - [[ v ]]_n \cdot \nabla u
    + (\gamma/h) v u \mathop{ds} \\
-   L(v; f, g_N) &= \int_{\Omega} v f \mathop{dx} + \int_{\partial\Omega} v g_N \mathop{ds}.
+   L(v; f, g) &= \int_{\Omega} v f \mathop{dx} + \int_{\partial\Omega} v g \mathop{ds}.
 
-On interior facets, ``jump(u, n)`` is the vector
-:math:`u^+ n^+ + u^- n^-`. On exterior facets there is a single
-outward normal :math:`n`, so the corresponding term is ``u * n``.
+Here :math:`[[ w ]]_n = w^+ n^+ + w^- n^-` on interior facets and
+:math:`[[ w ]]_n = w n` on exterior facets.
 
-The demonstration file ``PoissonDG.py`` uses discontinuous first-order
-elements and a constant mesh size :math:`h`:
+Given the function space ``V`` on the mesh ``domain``, the forms are::
 
-.. literalinclude:: ../../../demo/PoissonDG.py
-   :start-at: cell = triangle
-   :language: python
+  v = TestFunction(V)
+  u = TrialFunction(V)
+  f = Coefficient(V)
+  g = Coefficient(V)
+
+  n = FacetNormal(domain)
+  h = 2.0*Circumradius(domain)
+  alpha = 4.0
+  gamma = 8.0
+
+  a = dot(grad(v), grad(u))*dx \
+    - dot(avg(grad(v)), jump(u, n))*dS \
+    - dot(jump(v, n), avg(grad(u)))*dS \
+    + alpha/h('+')*dot(jump(v, n), jump(u, n))*dS \
+    - dot(grad(v), u*n)*ds \
+    - dot(v*n, grad(u))*ds \
+    + gamma/h*v*u*ds
+  L = v*f*dx + v*g*ds
+
+This example is implemented in the file ``PoissonDG.py`` in
+the collection of demonstration forms included with the UFL source
+distribution.
 
 
 The Quadrature family
