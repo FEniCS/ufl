@@ -53,6 +53,9 @@ packages = [
     "ufl.utils",
 ]
 
+[tool.mypy]
+packages = ["ufl"]
+
 [tool.ruff]
 line-length = 100
 indent-width = 4
