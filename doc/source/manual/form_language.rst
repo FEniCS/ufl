@@ -1989,14 +1989,13 @@ as in
   J = derivative(F, w, u)
 
 To differentiate a functional with respect to two coefficients, pass
-them as a tuple to ``derivative``. In the harmonic map example, let ``X``
-and ``Y`` be vector and scalar Lagrange elements of degree one on the
-same mesh ``domain``::
+them as a tuple to ``derivative``. In the harmonic map example, ``X`` and
+``Y`` are the vector and scalar Lagrange spaces of degree one, respectively::
 
-  V = FunctionSpace(domain, X)
-  Q = FunctionSpace(domain, Y)
-  x = Coefficient(V)
-  y = Coefficient(Q)
+  X = FunctionSpace(domain, vector_P1_element)
+  Y = FunctionSpace(domain, P1_element)
+  x = Coefficient(X)
+  y = Coefficient(Y)
 
   L = inner(grad(x), grad(x))*dx + (dot(x, x) - 1)*y*dx
 
