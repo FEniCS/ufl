@@ -619,6 +619,8 @@ values and have no free indices::
 Use ``zero()`` for a scalar zero and supply dimensions for a zero
 tensor. For example, ``zero(2, 3)`` and ``zero((2, 3))`` both have
 shape ``(2, 3)``.
+``Identity(d)`` is the :math:`d\times d` identity matrix, with entries
+:math:`\delta_{ij}`.
 
 Cell and facet geometry
 -----------------------
@@ -889,13 +891,6 @@ Note that the function ``as_tensor`` generalizes from vectors to tensors
 of arbitrary rank, while the alternative functions ``as_vector`` and
 ``as_matrix`` work the same way but are only for constructing vectors
 and matrices.  They are included for readability and convenience.
-
-
-Identity
---------
-
-``Identity(d)`` is the :math:`d\times d` identity matrix, with entries
-:math:`\delta_{ij}`.
 
 
 Implicit summation
