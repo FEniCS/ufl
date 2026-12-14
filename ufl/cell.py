@@ -610,11 +610,13 @@ class CellSequence(AbstractCell):
 
     def _ufl_signature_data_(self, renumbering):
         """UFL signature data."""
-        return ("CellSequence", tuple(c._ufl_signature_data_(renumbering) for c in self._cells))
+        # Only CellSequence provides signature data for cells.
+        return ("CellSequence", tuple(c._ufl_signature_data_(renumbering) for c in self._cells))  # type: ignore[attr-defined]
 
     def _ufl_sort_key_(self):
         """UFL sort key."""
-        return ("CellSequence", tuple(c._ufl_sort_key_() for c in self._cells))
+        # Only CellSequence provides a sort key for cells.
+        return ("CellSequence", tuple(c._ufl_sort_key_() for c in self._cells))  # type: ignore[attr-defined]
 
     @property
     def cells(self) -> tuple[AbstractCell, ...]:

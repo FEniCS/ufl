@@ -75,7 +75,7 @@ def extract_type(a, ufl_types, base_form_op_as_expr=None):
     # BaseForms that aren't forms or base form operators
     # only contain arguments & coefficients
     if isinstance(a, BaseForm) and not isinstance(a, Form | BaseFormOperator):
-        objects = set()
+        objects: set[BaseArgument | BaseCoefficient] = set()
         arg_types = tuple(t for t in ufl_types if issubclass(t, BaseArgument))
         if arg_types:
             objects.update(e for e in a.arguments() if isinstance(e, arg_types))
@@ -369,7 +369,7 @@ def sort_elements(elements):
     nodes = list(elements)
 
     # Set edges
-    edges = {node: [] for node in nodes}
+    edges: dict[AbstractFiniteElement, list[AbstractFiniteElement]] = {node: [] for node in nodes}
     for element in elements:
         for sub_element in element.sub_elements:
             edges[element].append(sub_element)

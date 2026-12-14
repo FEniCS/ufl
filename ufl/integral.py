@@ -12,7 +12,7 @@
 from __future__ import annotations
 
 import numbers
-from typing import Any, Literal
+from typing import Any
 
 import ufl
 from ufl.checks import is_python_scalar, is_scalar_constant_expression
@@ -42,7 +42,7 @@ class Integral:
         integrand: Expr,
         integral_type: str,
         domain: AbstractDomain,
-        subdomain_id: numbers.Integral | tuple[numbers.Integral, ...] | Literal["everywhere"],
+        subdomain_id: numbers.Integral | tuple[numbers.Integral, ...] | str,
         metadata: dict[str, Any],
         subdomain_data: Any,
         extra_domain_integral_type_map: dict[Mesh, str] | None = None,

@@ -6,9 +6,11 @@
 #
 # SPDX-License-Identifier:    LGPL-3.0-or-later
 
+from typing import TYPE_CHECKING
+
 from ufl.core.terminal import Terminal
 from ufl.core.ufl_type import ufl_type
-from ufl.domain import MeshSequence, as_domain, extract_unique_domain
+from ufl.domain import MeshSequence, as_domain
 from ufl.sobolevspace import H1
 
 """
@@ -112,6 +114,7 @@ class GeometricQuantity(Terminal):
     """Geometric quantity."""
 
     __slots__ = ("_domain",)
+    name: str
 
     def __init__(self, domain):
         """Initialise."""
@@ -133,7 +136,9 @@ class GeometricQuantity(Terminal):
 
     # NB! Geometric quantities are scalar by default. Override if
     # needed.
-    ufl_shape = ()
+    if not TYPE_CHECKING:
+        # Declared as a read-only property on Expr for the type checker.
+        ufl_shape = ()
 
     def _ufl_signature_data_(self, renumbering):
         """Signature data of geometric quantities depend on the domain numbering."""
@@ -207,8 +212,10 @@ class SpatialCoordinate(GeometricCellQuantity):
         t = self._domain.topological_dimension
         return t == 0
 
-    def evaluate(self, x, mapping, component, index_values):
+    def evaluate(self, x, mapping, component, index_values, derivatives=()):
         """Return the value of the coordinate."""
+        if derivatives:
+            raise NotImplementedError("Evaluation of derivatives of the spatial coordinate.")
         if component == ():
             if isinstance(x, tuple | list):
                 return float(x[0])
@@ -599,7 +606,7 @@ class ReferenceCellEdgeVectors(GeometricCellQuantity):
     @property
     def ufl_shape(self):
         """Get the UFL shape."""
-        cell = extract_unique_domain(self).ufl_cell()
+        cell = self._domain.ufl_cell()
         ne = cell.num_edges
         t = cell.topological_dimension
         return (ne, t)
@@ -627,7 +634,7 @@ class ReferenceFacetEdgeVectors(GeometricFacetQuantity):
     @property
     def ufl_shape(self):
         """Get the UFL shape."""
-        cell = extract_unique_domain(self).ufl_cell()
+        cell = self._domain.ufl_cell()
         facet_types = cell.facet_types
 
         # Raise exception for cells with more than one facet type e.g. prisms
@@ -658,7 +665,7 @@ class CellVertices(GeometricCellQuantity):
     @property
     def ufl_shape(self):
         """Get the UFL shape."""
-        domain = extract_unique_domain(self)
+        domain = self._domain
         cell = domain.ufl_cell()
         nv = cell.num_vertices
         g = domain.geometric_dimension
@@ -687,7 +694,7 @@ class CellEdgeVectors(GeometricCellQuantity):
     @property
     def ufl_shape(self):
         """Get the UFL shape."""
-        domain = extract_unique_domain(self)
+        domain = self._domain
         cell = domain.ufl_cell()
         ne = cell.num_edges
         g = domain.geometric_dimension
@@ -716,7 +723,7 @@ class FacetEdgeVectors(GeometricFacetQuantity):
     @property
     def ufl_shape(self):
         """Get the UFL shape."""
-        domain = extract_unique_domain(self)
+        domain = self._domain
         cell = domain.ufl_cell()
         facet_types = cell.facet_types
 

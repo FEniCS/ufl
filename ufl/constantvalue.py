@@ -64,6 +64,9 @@ class Zero(ConstantValue):
     """
 
     __slots__ = ("ufl_free_indices", "ufl_index_dimensions", "ufl_shape")
+    ufl_shape: tuple[int, ...]
+    ufl_free_indices: tuple[int, ...]
+    ufl_index_dimensions: tuple[int, ...]
 
     _cache: dict[tuple[int], "Zero"] = {}
 
@@ -76,9 +79,9 @@ class Zero(ConstantValue):
         if free_indices:
             self = ConstantValue.__new__(cls)
         else:
-            self = Zero._cache.get(shape)
-            if self is not None:
-                return self
+            cached = Zero._cache.get(shape)
+            if cached is not None:
+                return cached
             self = ConstantValue.__new__(cls)
             Zero._cache[shape] = self
         self._init(shape, free_indices, index_dimensions)
@@ -127,7 +130,7 @@ class Zero(ConstantValue):
             self.ufl_free_indices = free_indices
             self.ufl_index_dimensions = index_dimensions
 
-    def evaluate(self, x, mapping, component, index_values):
+    def evaluate(self, x, mapping, component, index_values, derivatives=()):
         """Evaluate."""
         return 0.0
 
@@ -214,7 +217,7 @@ class ScalarValue(ConstantValue):
         """Get the value."""
         return self._value
 
-    def evaluate(self, x, mapping, component, index_values):
+    def evaluate(self, x, mapping, component, index_values, derivatives=()):
         """Evaluate."""
         return self._value
 
@@ -408,6 +411,7 @@ class Identity(ConstantValue):
     """Representation of an identity matrix."""
 
     __slots__ = ("_dim", "ufl_shape")
+    ufl_shape: tuple[int, ...]
 
     def __init__(self, dim):
         """Initialise."""
@@ -415,7 +419,7 @@ class Identity(ConstantValue):
         self._dim = dim
         self.ufl_shape = (dim, dim)
 
-    def evaluate(self, x, mapping, component, index_values):
+    def evaluate(self, x, mapping, component, index_values, derivatives=()):
         """Evaluate."""
         a, b = component
         return 1 if a == b else 0
@@ -453,6 +457,7 @@ class PermutationSymbol(ConstantValue):
     """
 
     __slots__ = ("_dim", "ufl_shape")
+    ufl_shape: tuple[int, ...]
 
     def __init__(self, dim):
         """Initialise."""
@@ -460,7 +465,7 @@ class PermutationSymbol(ConstantValue):
         self._dim = dim
         self.ufl_shape = (dim,) * dim
 
-    def evaluate(self, x, mapping, component, index_values):
+    def evaluate(self, x, mapping, component, index_values, derivatives=()):
         """Evaluate."""
         return self.__eps(component)
 

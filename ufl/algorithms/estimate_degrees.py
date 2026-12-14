@@ -114,7 +114,9 @@ class SumDegreeEstimator(DAGTraverser):
             return 0
         else:
             # As a heuristic, just returning domain degree to bump up degree somewhat
-            return extract_unique_domain(o).ufl_coordinate_element().embedded_superdegree
+            domain = extract_unique_domain(o)
+            assert domain is not None
+            return domain.ufl_coordinate_element().embedded_superdegree
 
     @process.register(ufl.classes.SpatialCoordinate)
     def _(self, o):
@@ -122,7 +124,9 @@ class SumDegreeEstimator(DAGTraverser):
 
         A coordinate provides additional degrees depending on coordinate field of domain.
         """
-        return extract_unique_domain(o).ufl_coordinate_element().embedded_superdegree
+        domain = extract_unique_domain(o)
+        assert domain is not None
+        return domain.ufl_coordinate_element().embedded_superdegree
 
     @process.register(ufl.classes.CellCoordinate)
     def _(self, o):

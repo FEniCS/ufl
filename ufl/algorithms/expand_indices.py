@@ -25,8 +25,8 @@ class IndexExpander(ReuseTransformer):
     def __init__(self):
         """Initialise."""
         ReuseTransformer.__init__(self)
-        self._components = Stack()
-        self._index2value = StackDict()
+        self._components: Stack[tuple[int, ...]] = Stack()
+        self._index2value: StackDict[Index, int] = StackDict()
 
     def component(self):
         """Return current component tuple."""

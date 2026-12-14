@@ -89,7 +89,7 @@ class ExprMapping(Operator):
         # Because this type can act like a terminal if it has no
         # operands, we need to override some recursive operations
         if self.ufl_operands:
-            return Operator.ufl_domains()
+            return Operator.ufl_domains(self)
         else:
             return []
 

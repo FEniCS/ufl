@@ -319,7 +319,7 @@ class BaseFormOperator(Operator, BaseForm, Counted):
 
     def __eq__(self, other):
         """Check for equality."""
-        if isinstance(other, Number) and other == 0:
+        if isinstance(other, Number) and other == 0:  # type: ignore[comparison-overlap]
             return self.empty()
         raise NotImplementedError()
 

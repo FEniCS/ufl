@@ -82,6 +82,7 @@ class GeometryLoweringApplier(DAGTraverser):
         if self._preserve_types[o._ufl_typecode_]:
             return o
         domain = extract_unique_domain(o)
+        assert domain is not None
         if not domain.ufl_coordinate_element().pullback.is_identity:
             raise ValueError("Piola mapped coordinates are not implemented.")
         # Note: No longer supporting domain.coordinates(), always
@@ -119,6 +120,7 @@ class GeometryLoweringApplier(DAGTraverser):
             return o
 
         domain = extract_unique_domain(o)
+        assert domain is not None
         J = self(Jacobian(domain))
         detJ = determinant_expr(J)
 
@@ -214,7 +216,9 @@ class GeometryLoweringApplier(DAGTraverser):
         """
         if self._preserve_types[o._ufl_typecode_]:
             return o
-        if not extract_unique_domain(o).ufl_coordinate_element().pullback.is_identity:
+        domain = extract_unique_domain(o)
+        assert domain is not None
+        if not domain.ufl_coordinate_element().pullback.is_identity:
             raise ValueError("Piola mapped coordinates are not implemented.")
         # No longer supporting domain.coordinates(), always preserving
         # SpatialCoordinate object.
@@ -244,6 +248,7 @@ class GeometryLoweringApplier(DAGTraverser):
             return o
 
         domain = extract_unique_domain(o)
+        assert domain is not None
         if not domain.is_piecewise_linear_simplex_domain():
             # Don't lower for non-affine cells, instead leave it to
             # form compiler
@@ -261,6 +266,7 @@ class GeometryLoweringApplier(DAGTraverser):
             return o
 
         domain = extract_unique_domain(o)
+        assert domain is not None
         tdim = domain.topological_dimension
         if not domain.is_piecewise_linear_simplex_domain():
             # Don't lower for non-affine cells, instead leave it to
@@ -283,6 +289,7 @@ class GeometryLoweringApplier(DAGTraverser):
             return o
 
         domain = extract_unique_domain(o)
+        assert domain is not None
 
         if not domain.is_piecewise_linear_simplex_domain():
             raise ValueError("Circumradius only makes sense for affine simplex cells")
@@ -333,6 +340,7 @@ class GeometryLoweringApplier(DAGTraverser):
             return o
 
         domain = extract_unique_domain(o)
+        assert domain is not None
 
         if domain.ufl_coordinate_element().embedded_subdegree > 1:
             # Don't lower bendy cells, instead leave it to form compiler
@@ -358,6 +366,7 @@ class GeometryLoweringApplier(DAGTraverser):
             return o
 
         domain = extract_unique_domain(o)
+        assert domain is not None
 
         if domain.ufl_coordinate_element().embedded_subdegree > 1:
             # Don't lower bendy cells, instead leave it to form compiler
@@ -370,8 +379,8 @@ class GeometryLoweringApplier(DAGTraverser):
 
         else:
             # Q1 cells, maximal distance between any two vertices
-            verts = CellVertices(domain)
-            verts = [verts[v, ...] for v in range(verts.ufl_shape[0])]
+            vertices = CellVertices(domain)
+            verts = [vertices[v, ...] for v in range(vertices.ufl_shape[0])]
             j = Index()
             elen2 = (real((v0 - v1)[j] * conj((v0 - v1)[j])) for v0, v1 in combinations(verts, 2))
             return real(sqrt(reduce(max_value, elen2)))
@@ -392,6 +401,7 @@ class GeometryLoweringApplier(DAGTraverser):
             return o
 
         domain = extract_unique_domain(o)
+        assert domain is not None
 
         if domain.ufl_cell().topological_dimension < 3:
             raise ValueError("Facet edge lengths only make sense for topological dimension >= 3.")
@@ -416,6 +426,7 @@ class GeometryLoweringApplier(DAGTraverser):
             return o
 
         domain = extract_unique_domain(o)
+        assert domain is not None
         gdim = domain.geometric_dimension
         tdim = domain.topological_dimension
 
@@ -449,6 +460,7 @@ class GeometryLoweringApplier(DAGTraverser):
             return o
 
         domain = extract_unique_domain(o)
+        assert domain is not None
         tdim = domain.topological_dimension
 
         if tdim == 1:

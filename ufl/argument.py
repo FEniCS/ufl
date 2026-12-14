@@ -20,7 +20,7 @@ from ufl.core.terminal import FormArgument
 from ufl.core.ufl_type import ufl_type
 from ufl.duals import is_dual, is_primal
 from ufl.form import BaseForm
-from ufl.functionspace import AbstractFunctionSpace, MixedFunctionSpace
+from ufl.functionspace import BaseFunctionSpace, MixedFunctionSpace
 from ufl.split_functions import split
 
 # Export list for ufl.classes (TODO: not actually classes: drop? these are in ufl.*)
@@ -42,20 +42,21 @@ class BaseArgument:
 
     def __init__(self, function_space, number, part=None):
         """Initialise."""
-        if not isinstance(function_space, AbstractFunctionSpace):
+        if not isinstance(function_space, BaseFunctionSpace):
             raise ValueError("Expecting a FunctionSpace.")
 
-        self._ufl_function_space = function_space
-        self._ufl_shape = function_space.value_shape
+        # Subclasses provide the slots, since BaseArgument is a mixin without any.
+        self._ufl_function_space = function_space  # type: ignore[misc]
+        self._ufl_shape = function_space.value_shape  # type: ignore[misc]
 
         if not isinstance(number, numbers.Integral):
             raise ValueError(f"Expecting an int for number, not {number}")
         if part is not None and not isinstance(part, numbers.Integral):
             raise ValueError(f"Expecting None or an int for part, not {part}")
-        self._number = number
-        self._part = part
+        self._number = number  # type: ignore[misc]
+        self._part = part  # type: ignore[misc]
 
-        self._repr = f"BaseArgument({self._ufl_function_space}, {self._number}, {self._part})"
+        self._repr = f"BaseArgument({self._ufl_function_space}, {self._number}, {self._part})"  # type: ignore[misc]
 
     def reconstruct(self, function_space=None, number=None, part=None):
         """Reconstruct."""

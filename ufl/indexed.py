@@ -24,6 +24,9 @@ class Indexed(Operator):
         "ufl_free_indices",
         "ufl_index_dimensions",
     )
+    _initialised: bool
+    ufl_free_indices: tuple[int, ...]
+    ufl_index_dimensions: tuple[int, ...]
 
     def __new__(cls, expression, multiindex):
         """Create a new Indexed."""
@@ -40,10 +43,10 @@ class Indexed(Operator):
                     fi.append((ind.count(), shape[pos]))
             fi = unique_sorted_indices(sorted(fi))
             if fi:
-                fi, fid = zip(*fi)
+                free_indices, index_dimensions = zip(*fi)
             else:
-                fi, fid = (), ()
-            return Zero(shape=(), free_indices=fi, index_dimensions=fid)
+                free_indices, index_dimensions = (), ()
+            return Zero(shape=(), free_indices=free_indices, index_dimensions=index_dimensions)
 
         try:
             # Simplify if possible
@@ -91,13 +94,13 @@ class Indexed(Operator):
                 fi.append((ind.count(), shape[pos]))
         fi = unique_sorted_indices(sorted(fi))
         if fi:
-            fi, fid = zip(*fi)
+            free_indices, index_dimensions = zip(*fi)
         else:
-            fi, fid = (), ()
+            free_indices, index_dimensions = (), ()
 
         # Cache free index and dimensions
-        self.ufl_free_indices = fi
-        self.ufl_index_dimensions = fid
+        self.ufl_free_indices = free_indices
+        self.ufl_index_dimensions = index_dimensions
         self._initialised = True
 
     ufl_shape = ()
@@ -107,7 +110,8 @@ class Indexed(Operator):
         A, ii = self.ufl_operands
         component = ii.evaluate(x, mapping, None, index_values)
         if derivatives:
-            return A.evaluate(x, mapping, component, index_values, derivatives)
+            # Only operands whose evaluate() takes derivatives, such as terminals, can be used here.
+            return A.evaluate(x, mapping, component, index_values, derivatives)  # type: ignore[call-arg]
         else:
             return A.evaluate(x, mapping, component, index_values)
 

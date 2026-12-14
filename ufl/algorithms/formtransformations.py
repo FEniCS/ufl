@@ -12,6 +12,7 @@
 # Modified by Jørgen S. Dokken, 2025.
 
 import logging
+from typing import Any
 
 from ufl.algebra import Conj
 from ufl.algorithms.formsplitter import extract_blocks
@@ -123,7 +124,7 @@ class PartExtracter(Transformer):
         there are terms providing different sets of same size -> throw
         error (e.g. Argument(-1) + Argument(-2)).
         """
-        parts_that_provide = {}
+        parts_that_provide: dict[frozenset[Argument], list[Any]] = {}
 
         # 1. Skip terms that provide too much
         original_terms = x.ufl_operands
@@ -149,7 +150,7 @@ class PartExtracter(Transformer):
             return (zero_expr(x), set())
 
         # 3. Return the terms that provide the biggest set
-        most_provided = frozenset()
+        most_provided: frozenset[Argument] = frozenset()
         for provideds, parts in parts_that_provide.items():  # TODO: Just sort instead?
             # Throw error if size of sets are equal (and not zero)
             if len(provideds) == len(most_provided) and len(most_provided):
@@ -172,7 +173,7 @@ class PartExtracter(Transformer):
         Note: Product is a visit-children-first handler. ops are
         the visited factors.
         """
-        provides = set()
+        provides: set[Argument] = set()
         factors = []
 
         for factor, factor_provides in ops:
@@ -399,8 +400,10 @@ def compute_form_lhs(form):
         return compute_form_with_arity(form, 2)
 
     form_blocks = extract_blocks(form, arity=2)
+    assert isinstance(form_blocks, tuple)
     lhs = 0
     for bi in form_blocks:
+        assert isinstance(bi, tuple)
         for bj in bi:
             if bj is not None:
                 lhs += compute_form_with_arity(bj, 2)
@@ -419,6 +422,7 @@ def compute_form_rhs(form):
         return -compute_form_with_arity(form, 1)
 
     form_blocks = extract_blocks(form, arity=1)
+    assert isinstance(form_blocks, tuple)
     rhs = 0
     for bi in form_blocks:
         if bi is not None:

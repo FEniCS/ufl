@@ -48,6 +48,7 @@ class Action(BaseForm):
         "_right",
         "ufl_operands",
     )
+    _initialised: bool
 
     def __new__(cls, *args, **kw):
         """Create a new Action."""
@@ -102,7 +103,8 @@ class Action(BaseForm):
     def ufl_function_spaces(self):
         """Get the tuple of function spaces of the underlying form."""
         if isinstance(self._right, Form):
-            return self._left.ufl_function_spaces()[:-1] + self._right.ufl_function_spaces()[1:]
+            # A Form provides no function spaces; this only works for matrix-like forms.
+            return self._left.ufl_function_spaces()[:-1] + self._right.ufl_function_spaces()[1:]  # type: ignore[attr-defined]
         elif isinstance(self._right, Coefficient):
             return self._left.ufl_function_spaces()[:-1]
 
@@ -220,7 +222,7 @@ def _get_action_form_arguments(left, right):
         (arguments, _), *_ = terms
         return arguments, tuple(c for _, coefficients in terms for c in coefficients)
 
-    coefficients = ()
+    coefficients: tuple[BaseCoefficient, ...] = ()
     # `left` can also be a Coefficient in V (= V**), e.g.
     # `action(Coefficient(V), Cofunction(V.dual()))`.
     left_args = left.arguments()[:-1] if not isinstance(left, Coefficient) else ()
@@ -235,10 +237,12 @@ def _get_action_form_arguments(left, right):
         right_args, right_coeffs, _ = extract_terminals_with_domain(right)
         arguments = left_args + tuple(right_args)
         coefficients += tuple(right_coeffs)
-    elif isinstance(right, BaseCoefficient | Zero):
+    elif isinstance(right, Zero):
+        # Action gets simplified when right is ufl.Zero, so the coefficients
+        # do not matter.
         arguments = left_args
-        # When right is ufl.Zero, Action gets simplified so updating
-        # coefficients here doesn't matter
+    elif isinstance(right, BaseCoefficient):
+        arguments = left_args
         coefficients += (right,)
     elif isinstance(right, Argument):
         arguments = left_args + (right,)

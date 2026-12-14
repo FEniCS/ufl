@@ -88,6 +88,7 @@ class RestrictionPropagator(DAGTraverser):
     def _extract_and_check_domain(self, o):
         """Extract single domain from a ufl."""
         domain = extract_unique_domain(o, expand_mesh_sequence=True)
+        assert self.default_restrictions is not None
         if domain not in self.default_restrictions:
             raise RuntimeError(f"Integral type on {domain} not known")
         return domain

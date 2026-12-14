@@ -16,6 +16,7 @@ class ReferenceValue(Operator):
     """Representation of the reference cell value of a finite element field."""
 
     __slots__ = ()
+    ufl_operands: tuple[FormArgument | Interpolate]
 
     def __init__(self, f: FormArgument | Interpolate) -> None:
         """Initialise."""

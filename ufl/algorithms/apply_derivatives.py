@@ -70,7 +70,7 @@ from ufl.core.base_form_operator import (
 from ufl.core.expr import ufl_err_str
 from ufl.core.external_operator import ExternalOperator
 from ufl.core.interpolate import Interpolate
-from ufl.core.multiindex import FixedIndex, MultiIndex, indices
+from ufl.core.multiindex import FixedIndex, Index, IndexBase, MultiIndex, indices
 from ufl.core.terminal import Terminal
 from ufl.corealg.dag_traverser import DAGTraverser, VisitedCacheKey
 from ufl.differentiation import (
@@ -851,7 +851,7 @@ class GradRuleset(GenericDerivativeRuleset):
             raise ValueError("ReferenceValue can only wrap a terminal")
         domain = extract_unique_domain(f, expand_mesh_sequence=False)
         if isinstance(domain, MeshSequence):
-            element = f.ufl_function_space().ufl_element()  # type: ignore
+            element = f.ufl_function_space().ufl_element()
             if element.num_sub_elements != len(domain):
                 raise RuntimeError(f"{element.num_sub_elements} != {len(domain)}")
             # Get monolithic representation of rgrad(o); o might live in a mixed space.
@@ -894,7 +894,7 @@ class GradRuleset(GenericDerivativeRuleset):
                 dofoffset += ndof
             return as_tensor(np.asarray(components).reshape(rgrad.ufl_shape[:-1] + self._var_shape))
         else:
-            if isinstance(f.ufl_element().pullback, PhysicalPullback):  # type: ignore
+            if isinstance(f.ufl_element().pullback, PhysicalPullback):
                 # TODO: Do we need to be more careful for immersed things?
                 return ReferenceGrad(o)
             else:
@@ -1155,8 +1155,8 @@ class VariableRuleset(GenericDerivativeRuleset):
             # TODO: Add a type for this higher order identity?
             # II[i0,i1,i2,j0,j1,j2] = 1 if all((i0==j0, i1==j1, i2==j2)) else 0
             # Tensor v makes dv/dv some kind of higher rank identity tensor
-            ind1 = ()
-            ind2 = ()
+            ind1: tuple[Index, ...] = ()
+            ind2: tuple[Index, ...] = ()
             for d in sh:
                 i, j = indices(2)
                 dij = Identity(d)[i, j]
@@ -1574,14 +1574,17 @@ class GateauxDerivativeRuleset(GenericDerivativeRuleset):
 
         def analyse_variation_argument(v):
             # Analyse variation argument
+            vval: Expr
+            vcomp: tuple[IndexBase, ...]
             if isinstance(v, FormArgument):
                 # Case: d/dt [w[...] + t v]
                 vval, vcomp = v, ()
             elif isinstance(v, Indexed):
                 # Case: d/dt [w + t v[...]]
                 # Case: d/dt [w[...] + t v[...]]
-                vval, vcomp = v.ufl_operands
-                vcomp = tuple(vcomp)
+                vval, vmulti = v.ufl_operands
+                assert isinstance(vmulti, MultiIndex)
+                vcomp = tuple(vmulti)
             else:
                 raise ValueError("Expecting argument or component of argument.")
             if not all(isinstance(k, FixedIndex) for k in vcomp):

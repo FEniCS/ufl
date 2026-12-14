@@ -11,6 +11,7 @@
 
 import os
 import re
+from typing import Any
 
 from ufl.argument import Argument
 from ufl.coefficient import Coefficient
@@ -75,8 +76,7 @@ def read_lines_decoded(fn):
         encoding = "utf-8"
 
     # Decode all lines
-    lines = [line.decode(encoding=encoding) for line in lines]
-    return lines
+    return [line.decode(encoding=encoding) for line in lines]
 
 
 def read_ufl_file(filename):
@@ -90,7 +90,7 @@ def read_ufl_file(filename):
 
 def execute_ufl_code(uflcode):
     """Execute code."""
-    namespace = {}
+    namespace: dict[str, Any] = {}
     exec(uflcode, namespace)
     return namespace
 
@@ -165,7 +165,7 @@ def interpret_ufl_namespace(namespace):
         raise ValueError("Expecting 'elements' to be a list of AbstractFiniteElement instances.")
 
     # Get list of exported coefficients
-    functions = []
+    functions: list[Any] = []
     ufd.coefficients = namespace.get("coefficients", functions)
 
     # Validate types

@@ -33,7 +33,7 @@ class Operator(Expr):
         """Return a new object of the same type with new operands."""
         return self._ufl_class_(*operands)
 
-    def _ufl_signature_data_(self):
+    def _ufl_signature_data_(self, renumbering=None):
         """Get UFL signature data."""
         return self._ufl_typecode_
 

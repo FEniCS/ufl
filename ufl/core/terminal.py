@@ -12,9 +12,14 @@ Terminal the superclass for all types that are terminal nodes in an expression t
 # Modified by Massimiliano Leoni, 2016
 
 import warnings
+from typing import TYPE_CHECKING
 
 from ufl.core.expr import Expr
 from ufl.core.ufl_type import ufl_type
+
+if TYPE_CHECKING:
+    from ufl.finiteelement import AbstractFiniteElement
+    from ufl.functionspace import BaseFunctionSpace
 
 
 @ufl_type(is_abstract=True, is_terminal=True)
@@ -31,8 +36,10 @@ class Terminal(Expr):
         Expr.__init__(self)
 
     ufl_operands = ()
-    ufl_free_indices = ()
-    ufl_index_dimensions = ()
+    if not TYPE_CHECKING:
+        # Declared as read-only properties on Expr for the type checker.
+        ufl_free_indices = ()
+        ufl_index_dimensions = ()
 
     def ufl_domains(self):
         """Return tuple of domains related to this terminal object."""
@@ -105,3 +112,11 @@ class FormArgument(Terminal):
     def __init__(self):
         """Initialise the form argument."""
         Terminal.__init__(self)
+
+    if TYPE_CHECKING:
+        # Provided by BaseArgument and BaseCoefficient; declared for the type checker only.
+        def ufl_function_space(self) -> BaseFunctionSpace:
+            """Return the function space of this form argument."""
+
+        def ufl_element(self) -> AbstractFiniteElement:
+            """Return the finite element of this form argument."""

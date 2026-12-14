@@ -85,6 +85,18 @@ class AbstractDomain:
         """Return iterable component meshes."""
         return iter(self.meshes)
 
+    def ufl_cell(self) -> AbstractCell:
+        """Return the cell of this domain."""
+        raise NotImplementedError("ufl_cell() method not implemented")
+
+    def ufl_coordinate_element(self) -> AbstractFiniteElement:
+        """Return the coordinate element of this domain."""
+        raise NotImplementedError("ufl_coordinate_element() method not implemented")
+
+    def is_piecewise_linear_simplex_domain(self) -> bool:
+        """Check if the domain is a piecewise linear simplex domain."""
+        raise NotImplementedError("is_piecewise_linear_simplex_domain() method not implemented")
+
     def iterable_like(self, element: AbstractFiniteElement) -> Iterable[Mesh] | MeshSequence:
         """Return iterable object that is iterable like ``element``."""
         raise NotImplementedError("iterable_like() method not implemented")
@@ -104,6 +116,13 @@ class AbstractDomain:
 @attach_ufl_id
 class Mesh(AbstractDomain, UFLObject):
     """Symbolic representation of a mesh."""
+
+    if TYPE_CHECKING:
+        # Added by the attach_ufl_id decorator; declared for the type checker only.
+        def ufl_id(self) -> int:
+            """Return the unique id of this object."""
+
+        def _init_ufl_id(self, ufl_id: int | None) -> int: ...
 
     def __init__(self, coordinate_element, ufl_id=None, cargo=None):
         """Initialise."""
@@ -274,6 +293,13 @@ class MeshSequence(AbstractDomain, UFLObject):
 class MeshView(AbstractDomain, UFLObject):
     """Symbolic representation of a mesh."""
 
+    if TYPE_CHECKING:
+        # Added by the attach_ufl_id decorator; declared for the type checker only.
+        def ufl_id(self) -> int:
+            """Return the unique id of this object."""
+
+        def _init_ufl_id(self, ufl_id: int | None) -> int: ...
+
     def __init__(self, mesh, topological_dimension, ufl_id=None):
         """Initialise."""
         self._ufl_id = self._init_ufl_id(ufl_id)
@@ -356,7 +382,7 @@ def sort_domains(domains: Iterable[AbstractDomain]) -> tuple[AbstractDomain, ...
 
 
 def join_domains(
-    domains: Sequence[AbstractDomain], expand_mesh_sequence: bool = True
+    domains: Iterable[AbstractDomain], expand_mesh_sequence: bool = True
 ) -> set[AbstractDomain]:
     """Take a list of domains and return a set with only unique domain objects.
 

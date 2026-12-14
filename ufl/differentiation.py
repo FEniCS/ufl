@@ -119,6 +119,7 @@ class BaseFormDerivative(CoefficientDerivative, BaseForm):
         from ufl.algorithms.analysis import extract_coefficients, extract_type
 
         base_form, _, arguments, _ = self.ufl_operands
+        assert isinstance(base_form, BaseForm)
 
         def arg_type(x):
             if isinstance(x, BaseForm):
@@ -198,6 +199,7 @@ class BaseFormOperatorDerivative(BaseFormOperator, BaseFormDerivative):
     def _analyze_form_arguments(self):
         """Collect the arguments of the derivative, which must have distinct numbers."""
         BaseFormDerivative._analyze_form_arguments(self)
+        assert self._arguments is not None
         numbers = [a.number() for a in self._arguments]
         if len(set(numbers)) != len(numbers):
             raise ValueError("Same argument numbers in the operator and the derivative direction.")
@@ -213,6 +215,7 @@ class BaseFormOperatorDerivative(BaseFormOperator, BaseFormDerivative):
         from ufl.algorithms.analysis import extract_arguments
 
         base_form, _, arguments, _ = self.ufl_operands
+        assert isinstance(base_form, BaseForm)
         argument_slots = base_form.argument_slots() + tuple(
             arg for a in arguments for arg in extract_arguments(a)
         )
@@ -249,6 +252,9 @@ class VariableDerivative(Derivative):
         "ufl_index_dimensions",
         "ufl_shape",
     )
+    ufl_shape: tuple[int, ...]
+    ufl_free_indices: tuple[int, ...]
+    ufl_index_dimensions: tuple[int, ...]
 
     def __new__(cls, f, v):
         """Create a new VariableDerivative."""
@@ -329,10 +335,9 @@ class Grad(CompoundDerivative):
         """Get child from mapping and return the component asked for."""
         component, i = component[:-1], component[-1]
         derivatives = derivatives + (i,)
-        result = self.ufl_operands[0].evaluate(
-            x, mapping, component, index_values, derivatives=derivatives
-        )
-        return result
+        # Only operands whose evaluate() takes derivatives, such as terminals, can be used here.
+        op = self.ufl_operands[0]
+        return op.evaluate(x, mapping, component, index_values, derivatives=derivatives)  # type: ignore[call-arg]
 
     @property
     def ufl_shape(self):
@@ -357,7 +362,9 @@ class ReferenceGrad(CompoundDerivative):
         # Return zero if expression is trivially constant
         if is_cellwise_constant(f):
             # TODO: Use max topological dimension if there are multiple topological dimensions.
-            dim = extract_unique_domain(f, expand_mesh_sequence=False).topological_dimension
+            domain = extract_unique_domain(f, expand_mesh_sequence=False)
+            assert domain is not None
+            dim = domain.topological_dimension
             return Zero(f.ufl_shape + (dim,), f.ufl_free_indices, f.ufl_index_dimensions)
         return CompoundDerivative.__new__(cls)
 
@@ -365,7 +372,9 @@ class ReferenceGrad(CompoundDerivative):
         """Initalise."""
         CompoundDerivative.__init__(self, (f,))
         # TODO: Use max topological dimension if there are multiple topological dimensions.
-        self._dim = extract_unique_domain(f, expand_mesh_sequence=False).topological_dimension
+        domain = extract_unique_domain(f, expand_mesh_sequence=False)
+        assert domain is not None
+        self._dim = domain.topological_dimension
 
     def _ufl_expr_reconstruct_(self, op):
         """Return a new object of the same type with new operands."""
@@ -381,10 +390,9 @@ class ReferenceGrad(CompoundDerivative):
         """Get child from mapping and return the component asked for."""
         component, i = component[:-1], component[-1]
         derivatives = derivatives + (i,)
-        result = self.ufl_operands[0].evaluate(
-            x, mapping, component, index_values, derivatives=derivatives
-        )
-        return result
+        # Only operands whose evaluate() takes derivatives, such as terminals, can be used here.
+        op = self.ufl_operands[0]
+        return op.evaluate(x, mapping, component, index_values, derivatives=derivatives)  # type: ignore[call-arg]
 
     @property
     def ufl_shape(self):
@@ -538,6 +546,7 @@ class Curl(CompoundDerivative):
     """Compound derivative."""
 
     __slots__ = ("ufl_shape",)
+    ufl_shape: tuple[int, ...]
 
     def __new__(cls, f):
         """Create a new CompoundDerivative."""
@@ -571,6 +580,7 @@ class ReferenceCurl(CompoundDerivative):
     """Reference curl."""
 
     __slots__ = ("ufl_shape",)
+    ufl_shape: tuple[int, ...]
 
     def __new__(cls, f):
         """Create a new ReferenceCurl."""

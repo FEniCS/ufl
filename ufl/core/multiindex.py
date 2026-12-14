@@ -168,7 +168,7 @@ class MultiIndex(Terminal):
         """Check equality."""
         return isinstance(other, MultiIndex) and self._indices == other._indices
 
-    def evaluate(self, x, mapping, component, index_values):
+    def evaluate(self, x, mapping, component, index_values, derivatives=()):
         """Evaluate index."""
         # Build component from index values
         component = []

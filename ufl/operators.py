@@ -33,6 +33,7 @@ from ufl.conditional import (
     OrCondition,
 )
 from ufl.constantvalue import ComplexValue, RealValue, Zero, as_ufl, zero
+from ufl.core.terminal import FormArgument
 from ufl.differentiation import Curl, Div, Grad, NablaDiv, NablaGrad, VariableDerivative
 from ufl.domain import extract_domains, extract_unique_domain
 from ufl.form import Form
@@ -141,18 +142,18 @@ def elem_op(op, *args):
     Take the element-wise application of operator op on scalar values
     from one or more tensor arguments.
     """
-    args = [as_ufl(arg) for arg in args]
-    sh = args[0].ufl_shape
-    if not all(sh == x.ufl_shape for x in args):
+    ufl_args = [as_ufl(arg) for arg in args]
+    sh = ufl_args[0].ufl_shape
+    if not all(sh == x.ufl_shape for x in ufl_args):
         raise ValueError("Cannot take element-wise operation with different shapes.")
 
     if sh == ():
-        return op(*args)
+        return op(*ufl_args)
 
     def op_ind(ind, *args):
         return op(*[x[ind] for x in args])
 
-    return as_tensor(elem_op_items(op_ind, (), *args))
+    return as_tensor(elem_op_items(op_ind, (), *ufl_args))
 
 
 def elem_mult(A, B):
@@ -744,32 +745,38 @@ def exterior_derivative(f):
     An integral of this result must use a measure that has a domain,
     such as dx(mesh), or it must be added to other terms before integration.
     """
+    from ufl.core.base_form_operator import BaseFormOperator  # Avoid cyclic import
+
     # Extract the element from the input f
     if isinstance(f, Indexed):
         expression, indices = f.ufl_operands
         if len(indices) > 1:
             raise NotImplementedError
         index = int(indices[0])
+        assert isinstance(expression, FormArgument | BaseFormOperator)
         element = expression.ufl_element()
         while index != 0:
             for e in element.sub_elements:
-                if e.value_size > index:
+                # value_size is not part of AbstractFiniteElement.
+                if e.value_size > index:  # type: ignore[union-attr]
                     element = e
                     break
-                index -= e.value_size
+                index -= e.value_size  # type: ignore[union-attr]
     elif isinstance(f, ListTensor):
         f0 = f.ufl_operands[0]
         f0expr, f0indices = f0.ufl_operands  # FIXME: Assumption on type of f0!!!
         if len(f0indices) > 1:
             raise NotImplementedError
         index = int(f0indices[0])
+        assert isinstance(f0expr, FormArgument | BaseFormOperator)
         element = f0expr.ufl_element()
         while index != 0:
             for e in element.sub_elements:
-                if e.value_size > index:
+                # value_size is not part of AbstractFiniteElement.
+                if e.value_size > index:  # type: ignore[union-attr]
                     element = e
                     break
-                index -= e.value_size
+                index -= e.value_size  # type: ignore[union-attr]
     else:
         try:
             element = f.ufl_element()
@@ -777,6 +784,7 @@ def exterior_derivative(f):
             raise ValueError(f"Unable to determine element from {f}")
 
     domain = extract_unique_domain(f)
+    assert domain is not None
 
     gdim = domain.geometric_dimension
     space = element.sobolev_space

@@ -169,9 +169,8 @@ def _build_coefficient_replace_map(
         # This should be overhauled with requirement that Expressions
         # always have a domain.
         domain = extract_unique_domain(f, expand_mesh_sequence=False)
-        if domain is not None:
-            new_e = FunctionSpace(domain, new_e)
-        new_f = Coefficient(new_e, count=i)
+        space = new_e if domain is None else FunctionSpace(domain, new_e)
+        new_f = Coefficient(space, count=i)
         new_coefficients.append(new_f)
         replace_map[f] = new_f
 

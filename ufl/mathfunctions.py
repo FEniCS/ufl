@@ -375,7 +375,8 @@ class Erf(MathFunction):
         if isinstance(argument, RealValue | Zero):
             return FloatValue(math.erf(float(argument)))
         if isinstance(argument, (ConstantValue)):
-            return ComplexValue(math.erf(complex(argument)))
+            # math.erf has no complex support, so this raises TypeError for complex constants.
+            return ComplexValue(math.erf(complex(argument)))  # type: ignore[arg-type]
         return MathFunction.__new__(cls)
 
     def __init__(self, argument):
