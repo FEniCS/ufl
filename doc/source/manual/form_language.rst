@@ -1993,8 +1993,10 @@ them as a tuple to ``derivative``. In the harmonic map example, let ``X``
 and ``Y`` be vector and scalar Lagrange elements of degree one on the
 same mesh ``domain``::
 
-  x = Coefficient(FunctionSpace(domain, X))
-  y = Coefficient(FunctionSpace(domain, Y))
+  V = FunctionSpace(domain, X)
+  Q = FunctionSpace(domain, Y)
+  x = Coefficient(V)
+  y = Coefficient(Q)
 
   L = inner(grad(x), grad(x))*dx + dot(x, x)*y*dx
 
