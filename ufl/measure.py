@@ -90,11 +90,6 @@ def integral_types():
     return tuple(sorted(integral_type_to_measure_name.keys()))
 
 
-def measure_names():
-    """Return a tuple of all measure name strings."""
-    return tuple(sorted(measure_name_to_integral_type.keys()))
-
-
 class Measure:
     """Representation of an integration measure.
 
