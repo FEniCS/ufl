@@ -139,14 +139,15 @@ environment uses this information to match corresponding mesh entities.
 Use ``intersect_measures`` to specify which measure describes the
 integration region on each additional mesh.
 
-For example, let ``surface`` be a mesh of the boundary of ``volume``.
-Each cell of ``surface`` (``dx``) corresponds to an exterior facet of
+For example, let ``surface`` be a submesh of the boundary of ``volume``.
+The primary measure ``dx_surface`` integrates over the cells of
+``surface``, each of which corresponds to an exterior facet of
 ``volume`` (``ds``). For scalar fields ``p`` on the surface and ``u`` on
 the volume, write::
 
-  dx_intersect = Measure("dx", domain=surface,
-                         intersect_measures=(ds(domain=volume),))
-  coupling = p*u*dx_intersect
+  dx_surface = Measure("dx", domain=surface,
+                       intersect_measures=(ds(domain=volume),))
+  coupling = p*u*dx_surface
 
 Select subdomains and set metadata on the primary measure. Each entry
 in ``intersect_measures`` must cover its whole domain and have empty
