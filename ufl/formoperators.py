@@ -83,7 +83,7 @@ class _MixedElement(AbstractFiniteElement):
         """Return a hash."""
         return hash(f"{self!r}")
 
-    def __eq__(self, other) -> bool:
+    def __eq__(self, other: object) -> bool:
         """Check if this element is equal to another element."""
         return type(self) is type(other) and repr(self) == repr(other)
 
@@ -125,7 +125,7 @@ class _MixedElement(AbstractFiniteElement):
 
 def extract_blocks(
     form: Form, i: int | None = None, j: int | None = None, replace_argument: bool = True
-):
+) -> Form | tuple[Form | None, ...] | tuple[tuple[Form | None, ...], ...]:
     """Extract blocks.
 
     Given a linear or bilinear form on a mixed space,

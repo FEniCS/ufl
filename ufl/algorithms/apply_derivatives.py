@@ -1744,7 +1744,7 @@ class GateauxDerivativeRuleset(GenericDerivativeRuleset):
 
     @process.register(ExternalOperator)
     @DAGTraverser.postorder
-    def _(self, N: ExternalOperator, *dfs) -> Expr:
+    def _(self, N: ExternalOperator, *dfs: Expr) -> Expr:
         """Differentiate an external_operator."""
         dN = self._process_coefficient(N)
         if dN != 0:

@@ -10,6 +10,7 @@ from collections import defaultdict
 from collections.abc import Iterable
 from functools import singledispatchmethod
 from math import inf
+from typing import Any
 
 from ufl.action import Action
 from ufl.adjoint import Adjoint
@@ -106,7 +107,7 @@ class BaseFormRestructurer(DAGTraverser):
     ============================  ===============================================
     """
 
-    def __init__(self, max_composed_rank: int = 1, **kwargs) -> None:
+    def __init__(self, max_composed_rank: int = 1, **kwargs: Any) -> None:
         """Initialise.
 
         Args:

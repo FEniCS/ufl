@@ -26,7 +26,7 @@ from ufl.constantvalue import Zero
 
 # All classes:
 from ufl.core.expr import ufl_err_str
-from ufl.form import ZeroBaseForm
+from ufl.form import Form, ZeroBaseForm
 
 logger = logging.getLogger("ufl")
 
@@ -520,11 +520,11 @@ def compute_energy_norm(form, coefficient):
 
 
 def compute_form_adjoint(
-    form,
+    form: Form,
     reordered_arguments: tuple[Argument, Argument]
     | tuple[tuple[Argument, Argument], ...]
     | None = None,
-):
+) -> Form:
     """Compute the adjoint of a bilinear form.
 
     This works simply by swapping the number of the two arguments,
@@ -552,8 +552,12 @@ def compute_form_adjoint(
     is_mixed = any(arg.part() is not None for arg in arguments)
 
     def validate_mapping(
-        old_v: Argument, old_u: Argument, new_v: Argument, new_u: Argument, check_parts=False
-    ):
+        old_v: Argument,
+        old_u: Argument,
+        new_v: Argument,
+        new_u: Argument,
+        check_parts: bool = False,
+    ) -> None:
         """Validate the mapping of old arguments to new arguments."""
         if new_u.number() >= new_v.number():
             raise ValueError("Ordering of new arguments is the same as the old arguments!")
@@ -588,7 +592,7 @@ def compute_form_adjoint(
     else:
         form_blocked = extract_blocks(form, arity=2)
         # Apply mapping block-by-block and sum
-        form_adj = 0
+        form_adj = Form([])
         assert isinstance(form_blocked, tuple)
         for i, row in enumerate(form_blocked):
             assert isinstance(row, tuple)

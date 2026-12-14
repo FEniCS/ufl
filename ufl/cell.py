@@ -39,7 +39,7 @@ class AbstractCell(UFLObject):
         """Return True if all the facets of this cell are simplex cells."""
 
     @abstractmethod
-    def _lt(self, other) -> bool:
+    def _lt(self, other: AbstractCell) -> bool:
         """Less than operator.
 
         Define an arbitrarily chosen but fixed sort order for all
@@ -345,7 +345,8 @@ class Cell(AbstractCell):
         except IndexError:
             return ()
 
-    def _lt(self, other) -> bool:
+    def _lt(self, other: AbstractCell) -> bool:
+        assert isinstance(other, Cell)
         return self._cellname < other._cellname
 
     @property
@@ -456,7 +457,8 @@ class TensorProductCell(AbstractCell):
             return (self,)
         raise NotImplementedError(f"TensorProductCell.sub_entities({dim}) is not implemented.")
 
-    def _lt(self, other) -> bool:
+    def _lt(self, other: AbstractCell) -> bool:
+        assert isinstance(other, TensorProductCell)
         return self._ufl_hash_data_() < other._ufl_hash_data_()
 
     @property
@@ -472,7 +474,7 @@ class TensorProductCell(AbstractCell):
         """Representation."""
         return str(self)
 
-    def _ufl_hash_data_(self) -> typing.Hashable:
+    def _ufl_hash_data_(self) -> tuple[typing.Hashable, ...]:
         """UFL hash data."""
         return tuple(c._ufl_hash_data_() for c in self._cells)
 
@@ -488,7 +490,7 @@ class TensorProductCell(AbstractCell):
         return (self,)
 
 
-def simplex(topological_dimension: int):
+def simplex(topological_dimension: int) -> Cell:
     """Return a simplex cell of the given dimension."""
     if topological_dimension == 0:
         return Cell("vertex")
@@ -503,7 +505,7 @@ def simplex(topological_dimension: int):
     raise ValueError(f"Unsupported topological dimension for simplex: {topological_dimension}")
 
 
-def hypercube(topological_dimension: int):
+def hypercube(topological_dimension: int) -> Cell:
     """Return a hypercube cell of the given dimension."""
     if topological_dimension == 0:
         return Cell("vertex")
@@ -577,7 +579,7 @@ class CellSequence(AbstractCell):
         """Get the unique sub-entity types of the given dimension."""
         raise RuntimeError(f"sub_entity_types not defined for {type(self).__name__}")
 
-    def _lt(self, other) -> bool:
+    def _lt(self, other: AbstractCell) -> bool:
         raise RuntimeError(f"_lt not defined for {type(self).__name__}")
 
     @property
