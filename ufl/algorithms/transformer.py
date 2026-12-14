@@ -4,6 +4,9 @@ This module defines the Transformer base class and some
 basic specializations to further base other algorithms upon,
 as well as some utilities for easier application of such
 algorithms.
+
+.. deprecated::
+    Use :class:`ufl.corealg.dag_traverser.DAGTraverser` instead.
 """
 # Copyright (C) 2008-2016 Martin Sandve Alnæs and Anders Logg
 #
@@ -14,10 +17,21 @@ algorithms.
 # Modified by Anders Logg, 2009-2010
 
 import inspect
+import warnings
 
 from ufl.algorithms.map_integrands import map_integrands
+from ufl.algorithms.strip_variables import strip_variables
 from ufl.classes import Variable, all_ufl_classes
 from ufl.core.ufl_type import UFLType
+
+__all__ = [
+    "CopyTransformer",
+    "ReuseTransformer",
+    "Transformer",
+    "apply_transformer",
+    "is_post_handler",
+    "strip_variables",
+]
 
 
 def is_post_handler(function):
@@ -33,12 +47,20 @@ class Transformer:
 
     Base class for a visitor-like algorithm design pattern used to
     transform expression trees from one representation to another.
+
+    .. deprecated::
+        Use :class:`ufl.corealg.dag_traverser.DAGTraverser` instead.
     """
 
     _handlers_cache: dict[type, tuple[str, bool]] = {}
 
     def __init__(self, variable_cache=None):
         """Initialise."""
+        warnings.warn(
+            "Transformer is deprecated, use ufl.corealg.dag_traverser.DAGTraverser instead.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
         if variable_cache is None:
             variable_cache = {}
         self._variable_cache = variable_cache
@@ -223,18 +245,6 @@ class CopyTransformer(Transformer):
     variable = Transformer.reconstruct_variable
 
 
-class VariableStripper(ReuseTransformer):
-    """Variable stripper."""
-
-    def __init__(self):
-        """Initialise."""
-        ReuseTransformer.__init__(self)
-
-    def variable(self, o):
-        """Visit a variable."""
-        return self.visit(o.ufl_operands[0])
-
-
 def apply_transformer(e, transformer, integral_type=None):
     """Apply transforms.
 
@@ -242,8 +252,3 @@ def apply_transformer(e, transformer, integral_type=None):
     form, or to form if it is an Expr.
     """
     return map_integrands(transformer.visit, e, integral_type)
-
-
-def strip_variables(e):
-    """Replace all Variable instances with the expression they represent."""
-    return apply_transformer(e, VariableStripper())

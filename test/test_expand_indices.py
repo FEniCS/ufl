@@ -33,6 +33,7 @@ from ufl import (
     outer,
     sin,
     triangle,
+    variable,
 )
 from ufl.algorithms import compute_form_data, expand_derivatives, expand_indices
 from ufl.algorithms.renumbering import renumber_indices
@@ -352,3 +353,16 @@ def test_expand_indices_nabla_div_grad(self, fixt):
         inner(a, a),
         (10.00 + 11.00) ** 2 + (10.01 + 11.01) ** 2 + (10.10 + 11.10) ** 2 + (10.11 + 11.11) ** 2,
     )
+
+
+def test_expand_indices_variable_components(self, fixt):
+    vf = fixt.vf
+    tf = fixt.tf
+    compare = fixt.compare
+
+    v = variable(vf)
+    compare(v[0] * v[1], 5 * 7)
+    compare(v[i] * v[i], 5 * 5 + 7 * 7)
+
+    t = variable(tf)
+    compare(t[0, 1] - t[1, 0], 13 - 17)
