@@ -351,66 +351,25 @@ computed elsewhere). Substituting into the bilinear and linear forms, we obtain
 Then, two additional forms are created to compute the tangent C and
 the gradient of :math:`u_0`. This situation shows up in plasticity and
 other problems where certain quantities need to be computed elsewhere
-(in user-defined functions).  The three forms using standard finite
-elements (linear elements) can then be implemented as follows, where
-``P1v`` is a vector-valued linear Lagrange coordinate element on triangles,
-``element`` is the linear Lagrange element, ``DG`` is the piecewise
-constant element and ``DGv`` is the vector-valued piecewise constant
-element::
+(in user-defined functions). The three forms using piecewise constant
+elements ``DG`` and ``DGv`` for :math:`C` and :math:`\sigma_0` are
+implemented in ``demo/NonlinearPoissonSplit.py``:
 
-  # FE1NonlinearPoisson.py
-  from ufl import *
+.. literalinclude:: ../../../demo/NonlinearPoissonSplit.py
+   :language: python
+   :start-at: from utils import
 
-  mesh = Mesh(P1v)
-  V = FunctionSpace(mesh, element)
-  Q = FunctionSpace(mesh, DG)
-  S = FunctionSpace(mesh, DGv)
+``demo/NonlinearPoissonTangent.py``:
 
-  v    = TestFunction(V)
-  u    = TrialFunction(V)
-  u0   = Coefficient(V)
-  C    = Coefficient(Q)
-  sig0 = Coefficient(S)
-  f    = Coefficient(V)
+.. literalinclude:: ../../../demo/NonlinearPoissonTangent.py
+   :language: python
+   :start-at: from utils import
 
-  a = v.dx(i)*C*u.dx(i)*dx + v.dx(i)*2*u0*u*u0.dx(i)*dx
-  L = v*f*dx - dot(grad(v), sig0)*dx
+and ``demo/NonlinearPoissonGradient.py``:
 
-and
-
-::
-
-  # FE1Tangent.py
-  from ufl import *
-
-  mesh = Mesh(P1v)
-  V = FunctionSpace(mesh, element)
-  Q = FunctionSpace(mesh, DG)
-
-  v = TestFunction(Q)
-  u = TrialFunction(Q)
-  u0 = Coefficient(V)
-
-  a = v*u*dx
-  L = v*(1.0 + u0**2)*dx
-
-and
-
-::
-
-  # FE1Gradient.py
-  from ufl import *
-
-  mesh = Mesh(P1v)
-  V = FunctionSpace(mesh, element)
-  S = FunctionSpace(mesh, DGv)
-
-  v = TestFunction(S)
-  u = TrialFunction(S)
-  u0 = Coefficient(V)
-
-  a = dot(v, u)*dx
-  L = dot(v, (1.0 + u0**2)*grad(u0))*dx
+.. literalinclude:: ../../../demo/NonlinearPoissonGradient.py
+   :language: python
+   :start-at: from utils import
 
 The three forms can be implemented using quadrature elements
 in a similar fashion in which only the element declaration is different:
@@ -421,7 +380,7 @@ rule. ``demo/QuadratureElement.py`` shows the first of these forms, with
 quadratic elements.
 
 Note that we use a quadrature rule of degree 2 when declaring the quadrature
-elements. This is because the RHS of ``Tangent.py`` is second order and
+elements. This is because the RHS of ``NonlinearPoissonTangent.py`` is second order and
 therefore we need a degree 2 rule for exact integration. Due to consistency
 issues, when passing functions around between the forms, we also need to use
 the same rule when declaring the quadrature elements in the other forms.
