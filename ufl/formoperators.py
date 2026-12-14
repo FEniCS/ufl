@@ -9,6 +9,8 @@
 # Modified by Massimiliano Leoni, 2016
 # Modified by Cecile Daversin-Catty, 2018
 
+from collections.abc import Sequence
+
 import numpy as np
 
 from ufl.action import Action
@@ -116,7 +118,7 @@ class _MixedElement(AbstractFiniteElement):
         return (sum(e.reference_value_size for e in self._sub_elements),)
 
     @property
-    def sub_elements(self) -> list:
+    def sub_elements(self) -> Sequence[AbstractFiniteElement]:
         """Return list of sub-elements."""
         return self._sub_elements
 

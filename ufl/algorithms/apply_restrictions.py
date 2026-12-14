@@ -12,13 +12,14 @@ restrictions in a form towards the terminals.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from functools import singledispatchmethod
 from typing import Literal, cast
 
 import ufl.classes
 from ufl.algorithms.map_integrands import map_integrands
 from ufl.corealg.dag_traverser import DAGTraverser
-from ufl.domain import Mesh, extract_unique_domain
+from ufl.domain import AbstractDomain, Mesh, extract_unique_domain
 from ufl.integral import Integral
 from ufl.sobolevspace import H1
 
@@ -40,7 +41,7 @@ class RestrictionPropagator(DAGTraverser):
     def __init__(
         self,
         side: Literal["+", "-"] | None = None,
-        default_restrictions: dict[Mesh, Literal["+", "-"] | None] | None = None,
+        default_restrictions: Mapping[AbstractDomain, str | None] | None = None,
     ):
         """Initialise a restriction propagator.
 
@@ -312,7 +313,8 @@ class RestrictionPropagator(DAGTraverser):
 
 
 def apply_restrictions(
-    expression: ufl.classes.Expr | Integral, default_restrictions: dict | None = None
+    expression: ufl.classes.Expr | Integral,
+    default_restrictions: Mapping[AbstractDomain, str | None] | None = None,
 ) -> ufl.classes.Expr:
     """Propagate restriction nodes to wrap differential terminals directly.
 

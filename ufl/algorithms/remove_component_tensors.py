@@ -8,10 +8,12 @@ This module contains classes and functions to remove component tensors.
 #
 # SPDX-License-Identifier:    LGPL-3.0-or-later
 
+from collections.abc import Mapping
 from functools import singledispatchmethod
 
 from ufl.algorithms.map_integrands import map_integrands
 from ufl.classes import ComponentTensor, Expr, Index, Indexed, MultiIndex, Zero
+from ufl.core.multiindex import IndexBase
 from ufl.corealg.dag_traverser import DAGTraverser
 from ufl.index_combination_utils import unique_sorted_indices
 
@@ -19,7 +21,7 @@ from ufl.index_combination_utils import unique_sorted_indices
 class IndexReplacer(DAGTraverser):
     """Replace Indices."""
 
-    def __init__(self, fimap: dict):
+    def __init__(self, fimap: Mapping[IndexBase, IndexBase]):
         """Initialise.
 
         Args:
