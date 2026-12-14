@@ -130,7 +130,7 @@ the incompressible Navier--Stokes equations,
 
 .. math::
 
-   a(v, u; w) = \int_{\Omega} (w \cdot \nabla u) \cdot v \mathop{dx},
+   a(v, u; w) = \int_{\Omega} ((w \cdot \nabla)u) \cdot v \mathop{dx},
 
 with :math:`w` the frozen velocity from a previous iteration, can be
 implemented as in ``demo/NavierStokes.py``:
@@ -231,7 +231,8 @@ and :math:`u \in L^2`:
    \nabla \cdot \sigma &= f.
 
 We multiply the two equations by a pair of test functions :math:`\tau` and
-:math:`w` and integrate by parts to obtain the following variational
+:math:`w`. With :math:`u=0` on :math:`\partial\Omega`, integration by
+parts gives the following variational
 problem: Find :math:`(\sigma, u) \in V = H(\mathrm{div}) \times L^2` such that
 
 .. math::
@@ -245,7 +246,7 @@ where
    a((\tau, w), (\sigma, u)) &= \int_{\Omega} \tau \cdot \sigma - \nabla \cdot \tau \, u
    + w \nabla \cdot \sigma \mathop{dx},
    \\
-   L((\tau, w); f) &= \int_{\Omega} w \cdot f \mathop{dx}.
+   L((\tau, w); f) &= \int_{\Omega} w f \mathop{dx}.
 
 We may implement the corresponding forms in our form language using
 first order BDM H(div)-conforming elements for
@@ -312,7 +313,7 @@ family. The strong equation looks as follows:
 
 .. math::
 
-  - \nabla \cdot (1+u^2)\nabla u = f.
+  - \nabla \cdot \big((1+u^2)\nabla u\big) = f.
 
 The linearised bilinear and linear forms for this equation,
 
@@ -330,8 +331,8 @@ can be implemented in a single form file, as in ``demo/NonlinearPoisson.py``:
    :language: python
    :start-at: from utils import
 
-Here, :math:`u_0` represents the solution from the previous Newton-Raphson
-iteration.
+Here :math:`u_0` is the current Newton iterate and :math:`u` is the
+correction, so the next iterate is :math:`u_0 + u`.
 
 The above form will be denoted REF1 and serves as our reference
 implementation for linear elements. A similar form (REF2) using quadratic
@@ -348,8 +349,8 @@ computed elsewhere). Substituting into the bilinear and linear forms, we obtain
    L(v; \sigma_0, f)    &= \int_{\Omega} v \, f \mathop{dx}
    - \int_{\Omega} \nabla v \cdot \sigma_0 \mathop{dx}.
 
-Then, two additional forms are created to compute the tangent C and
-the gradient of :math:`u_0`. This situation shows up in plasticity and
+Two additional problems project :math:`C` and :math:`\sigma_0` onto
+piecewise constants. This situation shows up in plasticity and
 other problems where certain quantities need to be computed elsewhere
 (in user-defined functions). The three forms using piecewise constant
 elements ``DG`` and ``DGv`` for :math:`C` and :math:`\sigma_0` are
@@ -376,14 +377,15 @@ in a similar fashion in which only the element declaration is different:
 the piecewise constant elements ``DG`` and ``DGv`` are replaced
 by scalar and vector-valued quadrature elements of degree 2, whose degrees
 of freedom are function evaluations at the points of a degree 2 quadrature
-rule. ``demo/QuadratureElement.py`` shows the first of these forms, with
-quadratic elements.
+rule.
 
-Note that we use a quadrature rule of degree 2 when declaring the quadrature
-elements. This is because the RHS of ``NonlinearPoissonTangent.py`` is second order and
-therefore we need a degree 2 rule for exact integration. Due to consistency
-issues, when passing functions around between the forms, we also need to use
-the same rule when declaring the quadrature elements in the other forms.
+For piecewise linear :math:`u_0` on affine triangles, a degree 2 rule
+integrates :math:`1+u_0^2` exactly. Each quadrature coefficient must
+be evaluated at the points of the rule used to integrate it.
+
+In ``demo/QuadratureElement.py``, :math:`u_0` is piecewise quadratic.
+The integral containing ``C`` uses a degree 2 rule and the integral
+containing ``sig0`` uses a degree 1 rule.
 
 Typical values of the relative residual for each Newton iteration for all
 three approaches are shown in the table below. It is to be noted
