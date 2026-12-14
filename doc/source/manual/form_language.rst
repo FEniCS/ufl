@@ -574,7 +574,7 @@ Nonlinear operations on a ``Coefficient`` generally leave its finite
 element space. For instance, if ``f`` is piecewise linear in ``V``, then
 ``f**2`` is piecewise quadratic. The function ``interpolate``
 interpolates such an expression into ``V`` by applying the degrees of
-freedom of the finite element, which are linear functionals, to it::
+freedom of the finite element to it::
 
   g = interpolate(f**2, V)
 
