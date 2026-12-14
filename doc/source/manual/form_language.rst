@@ -172,35 +172,48 @@ Finite element spaces
 
 Before defining forms which can be integrated, it is necessary to describe
 the finite element spaces over which the integration takes place.
-UFL can represent very flexible general hierarchies of mixed finite elements,
-and has predefined names for most common element families.
-A finite element space is defined by an element domain, shape functions and nodal variables.
-In UFL, the element domain is called a ``Cell``.
+A finite element space is defined by a mesh and a finite element on the
+cells of that mesh. In UFL, the reference cell is called a ``Cell``, the
+mesh is a ``Mesh`` and the space is a ``FunctionSpace``.
+
+UFL does not implement any finite elements itself. Instead, it defines the
+interface :py:class:`AbstractFiniteElement<ufl.AbstractFiniteElement>` that
+describes everything UFL needs to know about an element, and finite element
+libraries provide implementations of this interface.
 
 Cells
 -----
 
-A polygonal cell is defined by a shape name and a geometric dimension, written as::
+A cell is a reference cell defined by its name, written as::
 
-  cell = Cell(shape, gdim)
+  cell = Cell(cellname)
 
-Valid shapes are "interval", "triangle", "tetrahedron", "quadrilateral",
-and "hexahedron".  Some examples::
+Valid names are "vertex", "interval", "triangle", "tetrahedron",
+"quadrilateral", "hexahedron", "prism" and "pyramid". Some examples::
 
-  # Regular triangle cell
   cell = Cell("triangle")
+  cell = Cell("hexahedron")
 
-  # Triangle cell embedded in 3D space
-  cell = Cell("triangle", 3)
+Objects for cells of all basic shapes are predefined::
 
-Objects for regular cells of all basic shapes are predefined::
-
-  # Predefined linear cells
+  cell = vertex
   cell = interval
   cell = triangle
   cell = tetrahedron
   cell = quadrilateral
   cell = hexahedron
+  cell = prism
+  cell = pyramid
+
+A ``TensorProductCell`` is the Cartesian product of other cells, for
+example a triangular prism built as a product of a triangle and an
+interval::
+
+  cell = TensorProductCell(triangle, interval)
+
+A cell only has a topological dimension, ``cell.topological_dimension``.
+The geometric dimension of the space the cell is embedded in is a property
+of the mesh, see `Meshes`_.
 
 In the rest of this document, a variable name ``cell`` will be used where
 any cell is a valid argument, to make the examples dimension-independent
@@ -209,186 +222,92 @@ in a form is highly recommended, since this makes most form definitions
 dimension-independent.
 
 
-Element families
-----------------
-
-UFL predefines a set of names of known element families.  When defining
-a finite element below, the argument ``family`` is a string and its
-possible values include
-
-* ``"Lagrange"`` or ``"CG"``, representing standard scalar
-  Lagrange finite elements (continuous piecewise polynomial functions);
-
-* ``"Discontinuous Lagrange"`` or ``"DG"``, representing
-  scalar discontinuous Lagrange finite elements (discontinuous piecewise
-  polynomial functions);
-
-* ``"Crouzeix-Raviart"`` or ``"CR"``, representing scalar
-  Crouzeix--Raviart elements;
-
-* ``"Brezzi-Douglas-Marini"`` or ``"BDM"``, representing
-  vector-valued Brezzi--Douglas--Marini H(div) elements;
-
-* ``"Brezzi-Douglas-Fortin-Marini`` or ``"BDFM"``, representing
-  vector-valued Brezzi--Douglas--Fortin--Marini H(div) elements;
-
-* ``"Raviart-Thomas"`` or ``"RT"``, representing
-  vector-valued Raviart--Thomas H(div) elements.
-
-* ``"Nedelec 1st kind H(div)"`` or ``"N1div"``,
-  representing vector-valued Nedelec H(div) elements
-  (of the first kind).
-
-* ``"Nedelec 2st kind H(div)"`` or ``"N2div"``,
-  representing vector-valued Nedelec H(div) elements
-  (of the second kind).
-
-* ``"Nedelec 1st kind H(curl)"`` or ``"N1curl"``, representing
-  vector-valued Nedelec H(curl) elements
-  (of the first kind).
-
-* ``"Nedelec 2st kind H(curl)"`` or ``"N2curl"``,
-  representing vector-valued Nedelec H(curl) elements
-  (of the second kind).
-
-* ``"Bubble"``,
-  representing bubble elements, useful for example to build the mini elements.
-
-* ``"Quadrature"`` or ``"Q"``, representing artificial "finite elements"
-  with degrees of freedom being function evaluations at quadrature points;
-
-* ``"Boundary Quadrature"`` or ``"BQ"``, representing artificial
-  "finite elements" with degrees of freedom being function evaluations
-  at quadrature points on the boundary.
-
-Note that new versions of UFL also support notation from the Periodic Table
-of Finite Elements, currently not documented here.
-
-
-Basic elements
---------------
-
-A ``FiniteElement``, sometimes called a basic element, represents a
-finite element from some family on a given cell with a certain polynomial
-degree. Valid families and cells are explained above.
-The notation is
-
-::
-
-  element = FiniteElement(family, cell, degree)
-
-Some examples::
-
-  element = FiniteElement("Lagrange", interval, 3)
-  element = FiniteElement("DG", tetrahedron, 0)
-  element = FiniteElement("BDM", triangle, 1)
-
-
-Vector elements
+Finite elements
 ---------------
 
-A ``VectorElement`` represents a combination of basic elements such that
-each component of a vector is represented by the basic element. The size
-is usually omitted, the default size equals the geometry dimension.
-The notation is
+A finite element is an object that implements
+:py:class:`AbstractFiniteElement<ufl.AbstractFiniteElement>`. UFL uses
+the following properties of an element:
 
-::
+* the ``cell`` it is defined on;
 
-  element = VectorElement(family, cell, degree[, size])
+* its polynomial degree, given by ``embedded_superdegree`` and
+  ``embedded_subdegree``, which UFL uses to estimate quadrature degrees;
 
-Some examples::
+* its ``reference_value_shape``, the shape of its values on the
+  reference cell;
 
-  # A quadratic "P2" vector element on a triangle
-  element = VectorElement("CG", triangle, 2)
-  # A linear 3D vector element on a 1D interval
-  element = VectorElement("CG", interval, 1, size=3)
-  # A six-dimensional piecewise constant element on a tetrahedron
-  element = VectorElement("DG", tetrahedron, 0, size=6)
+* its ``pullback``, the map from values on the reference cell to values
+  on a physical cell;
+
+* the ``sobolev_space`` it is a subspace of;
+
+* its ``sub_elements``, which are non-empty for mixed elements.
+
+The element's ``sobolev_space`` describes its conformity. For example,
+``H1`` requires square-integrable first derivatives, ``HCurl`` a
+square-integrable curl and ``HDiv`` a square-integrable divergence.
+``L2`` requires only square integrability.
+
+The element's ``pullback`` determines how reference values are
+transformed. For a cell map :math:`F` with square Jacobian :math:`J`,
+the following mappings give the physical value :math:`u(F(X))` from
+the reference value :math:`\hat u(X)`.
+
+* ``identity_pullback`` leaves the value unchanged.
+* ``covariant_piola`` gives :math:`J^{-T}\hat u`, preserving tangential
+  line integrals for curl-conforming elements.
+* ``contravariant_piola`` gives :math:`J\hat u/\det J`, preserving
+  oriented fluxes for divergence-conforming elements.
+
+Element families, the choice of degrees of freedom and the evaluation of
+basis functions are all left to the element library. UFL therefore does not
+define names for element families; the valid family names are those
+accepted by the element library in use.
+
+Element libraries typically also provide *mixed elements*, which combine
+an arbitrary number of other elements into one element, such as the
+Taylor--Hood element, and *enriched elements*, which represent the sum of
+the spaces spanned by two or more elements, such as a Lagrange element
+enriched with bubble functions. UFL sees the components of a mixed element
+through its ``sub_elements``.
+
+To make a new element library compatible with UFL, subclass
+:py:class:`AbstractFiniteElement<ufl.AbstractFiniteElement>` and implement
+all of its abstract methods and properties.
 
 
-Tensor elements
+Meshes
+------
+
+A ``Mesh`` represents the domain :math:`\Omega`. UFL does not store the
+mesh entities or vertex coordinates; it only needs to know how the
+coordinate field :math:`x` is represented on each cell. This is described
+by the coordinate element, which is a vector-valued element::
+
+  mesh = Mesh(coordinate_element)
+
+The cell of the mesh is the cell of the coordinate element, and the
+geometric dimension of the mesh is the length of the value shape of the
+coordinate element. For example, a mesh of triangles embedded in 3D space
+has a coordinate element with value shape :math:`(3,)`, and a coordinate
+element of degree higher than one represents a mesh of curved cells.
+
+The dimensions are available as ``mesh.topological_dimension`` and
+``mesh.geometric_dimension``, and the cell as ``mesh.ufl_cell()``.
+
+
+Function spaces
 ---------------
 
-A ``TensorElement`` represents a combination of basic elements such that
-each component of a tensor is represented by the basic element. The
-shape is usually omitted, the default shape is :math: `(d, d)` where :math: `d`
-is the geometric dimension. The notation is
+A ``FunctionSpace`` combines a mesh with a finite element defined on
+the same cell::
 
-::
+  V = FunctionSpace(mesh, element)
 
-  element = TensorElement(family, cell, degree[, shape, symmetry])
-
-Any shape tuple consisting of positive integers is valid,
-and the optional symmetry can either be set to ``True``
-which means standard matrix symmetry (like :math:`A_{ij} = A_{ji}`),
-or a ``dict`` like ``{ (0,1):(1,0), (0,2):(2,0) }``
-where the ``dict`` keys are index tuples that are
-represented by the corresponding ``dict`` value.
-
-Examples::
-
-  element = TensorElement("CG", cell, 2)
-  element = TensorElement("DG", cell, 0, shape=(6,6))
-  element = TensorElement("DG", cell, 0, symmetry=True)
-  element = TensorElement("DG", cell, 0, symmetry={(0,0): (1,1)})
-
-
-Mixed elements
---------------
-
-A ``MixedElement`` represents an arbitrary combination of other elements.
-``VectorElement`` and ``TensorElement`` are special cases of a
-``MixedElement`` where all sub-elements are equal.
-
-General notation for an arbitrary number of subelements::
-
-  element = MixedElement(element1, element2[, element3, ...])
-
-Shorthand notation for two subelements::
-
-  element = element1 * element2
-
-.. note::
-
-    The ``*`` operator is left-associative, such that::
-
-      element = element1 * element2 * element3
-
-    represents ``(e1 * e2) * e3``, i.e. this is a mixed element with two
-    sub-elements ``(e1 * e2)`` and ``e3``.
-
-See `Form arguments`_ for details on how defining
-functions on mixed spaces can differ from defining functions on other
-finite element spaces.
-
-Examples::
-
-  # Taylor-Hood element
-  V = VectorElement("Lagrange", cell, 2)
-  P = FiniteElement("Lagrange", cell, 1)
-  TH = V * P
-
-  # A tensor-vector-scalar element
-  T = TensorElement("Lagrange", cell, 2, symmetry=True)
-  V = VectorElement("Lagrange", cell, 1)
-  P = FiniteElement("DG", cell, 0)
-  ME = MixedElement(T, V, P)
-
-EnrichedElement
----------------
-
-The data type ``EnrichedElement`` represents the vector sum of two
-(or more) finite elements.
-
-Example: The Mini element can be constructed as
-
-::
-
-  P1 = VectorElement("Lagrange", "triangle", 1)
-  B  = VectorElement("Bubble", "triangle", 3)
-  Q  = FiniteElement("Lagrange", "triangle", 1)
-
-  Mini = (P1 + B) * Q
+A space built from a mixed element is a single function space
+whose functions have components in each sub-element. To combine separate
+function spaces without forming a mixed element, see `Mixed and dual spaces`_.
 
 Form arguments
 ==============
@@ -431,35 +350,6 @@ respectively. Their plural forms also split the argument::
   v, q = TestFunctions(W)
   u, p = TrialFunctions(W)
 
-
-Meshes and function spaces
---------------------------
-
-A mesh uses a vector-valued coordinate element to describe the map
-from the reference cell to each physical cell. Given this element and
-a scalar finite element from an element library, construct a space and
-its test and trial functions as follows::
-
-  mesh = Mesh(coordinate_element)
-  V = FunctionSpace(mesh, element)
-  v = TestFunction(V)
-  u = TrialFunction(V)
-
-The element's ``sobolev_space`` describes its conformity. For example,
-``H1`` requires square-integrable first derivatives, ``HCurl`` a
-square-integrable curl and ``HDiv`` a square-integrable divergence.
-``L2`` requires only square integrability.
-
-The element's ``pullback`` determines how reference values are
-transformed. For a cell map :math:`F` with square Jacobian :math:`J`,
-the following mappings give the physical value :math:`u(F(X))` from
-the reference value :math:`\hat u(X)`.
-
-* ``identity_pullback`` leaves the value unchanged.
-* ``covariant_piola`` gives :math:`J^{-T}\hat u`, preserving tangential
-  line integrals for curl-conforming elements.
-* ``contravariant_piola`` gives :math:`J\hat u/\det J`, preserving
-  oriented fluxes for divergence-conforming elements.
 
 Mixed and dual spaces
 ---------------------
@@ -516,32 +406,34 @@ of the function.
 .. note::
 
     Note that more than one function can be declared for the same
-    ``FiniteElement``. The following example declares two ``Argument``\ s
-    and two ``Coefficient``\ s for the same ``FiniteElement``::
+    function space. The following example declares two ``Argument``\ s
+    and two ``Coefficient``\ s for the same function space::
 
-      v = Argument(element)
-      u = Argument(element)
-      f = Coefficient(element)
-      g = Coefficient(element)
+      v = Argument(V, 0)
+      u = Argument(V, 1)
+      f = Coefficient(V)
+      g = Coefficient(V)
 
-For a ``Coefficient`` on a ``MixedElement`` (or ``VectorElement`` or
-``TensorElement``), the function ``split`` can be used to extract function
-values on subspaces, as illustrated here for a mixed Taylor--Hood element::
+For a ``Coefficient`` in a space with a mixed element (or a vector or
+tensor-valued element), the function ``split`` can be used to extract
+function values on subspaces, as illustrated here for the Taylor--Hood
+space ``W``::
 
-  up = Coefficient(TH)
+  up = Coefficient(W)
   u, p = split(up)
 
 There is a shorthand for this, whose use is similar to ``Arguments``, called
 ``Coefficients``::
 
-  u, p = Coefficients(TH)
+  u, p = Coefficients(W)
 
 Spatially constant values can conveniently be represented by
-``Constant``, ``VectorConstant``, and ``TensorConstant``::
+``Constant``, ``VectorConstant``, and ``TensorConstant``, which are
+declared on a mesh::
 
-  c0 = Constant(domain)
-  v0 = VectorConstant(domain)
-  t0 = TensorConstant(domain)
+  c0 = Constant(mesh)
+  v0 = VectorConstant(mesh)
+  t0 = TensorConstant(mesh)
 
 Each constant has a single value throughout the domain. A coefficient
 in a discontinuous piecewise constant (DG0) space can take a different
@@ -778,7 +670,7 @@ powerful tool when used to define forms in tensor notation.
 
 .. note:: Advanced usage
 
-  If using UFL inside DOLFIN or another larger programming environment,
+  If using UFL inside a larger programming environment,
   it is a good idea to define your indices explicitly just before your
   form uses them, to avoid name collisions.  The definition of the
   predefined indices is simply::
@@ -845,7 +737,7 @@ single expression with free indices that should map to tensor axes,
 like mapping :math:`v_k` to :math:`\mathbf{v}` or :math:`A_{ij}` to
 :math:`\mathbf{A}`, the following examples show how this is done::
 
-  vk = Identity(cell.geometric_dimension)[0,k]
+  vk = Identity(mesh.geometric_dimension)[0,k]
   v = as_tensor(vk, (k,))
 
   Aij = v[i]*u[j]
@@ -1474,7 +1366,7 @@ as a variable.
 The notation is illustrated here::
 
   # Define some arbitrary expression
-  u = Coefficient(element)
+  u = Coefficient(V)
   w = sin(u**2)
 
   # Annotate expression w as a variable that can be used by "diff"
@@ -1496,7 +1388,8 @@ Currently, UFL does not implement time in any particular way,
 but differentiation w.r.t. time can be done without this support
 through the use of a constant variable t::
 
-  t = variable(Constant(cell))
+  c = Constant(mesh)
+  t = variable(c)
   f = sin(x[0])**2 * cos(t)
   dfdt = diff(f, t)
 
@@ -1956,9 +1849,9 @@ Assume in the following examples that
 
 ::
 
-  v = TestFunction(element)
-  u = TrialFunction(element)
-  w = Coefficient(element)
+  v = TestFunction(V)
+  u = TrialFunction(V)
+  w = Coefficient(V)
 
 The stiffness matrix can be computed from the functional
 :math:`\int_\Omega \nabla w : \nabla w \, dx`, by
@@ -1983,7 +1876,7 @@ as in
 
 ::
 
-  g = Coefficient(element)
+  g = Coefficient(V)
   f = inner(grad(w), grad(w))*dx
   F = derivative(f, w, v) + dot(w-g,v)*dx
   J = derivative(F, w, u)
@@ -1991,10 +1884,10 @@ as in
 To differentiate a functional with respect to two coefficients, pass
 them as a tuple to ``derivative``. In the harmonic map example, let ``X``
 and ``Y`` be vector and scalar Lagrange elements of degree one on the
-same mesh ``domain``::
+same ``mesh``::
 
-  V = FunctionSpace(domain, X)
-  Q = FunctionSpace(domain, Y)
+  V = FunctionSpace(mesh, X)
+  Q = FunctionSpace(mesh, Y)
   x = Coefficient(V)
   y = Coefficient(Q)
 
@@ -2064,15 +1957,14 @@ Form transformations can be combined freely.  Note that, to do this,
 derivatives are usually evaluated before applying (e.g.) the action of
 a form, because ``derivative`` changes the arity of the form::
 
-  element = FiniteElement("CG", cell, 1)
-  w = Coefficient(element)
+  w = Coefficient(V)
   f = w**4/4*dx(0) + inner(grad(w), grad(w))*dx(1)
   F = derivative(f, w)
   J = derivative(F, w)
   Ja = action(J, w)
   Jp = adjoint(J)
   Jpa = action(Jp, w)
-  g = Coefficient(element)
+  g = Coefficient(V)
   Jnorm = energy_norm(J, g)
 
 
