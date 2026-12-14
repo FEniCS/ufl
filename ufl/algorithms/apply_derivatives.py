@@ -8,7 +8,6 @@
 
 from __future__ import annotations
 
-import warnings
 from functools import singledispatchmethod
 from math import pi
 
@@ -919,6 +918,7 @@ class GradRuleset(GenericDerivativeRuleset):
                 raise RuntimeError("Expecting a reference frame type")
             while not f._ufl_is_terminal_:
                 (f,) = f.ufl_operands
+            assert isinstance(f, Argument | Coefficient)
             element = f.ufl_function_space().ufl_element()
             if element.num_sub_elements != len(domain):
                 raise RuntimeError(f"{element.num_sub_elements} != {len(domain)}")
@@ -1662,41 +1662,6 @@ class GateauxDerivativeRuleset(GenericDerivativeRuleset):
         # FIXME: Handle other coefficient derivatives: oprimes =
         # self._cd.get(o)
 
-        if 0:
-            oprimes = self._cd.get(o)
-            if oprimes is None:
-                if self._cd:
-                    # TODO: Make it possible to silence this message
-                    #       in particular?  It may be good to have for
-                    #       debugging...
-                    warnings.warn(f"Assuming d{{{0}}}/d{{{self._w}}} = 0.")
-            else:
-                # Make sure we have a tuple to match the self._v tuple
-                if not isinstance(oprimes, tuple):
-                    oprimes = (oprimes,)
-                    if len(oprimes) != len(self._v):
-                        raise ValueError(
-                            "Got a tuple of arguments, expecting a"
-                            " matching tuple of coefficient derivatives."
-                        )
-
-                # Compute dg/dw_j = dg/dw_h : v.
-                # Since we may actually have a tuple of oprimes and vs
-                # in a 'mixed' space, sum over them all to get the
-                # complete inner product. Using indices to define a
-                # non-compound inner product.
-                for oprime, v in zip(oprimes, self._v):
-                    raise NotImplementedError("FIXME: Figure out how to do this with ngrads")
-                    so, oi = as_scalar(oprime)
-                    rv = len(v.ufl_shape)
-                    oi1 = oi[:-rv]
-                    oi2 = oi[-rv:]
-                    prod = so * v[oi2]
-                    if oi1:
-                        gprimesum += as_tensor(prod, oi1)
-                    else:
-                        gprimesum += prod
-
         return gprimesum
 
     @process.register(CoordinateDerivative)
@@ -1972,6 +1937,7 @@ class BaseFormDerivativeRuleset(GateauxDerivativeRuleset):
         free = N._ufl_expr_reconstruct_(*N.ufl_operands, argument_slots=(vhat, *slots))
         dN = replace(self._expression_rules(free), {vhat: vstar})
         dvstar = self(_number_contracted_argument(N, vstar, arguments))
+        dual_term: BaseForm
         if isinstance(dvstar, ZeroBaseForm):
             dual_term = ZeroBaseForm(arguments)
         else:

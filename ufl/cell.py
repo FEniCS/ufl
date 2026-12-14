@@ -9,7 +9,6 @@
 from __future__ import annotations
 
 import functools
-import numbers
 import typing
 import weakref
 from abc import abstractmethod
@@ -300,9 +299,6 @@ class Cell(AbstractCell):
         self._sub_entities.append((weakref.proxy(self),))
         self._sub_entity_types.append((weakref.proxy(self),))
 
-        if not isinstance(self._tdim, numbers.Integral):
-            raise ValueError("Expecting integer topological_dimension.")
-
     @property
     def topological_dimension(self) -> int:
         """Return the dimension of the topology of this cell."""
@@ -391,9 +387,6 @@ class TensorProductCell(AbstractCell):
         self._cells = tuple(as_cell(cell) for cell in cells)
 
         self._tdim = sum([cell.topological_dimension for cell in self._cells])
-
-        if not isinstance(self._tdim, numbers.Integral):
-            raise ValueError("Expecting integer topological_dimension.")
 
     @property
     def sub_cells(self) -> tuple[AbstractCell, ...]:

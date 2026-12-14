@@ -8,6 +8,7 @@ decomposes mixed coefficients in the given Expr into components.
 from __future__ import annotations
 
 from functools import singledispatchmethod
+from typing import cast
 
 import numpy as np
 
@@ -243,12 +244,13 @@ class CoefficientSplitter(DAGTraverser):
         tdim: int | None = None,
     ) -> Expr:
         """Wrap terminal as needed."""
-        c = o
+        c: Expr = o
         if reference_value:
             assert isinstance(c, FormArgument | Interpolate)
             c = ReferenceValue(c)
         for k in range(reference_grad):
-            c = ReferenceGrad(c)
+            # ReferenceGrad.__new__ returns Zero for cellwise constant operands.
+            c = cast(Expr, ReferenceGrad(c))
             if isinstance(c, Zero):
                 gdim = c.ufl_shape[-1]
                 c = Zero(

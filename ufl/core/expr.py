@@ -146,7 +146,7 @@ class Expr(metaclass=UFLType):
     _ufl_is_shaping_ = False
 
     # Type trait: If the type is in reference frame.
-    _ufl_is_in_reference_frame_ = None
+    _ufl_is_in_reference_frame_: bool
 
     # Type trait: If the type is a restriction to a geometric entity.
     _ufl_is_restriction_ = None

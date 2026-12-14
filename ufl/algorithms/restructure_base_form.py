@@ -274,8 +274,8 @@ class BaseFormRestructurer(DAGTraverser):
     @DAGTraverser.postorder
     def _(self, o: Sum, a: Expr | BaseForm, b: Expr | BaseForm) -> Expr | BaseForm:
         """Add two forms into a FormSum, such as two restructured 0-form operators."""
-        if isinstance(a, BaseForm) and isinstance(b, BaseForm):
-            if not (isinstance(a, Expr) and isinstance(b, Expr)):
+        if not (isinstance(a, Expr) and isinstance(b, Expr)):
+            if isinstance(a, BaseForm) and isinstance(b, BaseForm):
                 return FormSum((a, 1), (b, 1))
         return self.expression(o, a, b)
 
