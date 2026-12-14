@@ -10,6 +10,7 @@ from collections import defaultdict
 from collections.abc import Iterable
 from functools import singledispatchmethod
 from math import inf
+from typing import Any
 
 from ufl.action import Action
 from ufl.adjoint import Adjoint
@@ -106,7 +107,7 @@ class BaseFormRestructurer(DAGTraverser):
     ============================  ===============================================
     """
 
-    def __init__(self, max_composed_rank: int = 1, **kwargs) -> None:
+    def __init__(self, max_composed_rank: int = 1, **kwargs: Any) -> None:
         """Initialise.
 
         Args:
@@ -172,7 +173,7 @@ class BaseFormRestructurer(DAGTraverser):
             return composed
         raise ValueError("Expecting a Form operand.")
 
-    def column_sum(self, rows: Iterable[BaseForm], weights: Iterable) -> BaseForm:
+    def column_sum(self, rows: Iterable[BaseForm], weights: Iterable[Expr | complex]) -> BaseForm:
         """Return the column conj(c) A^H x + conj(d) B^H x of the sum of rows c x^H A + d x^H B.
 
         Composing a row with its left operand gives the column, so such a row stays as it is.

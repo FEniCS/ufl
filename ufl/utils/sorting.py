@@ -61,8 +61,13 @@ def sorted_by_key(mapping):
 
 
 def canonicalize_metadata(
-    metadata: dict | str | list | tuple | np.ndarray | None,
-) -> tuple:
+    metadata: dict[str, typing.Any]
+    | str
+    | list[typing.Any]
+    | tuple[typing.Any, ...]
+    | np.ndarray
+    | None,
+) -> tuple[typing.Any, ...]:
     """Assuming metadata to be a dict with string keys and builtin python types as values.
 
     Transform dict to a tuple of (key, value) item tuples ordered by key,

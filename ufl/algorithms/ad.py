@@ -9,13 +9,14 @@
 # Modified by Anders Logg, 2009.
 
 import warnings
+from typing import Any
 
 from ufl.algorithms.apply_algebra_lowering import apply_algebra_lowering
 from ufl.algorithms.apply_derivatives import apply_coefficient_derivatives, apply_derivatives
 from ufl.classes import BaseForm, Derivative, Expr
 
 
-def expand_derivatives(expr: Expr | BaseForm, **kwargs):
+def expand_derivatives(expr: Expr | BaseForm, **kwargs: Any) -> Expr | BaseForm:
     """Expand all derivatives of expr.
 
     In the returned expression, which is mathematically

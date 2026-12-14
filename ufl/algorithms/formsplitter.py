@@ -50,20 +50,20 @@ class FormSplitter(DAGTraverser):
         return map_integrands(self, form)
 
     @singledispatchmethod
-    def process(self, o: Expr):
+    def process(self, o: Expr) -> Expr:
         """Process an expression."""
         return super().process(o)
 
     @process.register(Expr)
     @DAGTraverser.postorder
-    def _(self, o: Expr, *operands):
+    def _(self, o: Expr, *operands: Expr) -> Expr:
         """Reconstruct an expression if any operand changed."""
         if all(new is old for new, old in zip(operands, o.ufl_operands)):
             return o
         return o._ufl_expr_reconstruct_(*operands)
 
     @process.register(Argument)
-    def _(self, obj: Argument):
+    def _(self, obj: Argument) -> Expr:
         """Apply to argument."""
         if obj.part() is not None:
             # Mixed element built from MixedFunctionSpace,
@@ -114,7 +114,7 @@ class FormSplitter(DAGTraverser):
 
     @process.register(Indexed)
     @DAGTraverser.postorder
-    def _(self, o: Indexed, child: Expr, multiindex: MultiIndex):
+    def _(self, o: Indexed, child: Expr, multiindex: MultiIndex) -> Expr:
         """Extract indexed entry if multindices are fixed.
 
         This avoids tensors like (v_0, 0)[1] to be created.
@@ -134,13 +134,13 @@ class FormSplitter(DAGTraverser):
         return o._ufl_expr_reconstruct_(child, multiindex)
 
     @process.register(MultiIndex)
-    def _(self, obj: MultiIndex):
+    def _(self, obj: MultiIndex) -> MultiIndex:
         """Apply to multi_index."""
         return obj
 
     @process.register(Restricted)
     @DAGTraverser.postorder
-    def _(self, o: Restricted, op_split: Expr):
+    def _(self, o: Restricted, op_split: Expr) -> Expr:
         """Apply to a restricted function."""
         # If we hit a restriction first apply form splitter to argument, then check for zero
         if isinstance(op_split, Zero):
@@ -150,7 +150,7 @@ class FormSplitter(DAGTraverser):
 
 
 def extract_blocks(
-    form,
+    form: Form,
     i: int | None = None,
     j: int | None = None,
     arity: int | None = None,

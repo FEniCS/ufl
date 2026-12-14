@@ -489,7 +489,7 @@ class Expr(metaclass=UFLType):
 
 # Initializing traits here because Expr is not defined in the class
 # declaration
-Expr._ufl_class_ = Expr  # type: ignore
+Expr._ufl_class_ = Expr
 
 # Update Expr with metaclass properties (e.g. typecode or handler name)
 # Explicitly done here instead of using `@ufl_type` to avoid circular imports.

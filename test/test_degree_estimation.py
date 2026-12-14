@@ -52,8 +52,8 @@ from ufl.algorithms import estimate_total_polynomial_degree
 from ufl.classes import CellCoordinate
 from ufl.core.external_operator import ExternalOperator
 from ufl.core.interpolate import Interpolate
-from ufl.pullback import identity_pullback
-from ufl.sobolevspace import H1, L2
+from ufl.pullback import contravariant_piola, identity_pullback
+from ufl.sobolevspace import H1, L2, HDiv
 
 
 def test_total_degree_estimation():
@@ -402,3 +402,24 @@ def test_tuple_degree_estimation(degree):
     assert etpd(sin(u)) == tuple(d + heuristic_add for d in degree)
     # The degree is not reduced for non-simplex cells
     assert etpd(grad(u)) == degree
+
+
+def test_mixed_component_degree_on_manifold():
+    """Components are counted with physical, not reference, value sizes.
+
+    On a triangle in 3D, the RT sub-element has 2 reference but 3
+    physical components, so component 2 is RT and component 3 is P1.
+    """
+    RT2 = FiniteElement("Raviart-Thomas", triangle, 2, (2,), contravariant_piola, HDiv)
+    P1 = LagrangeElement(triangle, 1)
+    domain = Mesh(LagrangeElement(triangle, 1, (3,)))
+    w = Coefficient(FunctionSpace(domain, MixedElement([RT2, P1])))
+    assert [estimate_total_polynomial_degree(w[c]) for c in range(4)] == [2, 2, 2, 1]
+
+
+def test_mixed_component_degree_without_domain():
+    """Component lookup works on a function space with no domain."""
+    P1 = LagrangeElement(triangle, 1)
+    P3 = LagrangeElement(triangle, 3)
+    w = Coefficient(FunctionSpace(None, MixedElement([P1, P3])))
+    assert [estimate_total_polynomial_degree(w[c]) for c in range(2)] == [1, 3]
