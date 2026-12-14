@@ -25,9 +25,10 @@ from ufl.algorithms.check_arities import check_integrand_arity
 from ufl.algorithms.domain_analysis import IntegralData, reconstruct_form_from_integral_data
 from ufl.algorithms.replace import replace
 from ufl.classes import Argument, Coefficient, FunctionSpace, GeometricFacetQuantity
+from ufl.constantvalue import Zero
 from ufl.corealg.traversal import traverse_unique_terminals
 from ufl.domain import AbstractDomain, MeshSequence, extract_domains, extract_unique_domain
-from ufl.form import Form, Zero
+from ufl.form import Form
 from ufl.utils.formatting import estr, lstr, tstr
 from ufl.utils.sequences import max_degree
 

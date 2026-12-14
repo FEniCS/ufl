@@ -7,7 +7,6 @@
 
 import hashlib
 
-from ufl.algorithms.domain_analysis import canonicalize_metadata
 from ufl.classes import (
     Argument,
     Coefficient,
@@ -22,6 +21,7 @@ from ufl.classes import (
 )
 from ufl.core.ufl_type import UFLObject
 from ufl.corealg.traversal import traverse_unique_terminals, unique_post_traversal
+from ufl.utils.sorting import canonicalize_metadata
 
 
 def compute_multiindex_hashdata(expr, index_numbering):

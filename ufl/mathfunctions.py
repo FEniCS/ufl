@@ -13,6 +13,7 @@ import math
 import numbers
 import warnings
 
+from ufl.checks import is_true_ufl_scalar
 from ufl.constantvalue import (
     ComplexValue,
     ConstantValue,
@@ -21,7 +22,6 @@ from ufl.constantvalue import (
     RealValue,
     Zero,
     as_ufl,
-    is_true_ufl_scalar,
 )
 from ufl.core.operator import Operator
 from ufl.core.ufl_type import ufl_type

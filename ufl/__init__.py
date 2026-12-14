@@ -254,6 +254,7 @@ from math import e, pi
 
 from ufl.action import Action
 from ufl.adjoint import Adjoint
+from ufl.algorithms.replace import replace
 from ufl.argument import (
     Argument,
     Arguments,
@@ -281,7 +282,6 @@ from ufl.formoperators import (
     extract_blocks,
     functional,
     lhs,
-    replace,
     rhs,
     sensitivity_rhs,
     system,
