@@ -573,8 +573,6 @@ Basic Datatypes
 UFL expressions can depend on some other quantities in addition to the
 functions and basis functions described above.
 
-.. _literals-and-geometric-quantities:
-
 Literals and conversions
 ------------------------
 
