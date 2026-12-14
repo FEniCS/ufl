@@ -56,6 +56,9 @@ packages = [
 [tool.mypy]
 packages = ["ufl"]
 warn_unused_ignores = true
+warn_redundant_casts = true
+strict_equality = true
+disallow_subclassing_any = true
 
 [tool.ruff]
 line-length = 100
