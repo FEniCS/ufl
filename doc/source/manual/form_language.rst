@@ -86,14 +86,39 @@ where
 Measures and subdomains
 -----------------------
 
-UFL can infer the integration domain from an integrand that refers to
-a single mesh. Supply the mesh explicitly for a literal integrand, for
-example ``1*dx(domain=mesh)`` for the volume of the mesh.
+To evaluate an integral such as ``e1*ds(1)`` above, the problem solving
+environment needs to know which quadrature rule to use and which
+exterior facets belong to subdomain 1. You can provide both kinds of
+information through the measure.
 
-The problem solving environment supplies and interprets
-``subdomain_data``. In this example, it is a list of
-``(subdomain_id, mesh_entities)`` pairs. Each integer ID identifies
-a set of exterior facets to integrate over::
+Quadrature
+~~~~~~~~~~
+
+A quadrature rule approximates an integral over a cell or facet by a
+weighted sum of integrand values at specified points. The quadrature
+degree indicates the polynomial degree up to which the rule is exact
+on the reference cell or facet. These two measures ask the form compiler
+for the default rule of degree 4::
+
+  measure = dx(degree=4, scheme="default")
+  measure = dx(metadata={"quadrature_degree": 4, "quadrature_rule": "default"})
+
+UFL passes these options to the form compiler as metadata.
+
+Integration subdomains
+~~~~~~~~~~~~~~~~~~~~~~
+
+UFL can infer the mesh from an integrand that refers to a single mesh.
+Supply the mesh explicitly for a literal integrand, for example
+``1*dx(domain=mesh)`` for the volume of the mesh.
+
+UFL provides two ways to relate the integration region to the meshes
+in a form. A problem solving environment may support only one of them.
+
+Use ``subdomain_data`` to associate subdomain IDs with mesh entities.
+The problem solving environment determines how to represent and
+interpret these data. In this example, each pair associates an integer
+ID with a set of exterior facets::
 
   markers = [(1, facets_1), (2, facets_2)]
   ds_marked = Measure("ds", domain=mesh, subdomain_data=markers)
@@ -109,16 +134,14 @@ The following expressions are equivalent::
 The measure constructor also accepts the long name ``"exterior_facet"``
 and a ``subdomain_id`` keyword.
 
-Use metadata to pass quadrature options to the form compiler. These
-two measures request the same degree and rule::
+When the meshes already encode how they are related, the problem solving
+environment uses this information to match corresponding mesh entities.
+Use ``intersect_measures`` to specify which measure describes the
+integration region on each additional mesh.
 
-  measure = dx(degree=4, scheme="default")
-  measure = dx(metadata={"quadrature_degree": 4, "quadrature_rule": "default"})
-
-For a form coupling two meshes, specify how the integration region
-appears on each mesh. For example, let ``surface`` be a mesh of the
-boundary of ``volume``. A cell of the surface corresponds to an exterior
-facet of the volume. For scalar fields ``p`` on the surface and ``u`` on
+For example, let ``surface`` be a mesh of the boundary of ``volume``.
+Each cell of ``surface`` (``dx``) corresponds to an exterior facet of
+``volume`` (``ds``). For scalar fields ``p`` on the surface and ``u`` on
 the volume, write::
 
   interface = Measure("dx", domain=surface,
