@@ -6,12 +6,15 @@
 # SPDX-License-Identifier:    LGPL-3.0-or-later
 
 import hashlib
+from collections.abc import Mapping
+from typing import Any
 
 from ufl.classes import (
     Argument,
     Coefficient,
     Constant,
     ConstantValue,
+    Expr,
     ExprList,
     ExprMapping,
     GeometricQuantity,
@@ -19,7 +22,6 @@ from ufl.classes import (
     Label,
     MultiIndex,
 )
-from ufl.core.ufl_type import UFLObject
 from ufl.corealg.traversal import traverse_unique_terminals, unique_post_traversal
 from ufl.utils.sorting import canonicalize_metadata
 
@@ -93,9 +95,9 @@ def compute_terminal_hashdata(expressions, renumbering):
     return terminal_hashdata
 
 
-def compute_expression_hashdata(expression, terminal_hashdata) -> bytes:
+def compute_expression_hashdata(expression: Expr, terminal_hashdata: Mapping[Expr, Any]) -> bytes:
     """Compute expression hashdata."""
-    cache: dict[UFLObject, bytes] = {}
+    cache: dict[Expr, bytes] = {}
 
     for expr in unique_post_traversal(expression):
         # Uniquely traverse tree and hash each node

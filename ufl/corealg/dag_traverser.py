@@ -43,7 +43,7 @@ class DAGTraverser:
         self._visited_cache = {} if visited_cache is None else visited_cache
         self._result_cache = {} if result_cache is None else result_cache
 
-    def __call__(self, node: Expr | BaseForm, **kwargs) -> Any:
+    def __call__(self, node: Expr | BaseForm, **kwargs: Any) -> Any:
         """Perform memoised DAG traversal with ``process`` singledispatch method.
 
         Args:
@@ -79,7 +79,7 @@ class DAGTraverser:
             return result
 
     @singledispatchmethod
-    def process(self, o: Expr | BaseForm, **kwargs) -> Any:
+    def process(self, o: Expr | BaseForm, **kwargs: Any) -> Any:
         """Process node by type.
 
         Args:
@@ -94,12 +94,12 @@ class DAGTraverser:
         raise AssertionError(f"Rule not set for {type(o)}")
 
     @overload
-    def reuse_if_untouched(self, o: Expr, **kwargs) -> Expr: ...
+    def reuse_if_untouched(self, o: Expr, **kwargs: Any) -> Expr: ...
 
     @overload
-    def reuse_if_untouched(self, o: BaseForm, **kwargs) -> BaseForm: ...
+    def reuse_if_untouched(self, o: BaseForm, **kwargs: Any) -> BaseForm: ...
 
-    def reuse_if_untouched(self, o: Expr | BaseForm, **kwargs) -> Expr | BaseForm:
+    def reuse_if_untouched(self, o: Expr | BaseForm, **kwargs: Any) -> Expr | BaseForm:
         """Reuse if untouched.
 
         Args:

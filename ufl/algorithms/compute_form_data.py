@@ -31,6 +31,7 @@ from ufl.algorithms.formdata import FormData
 from ufl.algorithms.remove_complex_nodes import remove_complex_nodes
 from ufl.algorithms.remove_component_tensors import remove_component_tensors
 from ufl.classes import Form, Jacobian, JacobianDeterminant, JacobianInverse
+from ufl.coefficient import Coefficient
 
 
 def attach_estimated_degrees(form):
@@ -86,20 +87,20 @@ def preprocess_form(form, complex_mode):
 
 
 def compute_form_data(
-    form,
-    do_apply_function_pullbacks=False,
-    do_apply_integral_scaling=False,
-    do_apply_geometry_lowering=False,
-    preserve_geometry_types=(),
-    do_cancel_jacobian_products=False,
-    do_apply_default_restrictions=True,
-    do_apply_restrictions=True,
-    do_estimate_degrees=True,
-    do_append_everywhere_integrals=True,
-    do_replace_functions=False,
-    coefficients_to_split=None,
-    complex_mode=False,
-    do_remove_component_tensors=False,
+    form: Form,
+    do_apply_function_pullbacks: bool = False,
+    do_apply_integral_scaling: bool = False,
+    do_apply_geometry_lowering: bool = False,
+    preserve_geometry_types: tuple[type, ...] = (),
+    do_cancel_jacobian_products: bool = False,
+    do_apply_default_restrictions: bool = True,
+    do_apply_restrictions: bool = True,
+    do_estimate_degrees: bool = True,
+    do_append_everywhere_integrals: bool = True,
+    do_replace_functions: bool = False,
+    coefficients_to_split: tuple[Coefficient, ...] | None = None,
+    complex_mode: bool = False,
+    do_remove_component_tensors: bool = False,
 ) -> FormData:
     """Compute form data.
 
@@ -186,7 +187,7 @@ def compute_form_data(
             JacobianDeterminant,
         }
     else:
-        lowering_preserve_types = preserve_geometry_types
+        lowering_preserve_types = set(preserve_geometry_types)
 
     # Lower abstractions for geometric quantities into a smaller set
     # of quantities, allowing the form compiler to deal with a smaller
