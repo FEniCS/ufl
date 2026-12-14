@@ -100,9 +100,14 @@ a set of exterior facets to integrate over::
   load = v*ds_marked(1)
   total = v*ds_marked((1, 2))
 
-The last line expands to ``v*ds_marked(1) + v*ds_marked(2)``. Equivalently,
-write ``v*(ds_marked(1) + ds_marked(2))``. The constructor also accepts
-the long name ``"exterior_facet"`` and a ``subdomain_id`` keyword.
+The last line integrates ``v`` over the exterior facets marked 1 or 2.
+The following expressions are equivalent::
+
+  total = v*ds_marked(1) + v*ds_marked(2)
+  total = v*(ds_marked(1) + ds_marked(2))
+
+The measure constructor also accepts the long name ``"exterior_facet"``
+and a ``subdomain_id`` keyword.
 
 Use metadata to pass quadrature options to the form compiler. These
 two measures request the same degree and rule::
