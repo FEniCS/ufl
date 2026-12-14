@@ -2183,24 +2183,6 @@ This shape derivative measures the change in volume under
 :math:`\int_\Omega \operatorname{div} h\,dx`, even though the integrand
 is constant.
 
-Parameter sensitivities
------------------------
-
-Suppose :math:`A(s)w(s)=b(s)` depends on a scalar parameter :math:`s`.
-Differentiation gives :math:`A w' = b' - A'w`. Mark the parameter
-with ``variable`` before building the forms and represent the
-solution by a coefficient ``w``::
-
-  s = variable(Constant(mesh))
-  a = s*inner(u, v)*dx
-  L = inner(f, v)*dx
-  w = Coefficient(V)
-  dL = sensitivity_rhs(a, w, L, s)
-
-The result is ``diff(L, s) - action(diff(a, s), w)``. Use the original
-bilinear form ``a`` with this right-hand side to solve for the
-sensitivity.
-
 
 Combining form transformations
 ------------------------------
