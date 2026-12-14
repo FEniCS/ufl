@@ -404,45 +404,34 @@ the "arity" of the form.
 Basis functions
 ---------------
 
-The data type ``Argument`` represents a basis function on a
-given finite element. An ``Argument`` must be created for a
-previously declared finite element (simple or mixed)::
+An ``Argument`` represents a form argument in a function space ``V``.
+Its number determines its position in the form. UFL orders arguments
+by number and then by part (if supplied), independently of the order
+in which they are declared::
 
-  v = Argument(element)
+  v = Argument(V, 0)
+  u = Argument(V, 1)
 
-Note that more than one ``Argument`` can be declared for the same
-``FiniteElement``. Basis functions are associated with the arguments of
-a multilinear form in the order of declaration.
+For a function space ``W`` on the mixed Taylor--Hood element ``TH``,
+``Arguments`` returns the velocity and pressure components of a single
+argument::
 
-For a ``MixedElement``, the function ``Arguments`` can be used to
-construct tuples of ``Argument``\ s, as illustrated here for a mixed
-Taylor--Hood element::
+  v, q = Arguments(W, 0)
+  u, p = Arguments(W, 1)
 
-  v, q = Arguments(TH)
-  u, p = Arguments(TH)
+Equivalently, the components of the first argument can be extracted
+with ``split``::
 
-For a ``Argument`` on a ``MixedElement`` (or ``VectorElement``
-or ``TensorElement``), the function ``split`` can be used to extract
-basis function values on subspaces, as illustrated here for a mixed
-Taylor--Hood element::
+  vq = Argument(W, 0)
+  v, q = split(vq)
 
-  vq = Argument(TH)
-  v, q = split(up)
+``TestFunction`` and ``TrialFunction`` use argument numbers 0 and 1,
+respectively. Their plural forms also split the argument::
 
-This is equivalent to the previous use of ``Arguments``::
-
-  v, q = Arguments(TH)
-
-For convenience, ``TestFunction`` and ``TrialFunction`` are special
-instances of ``Argument`` with the property that a ``TestFunction``
-will always be the first argument in a form and ``TrialFunction`` will
-always be the second argument in a form (order of declaration does
-not matter).  Their usage is otherwise the same as for ``Argument``::
-
-  v = TestFunction(element)
-  u = TrialFunction(element)
-  v, q = TestFunctions(TH)
-  u, p = TrialFunctions(TH)
+  v = TestFunction(V)
+  u = TrialFunction(V)
+  v, q = TestFunctions(W)
+  u, p = TrialFunctions(W)
 
 
 Meshes and function spaces
@@ -552,21 +541,13 @@ There is a shorthand for this, whose use is similar to ``Arguments``, called
 Spatially constant values can conveniently be represented by
 ``Constant``, ``VectorConstant``, and ``TensorConstant``::
 
-  c0 = Constant(cell)
-  v0 = VectorConstant(cell)
-  t0 = TensorConstant(cell)
+  c0 = Constant(domain)
+  v0 = VectorConstant(domain)
+  t0 = TensorConstant(domain)
 
-These three lines are equivalent with first defining
-DG0 elements and then defining a ``Coefficient``
-on each, illustrated here::
-
-  DG0 = FiniteElement("Discontinuous Lagrange", cell, 0)
-  DG0v = VectorElement("Discontinuous Lagrange", cell, 0)
-  DG0t = TensorElement("Discontinuous Lagrange", cell, 0)
-
-  c1 = Coefficient(DG0)
-  v1 = Coefficient(DG0v)
-  t1 = Coefficient(DG0t)
+Each constant has a single value throughout the domain. A coefficient
+in a discontinuous piecewise constant (DG0) space can take a different
+value on each cell.
 
 Interpolation and external operators
 ------------------------------------
@@ -945,12 +926,13 @@ Division, ``a / b``:
 
 Multiplication, ``a * b``:
 
-* The only non-scalar operations allowed is scalar-tensor,
-  matrix-vector and matrix-matrix multiplication.
+* A scalar can multiply a scalar or tensor in either order. Both operands
+  may have free indices. UFL sums over any free index common to both
+  operands, as in ``v[i] * A[i, :]``.
 
-* If either of the operands have any free indices, both must be scalar.
-
-* If any free indices are repeated, summation is implied.
+* Matrix-vector and matrix-matrix products contract the last axis of
+  ``a`` with the first axis of ``b``. The operands may have free indices
+  but must have no free index in common.
 
 
 Basic nonlinear functions
@@ -959,10 +941,10 @@ Basic nonlinear functions
 Some basic nonlinear functions are also available, their meaning mostly
 obvious.
 
-The following functions are defined and should be imported from `ufl`
+The following functions are available from ``ufl`` and take scalar
+arguments without free indices.
 
-
-* ``sign(f)``: the sign of f (+1 or -1).
+* ``sign(f)``: -1, 0 or 1 for negative, zero or positive ``f``, respectively.
 
 * ``sqrt(f)``: square root, :math:`\sqrt{f}`
 
@@ -988,7 +970,9 @@ The following functions are defined and should be imported from `ufl`
 
 * ``atan(f)``: inverse tangent of f
 
-* ``atan2(f1, f2)``: inverse tangent of (f1/f2)
+* ``atan2(y, x)``: the angle in radians from the positive :math:`x`-axis
+  to the point :math:`(x, y)`, using the signs of both arguments to
+  determine the quadrant.
 
 * ``erf(f)``: error function of f, :math:`{2\over\sqrt{\pi}} \int_0^f \exp(-t^2) \mathop{dt}`
 
@@ -1000,16 +984,17 @@ The following functions are defined and should be imported from `ufl`
 
 * ``bessel_K(nu, f)``: Modified Bessel function of the second kind, :math:`K_\nu(f)`
 
-while the following Python built in functions can be used without an import statement
+The following Python built-in functions can be used without an import
+statement.
 
-* ``abs(f)``: the absolute value of f.
+* ``abs(f)`` gives the absolute value of ``f``.
 
+* ``pow(f, g)`` or ``f**g`` gives :math:`f^g`. Both operands must be scalar
+  expressions without free indices, with one exception. For a tensor
+  ``A`` without free indices, ``A**2`` is shorthand for ``inner(A, A)``.
 
-* ``pow(f, g)`` or ``f**g``: f to the power g, :math:`f^g`
-
-
-These functions do not accept non-scalar operands or operands with free
-indices or ``Argument`` dependencies.
+Nonlinear functions of an ``Argument`` generally violate the linearity
+required of form arguments.
 
 
 Tensor algebra operators
@@ -1171,20 +1156,15 @@ The outer product of two tensors a and b can be written::
 
   A = outer(a, b)
 
-The general definition of the outer product of two tensors
-:math:`\mathcal{C}` of rank :math:`r` and :math:`\mathcal{D}` of rank
-:math:`s` is
+For tensors :math:`\mathcal{C}` and :math:`\mathcal{D}` of ranks :math:`r`
+and :math:`s`, the components of the outer product are
 
 .. math::
 
-   \mathcal{C} \otimes \mathcal{D}
-    =
-    C^*_{\iota^a_0 \ldots \iota^a_{r-1}} D_{\iota^b_0 \ldots\iota^b_{s-1}}
-    \mathbf{i}_{\iota^a_0}\otimes\cdots\otimes\mathbf{i}_{\iota^a_{r-2}}
-    \otimes
-    \mathbf{i}_{\iota^b_1} \otimes \cdots \otimes \mathbf{i}_{\iota^b_{s-1}}
+   (\mathcal{C} \otimes \mathcal{D})_{i_1 \ldots i_r j_1 \ldots j_s}
+   = \overline{C_{i_1 \ldots i_r}} D_{j_1 \ldots j_s}.
 
-For consistency with the inner product, the complex conjugate is taken of the first operand.
+The first operand is conjugated.
 
 Some examples with vectors and matrices are easier to understand:
 
@@ -1242,7 +1222,8 @@ The definition is
 
   {\rm dev} \mathbf{A} = \mathbf{A} - \frac{\mathbf{A}_{ii}}{d} \mathbf{I}
 
-where :math:`d` is the rank of matrix A and :math:`\mathbf{I}` is the identity matrix.
+where :math:`\mathbf{A}` is a :math:`d \times d` matrix and
+:math:`\mathbf{I}` is the identity matrix of the same size.
 
 ``sym``
 -------
@@ -1284,15 +1265,13 @@ The cofactor of a matrix A can be written as
 
   B = cofac(A)
 
-The definition is
+For an invertible matrix, the cofactor matrix satisfies
 
 .. math::
 
-   {\rm cofac} \mathbf{A} = \det (\mathbf{A}) \mathbf{A}^{-1}
+   {\rm cofac} \, \mathbf{A} = \det (\mathbf{A}) \, \mathbf{A}^{-T}.
 
-The implementation of this is currently rather crude, with a hardcoded
-symbolic expression for the cofactor.  Therefore, this is limited to 1x1,
-2x2 and 3x3 matrices.
+UFL implements ``cofac`` for square matrices of dimensions 2, 3 and 4.
 
 ``inv``
 -------
@@ -1303,9 +1282,7 @@ The inverse of matrix A can be written as
 
   Ainv = inv(A)
 
-The implementation of this is currently rather crude, with a hardcoded
-symbolic expression for the inverse.  Therefore, this is limited to 1x1,
-2x2 and 3x3 matrices.
+UFL implements ``inv`` for square matrices of dimensions 1 through 4.
 
 
 Differential Operators
@@ -1351,7 +1328,7 @@ w.r.t. :math:`x_i` for all ``i``, that is
 
 .. math::
 
-   g = \sum_i \frac{\partial v}{\partial x_i} = v_{i,i}.
+   g = \sum_i \frac{\partial v_i}{\partial x_i} = v_{i,i}.
 
 .. note::
 
@@ -1366,10 +1343,11 @@ simple and their names should be self-explanatory::
 
   Df = grad(f)
   df = div(f)
-  cf = curl(v)
+  cf = curl(f)
   rf = rot(f)
 
-The operand ``f`` can have no free indices.
+``grad`` preserves the free indices of its operand. The operands of
+``div``, ``curl`` and ``rot`` must have no free indices.
 
 Gradient
 --------
@@ -1434,7 +1412,7 @@ The divergence of a vector :math:`\mathbf{v}` is defined as
 .. math::
 
    \mathrm{div}(\mathbf{v}) \equiv \nabla\cdot\mathbf{v}
-   = \sum_{k=0}^{d-1}\frac{\partial v_i}{\partial x_i}
+   = \sum_{i=0}^{d-1}\frac{\partial v_i}{\partial x_i}
 
 In UFL, the following declarations are equivalent::
 
@@ -1449,8 +1427,17 @@ for a vector expression v and a tensor expression A.
 Curl and rot
 ------------
 
-The operator ``curl`` or ``rot`` accepts as argument a vector-valued expression
-and returns its curl
+The operators ``curl`` and ``rot`` are synonyms. In two dimensions the
+curl of a scalar is a vector, and the curl of a vector is a scalar:
+
+.. math::
+
+    \mathrm{curl}(f) &= \left(\frac{\partial f}{\partial x_1},
+                               -\frac{\partial f}{\partial x_0}\right), \\
+    \mathrm{curl}(\mathbf{v}) &= \frac{\partial v_1}{\partial x_0}
+                                - \frac{\partial v_0}{\partial x_1}.
+
+For a three-component vector the curl is
 
 .. math::
 
@@ -1458,9 +1445,6 @@ and returns its curl
       = (\frac{\partial v_2}{\partial x_1} - \frac{\partial v_1}{\partial x_2},
       \frac{\partial v_0}{\partial x_2} - \frac{\partial v_2}{\partial x_0},
       \frac{\partial v_1}{\partial x_0} - \frac{\partial v_0}{\partial x_1}).
-
-.. note::
-    The `curl` or `rot` operator is only defined for vectors of length three.
 
 In UFL, the following declarations are equivalent::
 
@@ -1544,14 +1528,13 @@ Restriction: ``v('+')`` and ``v('-')``
 -----------------------------------------------------------
 
 When integrating over interior facets (``*dS``), one may restrict
-expressions to the positive or negative side of the facet::
+expressions to the positive or negative side of the facet. For example,
+let ``V`` be a discontinuous piecewise linear space so that the gradients
+can be nonzero on each cell::
 
-  element = FiniteElement("Discontinuous Lagrange", tetrahedron, 0)
-
-  v = TestFunction(element)
-  u = TrialFunction(element)
-
-  f = Coefficient(element)
+  v = TestFunction(V)
+  u = TrialFunction(V)
+  f = Coefficient(V)
 
   a = f('+')*dot(grad(v)('+'), grad(u)('-'))*dS
 
@@ -1692,13 +1675,11 @@ strain operator may be defined as follows::
 Complex values
 ==============
 
-UFL supports the definition of forms over either the real or the
-complex field.  Indeed, UFL does not explicitly define whether
-``Coefficient`` or ``Constant`` are real or complex. This is instead a
-matter for the form compiler to define. The complex-valued finite
-element spaces supported by UFL always have a real basis but complex
-coefficients. A form compiler checks how each argument enters the
-form when compiling in complex mode.
+UFL supports forms over the real and complex fields. The form compiler
+determines the scalar type. Even when the basis functions are real,
+their linear combinations with complex coefficients can be complex.
+In complex mode, test and trial arguments, coefficients and constants
+can all represent complex values.
 
 Complex operators
 -----------------
@@ -1865,8 +1846,9 @@ would be faster than using this feature.)
 Energy norm of a bilinear form
 -------------------------------
 
-The functional representing the energy norm :math:`|v|_A = v^T A v` of
-a matrix A assembled from a form :math:`a` can be computed with::
+``energy_norm`` returns the functional :math:`a(w,w)`. For a symmetric
+positive definite bilinear form :math:`a`, this is the squared energy
+norm :math:`\|w\|_a^2`::
 
   f = energy_norm(a, w)
 
@@ -1882,10 +1864,10 @@ The adjoint :math:`a'` of a bilinear form :math:`a` is defined as
 
 .. math::
 
-   a'(u,v) = a(v,u).
+   a'(u,v) = \overline{a(v,u)}.
 
-This operation is implemented in UFL simply by swapping test and trial
-functions in a ``Form``, and is used like this::
+UFL swaps the test and trial functions and takes the complex conjugate
+of the resulting form::
 
   aprime = adjoint(a)
 
@@ -2038,7 +2020,7 @@ defined on the mixed finite element
 
 ::
 
-  M = X + Y
+  M = X * Y
 
 There is a subtle difference between defining ``x`` and ``y``
 separately and this alternative implementation
@@ -2117,14 +2099,11 @@ Form files
 
 UFL forms and elements can be collected in a *form file*. Form files
 are standard Python files which usually import entire UFL namespace.
-Form compilers will typically execute this file with
-the global UFL namespace available, and extract forms and elements
-that are defined after execution.  The compilers do not compile all
-forms and elements that are defined in file, but only those that
-are "exported".  A finite element with the variable name ``element``
-is exported by default, as are forms with the names ``M``, ``L``, and
-``a``. The default form names are intended for a functional, linear form,
-and bilinear form respectively.
+UFL's form file loader executes the file and collects the exported
+forms and elements. By default, it looks for an element named
+``element`` and collects forms named ``a``, ``L`` and ``M``, in that order.
+If either ``a`` or ``L`` is missing or is not a form, the loader also
+looks for forms named ``F`` and ``J``, in that order.
 
 To export multiple forms and elements or use other names, an explicit
 list with the forms and elements to export can be defined. Simply write

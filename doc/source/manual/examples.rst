@@ -329,7 +329,9 @@ Poisson equation with DG elements
 =================================
 
 We consider again Poisson's equation, but now in an (interior penalty)
-discontinuous Galerkin formulation: Find :math:`u \in V = L^2` such that
+discontinuous Galerkin formulation. Let :math:`V` be the space of
+piecewise linear functions with no continuity constraints across
+facets. Find :math:`u \in V` such that
 
 .. math::
 
@@ -345,40 +347,20 @@ where
    - [[ v ]]_n \cdot \langle \nabla u \rangle
    + (\alpha/h) [[ v ]]_n \cdot [[ u ]]_n \mathop{dS} \\
    &+ \int_{\partial\Omega}
-   - \nabla v \cdot [[ u ]]_n - [[ v ]]_n \cdot \nabla u
+   - u \nabla v \cdot n - v n \cdot \nabla u
    + (\gamma/h) v u \mathop{ds} \\
-   L(v; f, g) &= \int_{\Omega} v f \mathop{dx} + \int_{\partial\Omega} v g \mathop{ds}.
+   L(v; f, g_N) &= \int_{\Omega} v f \mathop{dx} + \int_{\partial\Omega} v g_N \mathop{ds}.
 
-The corresponding finite element variational problem for discontinuous
-first order elements may be implemented as follows::
+On interior facets, ``jump(u, n)`` is the vector
+:math:`u^+ n^+ + u^- n^-`. On exterior facets there is a single
+outward normal :math:`n`, so the corresponding term is ``u * n``.
 
-  cell = triangle
-  DG1 = FiniteElement("Discontinuous Lagrange", cell, 1)
+The demonstration file ``PoissonDG.py`` uses discontinuous first-order
+elements and a constant mesh size :math:`h`:
 
-  v = TestFunction(DG1)
-  u = TrialFunction(DG1)
-
-  f = Coefficient(DG1)
-  g = Coefficient(DG1)
-  h = 2.0*Circumradius(cell)
-  alpha = 1
-  gamma = 1
-
-  a = dot(grad(v), grad(u))*dx \
-    - dot(avg(grad(v)), jump(u))*dS \
-    - dot(jump(v), avg(grad(u)))*dS \
-    + alpha/h('+')*dot(jump(v), jump(u))*dS \
-    - dot(grad(v), jump(u))*ds \
-    - dot(jump(v), grad(u))*ds \
-    + gamma/h*v*u*ds
-  L = v*f*dx + v*g*ds
-
-..
-    TODO: set alpha and gamma to proper values
-
-This example is implemented in the file ``PoissonDG.py`` in
-the collection of demonstration forms included with the UFL source
-distribution.
+.. literalinclude:: ../../../demo/PoissonDG.py
+   :start-at: cell = triangle
+   :language: python
 
 
 The Quadrature family
