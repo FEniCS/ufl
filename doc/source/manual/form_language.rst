@@ -604,8 +604,8 @@ Basic Datatypes
 UFL expressions can depend on some other quantities in addition to the
 functions and basis functions described above.
 
-Literals and conversions
-------------------------
+Literals and type conversions
+-----------------------------
 
 UFL converts Python integers, real numbers and complex numbers to
 scalar literals when combining them with expressions. Use ``as_ufl``
