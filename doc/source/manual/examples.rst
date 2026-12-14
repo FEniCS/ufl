@@ -343,13 +343,16 @@ where
    &+ \int_{\partial\Omega}
    - \nabla v \cdot [[ u ]]_n - [[ v ]]_n \cdot \nabla u
    + (\gamma/h) v u \mathop{ds} \\
-   L(v; f, g) &= \int_{\Omega} v f \mathop{dx} + \int_{\partial\Omega} v g \mathop{ds}.
+   L(v; f, g) &= \int_{\Omega} v f \mathop{dx}
+   + \int_{\partial\Omega} - \nabla v \cdot [[ g ]]_n
+   + (\gamma/h) v g \mathop{ds}.
 
 Here :math:`[[ w ]]_n = w^+ n^+ + w^- n^-` on interior facets and
-:math:`[[ w ]]_n = w n` on exterior facets.
+:math:`[[ w ]]_n = w n` on exterior facets. The boundary terms impose
+the Dirichlet condition :math:`u = g` weakly by Nitsche's method.
 
-In ``demo/PoissonDG.py``, ``space`` represents :math:`V`, ``gN`` represents
-the boundary data :math:`g`, and the mesh size :math:`h` is constant.
+In ``demo/PoissonDG.py``, ``space`` represents :math:`V` and the mesh
+size :math:`h` is constant.
 
 .. literalinclude:: ../../../demo/PoissonDG.py
    :language: python
