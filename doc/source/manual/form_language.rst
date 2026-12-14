@@ -645,8 +645,7 @@ All of the following scalar quantities take the mesh as their argument.
   cell. For a simplex, ``Circumradius`` is the radius of the sphere
   through its vertices.
 * ``MinCellEdgeLength`` and ``MaxCellEdgeLength`` give the shortest and
-  longest cell edge lengths. ``MinFacetEdgeLength`` and
-  ``MaxFacetEdgeLength`` restrict the comparison to edges of a facet.
+  longest cell edge lengths.
 
 Jacobians
 ---------
@@ -657,22 +656,6 @@ Use ``JacobianDeterminant(mesh)`` and ``JacobianInverse(mesh)`` for its
 determinant and inverse. For a rectangular Jacobian of full column
 rank, the corresponding measure factor is :math:`\sqrt{\det(J^T J)}`
 and the left inverse is :math:`(J^T J)^{-1}J^T`.
-
-For example, on a tetrahedral mesh the maps from a reference facet
-and a reference ridge to physical space have Jacobians of shape
-``(3, 2)`` and ``(3, 1)``, respectively::
-
-  from ufl.geometry import FacetJacobian, CellFacetJacobian
-
-  Jf = FacetJacobian(mesh)
-  Jr = RidgeJacobian(mesh)
-
-For ridges, use ``RidgeJacobianDeterminant`` and ``RidgeJacobianInverse``.
-The facet equivalents, ``FacetJacobianDeterminant`` and
-``FacetJacobianInverse``, are available from ``ufl.geometry``.
-That module also provides ``CellFacetJacobian`` and ``CellRidgeJacobian``
-for the intermediate maps into the reference cell. For example, the
-chain rule gives ``Jf = Jacobian(mesh)*CellFacetJacobian(mesh)``.
 
 
 Evaluation and substitution
@@ -908,26 +891,11 @@ of arbitrary rank, while the alternative functions ``as_vector`` and
 and matrices.  They are included for readability and convenience.
 
 
-Basis vectors and permutation symbols
--------------------------------------
+Identity
+--------
 
 ``Identity(d)`` is the :math:`d\times d` identity matrix, with entries
-:math:`\delta_{ij}`. To construct a vector or matrix with a single
-unit entry, specify its zero-based indices followed by the dimension::
-
-  e1 = unit_vector(1, 3)          # (0, 1, 0)
-  E01 = unit_matrix(0, 1, 3)     # only entry (0, 1) is one
-  e0, e1, e2 = unit_vectors(3)
-  E00, E01, E10, E11 = unit_matrices(2)
-
-``PermutationSymbol(d)`` is the rank-:math:`d` Levi-Civita tensor.
-Its entries are zero for repeated indices, and otherwise the sign of
-the permutation of :math:`(0,\ldots,d-1)`. For instance, in three
-dimensions the cross product has components
-:math:`(a\times b)_i = \epsilon_{ijk}a_j b_k`::
-
-  epsilon = PermutationSymbol(3)
-  c = as_vector(epsilon[i, j, k]*a[j]*b[k], i)
+:math:`\delta_{ij}`.
 
 
 Implicit summation
@@ -1065,19 +1033,6 @@ vector, ``diag`` builds a diagonal matrix::
 
 ``perp`` rotates a two-dimensional vector counterclockwise by
 :math:`\pi/2`, mapping :math:`(x,y)` to :math:`(-y,x)`.
-
-Elementwise operations
-----------------------
-
-For tensors ``A`` and ``B`` of the same shape, ``elem_mult(A, B)``,
-``elem_div(A, B)`` and ``elem_pow(A, B)`` multiply, divide and raise
-to a power component by component. For example, entry :math:`ij`
-of ``elem_pow(A, B)`` is :math:`A_{ij}^{B_{ij}}`. Use ``elem_op``
-to apply any scalar operator to corresponding components of one
-or more tensors of the same shape::
-
-  S = elem_op(sin, A)
-  M = elem_op(max_value, A, B)
 
 ``transpose``
 -------------
@@ -1515,30 +1470,13 @@ In UFL, the following declarations are equivalent::
   omega = rot(v)
 
 
-Derivative index conventions
-----------------------------
+``nabla_grad``
+--------------
 
-For a vector :math:`u` and a matrix :math:`A`, the position of the
-derivative index distinguishes the two gradient and divergence
-conventions. With :math:`\partial_i = \partial/\partial x_i`,
-
-.. math::
-
-   \begin{aligned}
-   \operatorname{grad}(u)_{ij} &= \partial_j u_i, &
-   \operatorname{nabla\_grad}(u)_{ij} &= \partial_i u_j, \\
-   \operatorname{div}(A)_i &= \partial_j A_{ij}, &
-   \operatorname{nabla\_div}(A)_i &= \partial_j A_{ji}.
-   \end{aligned}
-
-Thus ``nabla_grad(u)`` is ``grad(u).T`` for a vector and
-``nabla_div(A)`` is ``div(A.T)`` for a matrix. The gradients agree
-for scalars and the divergences agree for vectors.
-
-On a facet, ``Dn(f)`` differentiates along the outward normal,
-contracting the last axis of ``grad(f)`` with the normal. For example,
-``Dn(f)*v*ds`` integrates the normal derivative of a scalar field
-weighted by ``v``.
+For a vector :math:`u`, ``grad(u)`` has entries
+:math:`\partial u_i/\partial x_j`, while ``nabla_grad(u)`` places the
+derivative index first, with entries :math:`\partial u_j/\partial x_i`.
+Thus ``nabla_grad(u)`` is ``grad(u).T``. For a scalar the two agree.
 
 Exterior derivative
 -------------------
@@ -1901,8 +1839,7 @@ For a coefficient ``w``, both ``a * w`` and ``a @ w`` denote
 ``action(a, w)``. Calling an integral form with positional arguments
 replaces *all* its arguments in the order given by ``a.arguments()``.
 For a bilinear form on a single space, ``a(w, w)`` replaces both
-test and trial functions and produces a functional. To substitute
-only a coefficient ``f`` in a load form, write ``L(coefficients={f: w})``.
+test and trial functions and produces a functional.
 
 To give a concrete example, these declarations are equivalent::
 
@@ -1996,18 +1933,9 @@ is equivalent to
   L = v*w*dx - k*dot(grad(v), 0.5*grad(w))*dx
 
 
-Use ``system(F)`` to obtain ``(lhs(F), rhs(F))`` in one call.
-``functional(F)`` extracts the terms independent of all form arguments.
-For example, for real scalar fields::
+Use ``system(F)`` to obtain ``(lhs(F), rhs(F))`` in one call::
 
-  F = u*v*dx - f*v*dx + f**2*dx
   a, L = system(F)
-  energy = functional(F)         # f**2*dx
-
-For the mixed mass form above, ``extract_blocks(mass)`` returns
-the block structure. To select one block, specify the test space
-index followed by the trial space index. For example,
-``extract_blocks(mass, 1, 1)`` selects the mass form on ``Q``.
 
 
 .. _AD:
