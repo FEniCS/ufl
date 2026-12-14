@@ -30,3 +30,7 @@ jobs:
           mypy test/
           cd test/
           mypy ../demo/
+
+      - name: Check with pyrefly
+        run: |
+          pyrefly check
