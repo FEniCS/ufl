@@ -23,7 +23,7 @@ from ufl.algorithms.remove_complex_nodes import remove_complex_nodes
 from ufl.algorithms.replace import replace
 from ufl.argument import Argument, Coargument
 from ufl.averaging import CellAvg, FacetAvg
-from ufl.checks import is_cellwise_constant
+from ufl.checks import is_cellwise_constant, is_true_ufl_scalar, is_ufl_scalar
 from ufl.classes import (
     Abs,
     CellCoordinate,
@@ -61,8 +61,7 @@ from ufl.classes import (
     Variable,
     Zero,
 )
-from ufl.conditional import BinaryCondition, Conditional, NotCondition
-from ufl.constantvalue import is_true_ufl_scalar, is_ufl_scalar
+from ufl.conditional import BinaryCondition, Conditional, MaxValue, MinValue, NotCondition
 from ufl.core.base_form_operator import (
     BaseFormOperator,
     _number_contracted_argument,
@@ -109,8 +108,6 @@ from ufl.mathfunctions import (
 )
 from ufl.matrix import Matrix
 from ufl.operators import (
-    MaxValue,
-    MinValue,
     bessel_I,
     bessel_J,
     bessel_K,

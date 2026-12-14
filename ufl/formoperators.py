@@ -27,8 +27,9 @@ from ufl.algorithms import (
 )
 from ufl.argument import Argument
 from ufl.cell import Cell
+from ufl.checks import is_true_ufl_scalar
 from ufl.coefficient import Coefficient, Cofunction
-from ufl.constantvalue import as_ufl, is_true_ufl_scalar
+from ufl.constantvalue import as_ufl
 from ufl.core.base_form_operator import BaseFormOperator
 from ufl.core.expr import Expr, ufl_err_str
 from ufl.core.multiindex import FixedIndex, MultiIndex
