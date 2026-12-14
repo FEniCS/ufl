@@ -572,8 +572,9 @@ Interpolation and external operators
 
 Nonlinear operations on a ``Coefficient`` generally leave its finite
 element space. For instance, if ``f`` is piecewise linear in ``V``, then
-``f**2`` is piecewise quadratic. The function ``interpolate`` maps
-such an expression back into ``V`` by interpolation::
+``f**2`` is piecewise quadratic. The function ``interpolate``
+interpolates such an expression into ``V`` by evaluating the degrees of
+freedom of the finite element on it::
 
   g = interpolate(f**2, V)
 
