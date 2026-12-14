@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Sequence
 from functools import singledispatchmethod, wraps
-from typing import Any, overload
+from typing import Any, TypeVar, overload
 
 from ufl.classes import Expr
 from ufl.form import BaseForm
@@ -12,6 +13,8 @@ __all__ = ["DAGTraverser", "VisitedCacheKey"]
 
 VisitedCacheKey = tuple[Expr | BaseForm, tuple[tuple[str, Any], ...]]
 """Key of a ``visited_cache``: the node and the keyword arguments it was processed with."""
+
+_R = TypeVar("_R")
 
 
 class DAGTraverser:
@@ -116,7 +119,7 @@ class DAGTraverser:
             return o._ufl_expr_reconstruct_(*new_ufl_operands)
 
     @staticmethod
-    def postorder(method):
+    def postorder(method: Callable[..., _R]) -> Callable[..., _R]:
         """Postorder decorator.
 
         It is more natural for users to write a post-order singledispatchmethod
@@ -129,14 +132,16 @@ class DAGTraverser:
         """
 
         @wraps(method)
-        def wrapper(self, o, **kwargs):
+        def wrapper(self: DAGTraverser, o: Expr | BaseForm, **kwargs: Any) -> _R:
             processed_operands = [self(operand, **kwargs) for operand in o.ufl_operands]
             return method(self, o, *processed_operands, **kwargs)
 
         return wrapper
 
     @staticmethod
-    def postorder_only_children(indices):
+    def postorder_only_children(
+        indices: Sequence[int],
+    ) -> Callable[[Callable[..., _R]], Callable[..., _R]]:
         """Postorder decorator with child indices.
 
         This decorator is the same as `DAGTraverser.postorder` except that the
@@ -144,9 +149,9 @@ class DAGTraverser:
 
         """
 
-        def postorder(method):
+        def postorder(method: Callable[..., _R]) -> Callable[..., _R]:
             @wraps(method)
-            def wrapper(self, o, **kwargs):
+            def wrapper(self: DAGTraverser, o: Expr | BaseForm, **kwargs: Any) -> _R:
                 processed_operands = [self(o.ufl_operands[i], **kwargs) for i in indices]
                 return method(self, o, *processed_operands, **kwargs)
 
