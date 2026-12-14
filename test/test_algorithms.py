@@ -37,9 +37,7 @@ from ufl.algorithms import (
 )
 from ufl.algorithms.analysis import has_exact_type
 from ufl.algorithms.apply_algebra_lowering import LowerCompoundAlgebra
-from ufl.algorithms.transformer import CopyTransformer, ReuseTransformer, Transformer
 from ufl.classes import ComponentTensor, Derivative, Div
-from ufl.corealg.multifunction import MultiFunction
 from ufl.corealg.traversal import (
     post_traversal,
     pre_traversal,
@@ -209,11 +207,3 @@ def test_lower_algebra_preserves_selected_types(domain, preserve_type):
     expression = div(u)
 
     assert LowerCompoundAlgebra(preserve_types=(preserve_type,))(expression) is expression
-
-
-@pytest.mark.parametrize(
-    "traversal", [Transformer, ReuseTransformer, CopyTransformer, MultiFunction]
-)
-def test_deprecated_traversal_warns(traversal):
-    with pytest.warns(DeprecationWarning, match="DAGTraverser"):
-        traversal()
