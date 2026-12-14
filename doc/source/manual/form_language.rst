@@ -144,9 +144,9 @@ Each cell of ``surface`` (``dx``) corresponds to an exterior facet of
 ``volume`` (``ds``). For scalar fields ``p`` on the surface and ``u`` on
 the volume, write::
 
-  interface = Measure("dx", domain=surface,
-                      intersect_measures=(ds(domain=volume),))
-  coupling = p*u*interface
+  dx_intersect = Measure("dx", domain=surface,
+                         intersect_measures=(ds(domain=volume),))
+  coupling = p*u*dx_intersect
 
 Select subdomains and set metadata on the primary measure. Each entry
 in ``intersect_measures`` must cover its whole domain and have empty
@@ -481,8 +481,8 @@ the reference value :math:`\hat u(X)`.
 Mixed and dual spaces
 ---------------------
 
-To keep the factors of a product space separate, combine function
-spaces with ``MixedFunctionSpace``. For example, given another space
+Use ``MixedFunctionSpace`` to form a product space while keeping its
+component spaces separate. For example, given another space
 ``Q``, form a block diagonal mass operator::
 
   W = MixedFunctionSpace(V, Q)
@@ -491,7 +491,8 @@ spaces with ``MixedFunctionSpace``. For example, given another space
   mass = inner(u, v)*dx + inner(p, q)*dx
 
 Both test arguments have number 0 and both trial arguments have
-number 1. Their parts identify the factors, starting at 0. Thus
+number 1. The ``part`` of each argument identifies its component space.
+Here, part 0 corresponds to ``V`` and part 1 to ``Q``. Thus
 ``q`` is equivalent to ``TestFunction(Q, part=1)``. With a single
 ``FunctionSpace`` on a mixed element, ``TestFunctions`` instead splits
 one argument into its components.
@@ -574,24 +575,45 @@ on each, illustrated here::
 Interpolation and external operators
 ------------------------------------
 
-Given a scalar coefficient ``f``, interpolate its square into ``V``
-and use the result in a form::
+A mathematical function such as ``sin`` acts point by point. To evaluate
+``sin(f)`` at a point, you only need the value of ``f`` there. The same
+is true of ``f**2``. But what if you want the result to belong to a
+particular finite element space?
+
+Suppose ``V`` is a space of piecewise linear Lagrange functions and
+``f`` is a coefficient in ``V``. Squaring ``f`` can give a quadratic
+function on each cell. To get a piecewise linear function ``g`` that
+agrees with ``f**2`` at the nodes, use interpolation::
 
   g = interpolate(f**2, V)
   L = inner(g, TestFunction(V))*dx
 
-This constructs an ``Interpolate`` object. The second argument can
-also be a coargument on the dual of the target space, as in
-``Interpolate(f**2, Coargument(V.dual(), 0))``.
+For example, suppose ``f`` goes from 0 to 1 along an edge. At the
+midpoint, ``f**2`` is 1/4. The interpolant ``g`` varies linearly
+between the squared endpoint values 0 and 1, so its midpoint value
+is 1/2.
 
-For a map whose implementation lies outside UFL, specify its operands
-and output space::
+The call to ``interpolate`` creates a symbolic ``Interpolate`` object.
+If you have your own routine that takes ``f`` and ``g`` as inputs and
+returns a function in ``V``, you can represent it in UFL with an
+``ExternalOperator``::
 
   N = ExternalOperator(f, g, function_space=V)
   residual = inner(N, TestFunction(V))*dx
 
-UFL can differentiate through the operator symbolically. The derivative
-multi-index counts derivatives with respect to each operand, so
+Both ``Interpolate`` and ``ExternalOperator`` are examples of
+``BaseFormOperator``. They play two roles. In an integrand, you can
+use their results just like coefficients, as with ``g`` and ``N`` above.
+On their own, they are forms that the problem solving environment can
+assemble to compute those results.
+
+In these examples, each operator has one form argument. It represents
+a linear functional that acts on the output in ``V``. You can write
+this argument explicitly. For example, UFL represents
+``interpolate(f**2, V)`` as ``Interpolate(f**2, Coargument(V.dual(), 0))``.
+
+UFL can differentiate through an external operator symbolically.
+The derivative multi-index counts derivatives with respect to each operand, so
 ``(1, 0)`` denotes the first partial derivative with respect to ``f``.
 The problem solving environment must supply the numerical evaluation
 of the operator and any derivatives used in assembly.
