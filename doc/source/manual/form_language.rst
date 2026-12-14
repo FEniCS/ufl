@@ -405,7 +405,7 @@ Basis functions
 ---------------
 
 An ``Argument`` represents a form argument in a function space ``V``.
-UFL orders arguments by number, then by part::
+Its number gives its position among the arguments of a form::
 
   v = Argument(V, 0)
   u = Argument(V, 1)
@@ -1214,6 +1214,7 @@ The definition is
 
 where :math:`\mathbf{A}` is a :math:`d \times d` matrix and
 :math:`\mathbf{I}` is the identity matrix of the same size.
+UFL implements ``dev`` for :math:`d = 2` and :math:`d = 3`.
 
 ``sym``
 -------
@@ -1272,7 +1273,8 @@ The inverse of matrix A can be written as
 
   Ainv = inv(A)
 
-UFL implements ``inv`` for square matrices of dimensions 1 through 4.
+UFL implements ``inv`` for scalars and square matrices of dimensions 1
+through 4.
 
 
 Differential Operators
@@ -1678,7 +1680,9 @@ Sesquilinearity
 ---------------
 
 ``inner(a, b)`` conjugates its second operand, ``outer(a, b)``
-conjugates its first and ``dot(a, b)`` conjugates neither. A complex
+conjugates its first and ``dot(a, b)`` conjugates neither. Conjugating
+the second operand of ``inner`` is the usual convention in mathematics
+but the reverse of the usual convention in physics. A complex
 form must be conjugate-linear in the test function (argument 0)
 and linear in the trial function (argument 1). For scalar fields::
 
