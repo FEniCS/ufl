@@ -80,6 +80,61 @@ def test_cells_4d(cell):
     assert cell.num_peaks == cell.num_edges
 
 
+def _names(cells):
+    return sorted(c.cellname for c in cells)
+
+
+@pytest.mark.parametrize(
+    "cell,vertex_types,edge_types,face_types",
+    [
+        (ufl.vertex, ["vertex"], [], []),
+        (ufl.interval, ["vertex"], ["interval"], []),
+        (ufl.triangle, ["vertex"], ["interval"], ["triangle"]),
+        (ufl.quadrilateral, ["vertex"], ["interval"], ["quadrilateral"]),
+        (ufl.tetrahedron, ["vertex"], ["interval"], ["triangle"]),
+        (ufl.hexahedron, ["vertex"], ["interval"], ["quadrilateral"]),
+        (ufl.prism, ["vertex"], ["interval"], ["quadrilateral", "triangle"]),
+        (ufl.pyramid, ["vertex"], ["interval"], ["quadrilateral", "triangle"]),
+        (ufl.pentatope, ["vertex"], ["interval"], ["triangle"]),
+        (ufl.tesseract, ["vertex"], ["interval"], ["quadrilateral"]),
+    ],
+)
+def test_entity_types_by_dimension(cell, vertex_types, edge_types, face_types):
+    assert _names(cell.vertex_types) == vertex_types
+    assert _names(cell.edge_types) == edge_types
+    assert _names(cell.face_types) == face_types
+
+
+@pytest.mark.parametrize(
+    "cell",
+    [
+        ufl.vertex,
+        ufl.interval,
+        ufl.triangle,
+        ufl.quadrilateral,
+        ufl.tetrahedron,
+        ufl.hexahedron,
+        ufl.prism,
+        ufl.pyramid,
+        ufl.pentatope,
+        ufl.tesseract,
+    ],
+)
+def test_entity_types_by_codimension(cell):
+    tdim = cell.topological_dimension
+    assert _names(cell.facet_types) == _names(cell.sub_entity_types(tdim - 1))
+    assert _names(cell.ridge_types) == _names(cell.sub_entity_types(tdim - 2))
+    assert _names(cell.peak_types) == _names(cell.sub_entity_types(tdim - 3))
+    for types in (cell.vertex_types, cell.edge_types, cell.face_types):
+        assert len(set(_names(types))) == len(types)
+
+
+def test_tensorproductcell_entity_types():
+    cell = ufl.TensorProductCell(ufl.interval, ufl.interval)
+    assert _names(cell.vertex_types) == ["vertex"]
+    assert _names(cell.face_types) == ["interval * interval"]
+
+
 def test_tensorproductcell():
     orig = ufl.TensorProductCell(ufl.interval, ufl.interval)
     cell = orig.reconstruct()
