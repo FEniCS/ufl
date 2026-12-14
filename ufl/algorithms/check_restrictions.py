@@ -24,12 +24,12 @@ class RestrictionChecker(DAGTraverser):
         self.require_restriction = require_restriction
 
     @singledispatchmethod
-    def process(self, o: Expr):
+    def process(self, o: Expr) -> None:
         """Process an expression."""
         return super().process(o)
 
     @process.register(Expr)
-    def _(self, o: Expr):
+    def _(self, o: Expr) -> None:
         """Nodes without a rule are not traversed.
 
         Only the integrand root and the operand of a Restricted root are checked.
@@ -37,7 +37,7 @@ class RestrictionChecker(DAGTraverser):
         pass
 
     @process.register(Restricted)
-    def _(self, o: Restricted):
+    def _(self, o: Restricted) -> None:
         """Apply to restricted."""
         if self.current_restriction is not None:
             raise ValueError("Not expecting twice restricted expression.")
@@ -49,7 +49,7 @@ class RestrictionChecker(DAGTraverser):
             self.current_restriction = None
 
     @process.register(FacetNormal)
-    def _(self, o: FacetNormal):
+    def _(self, o: FacetNormal) -> None:
         """Apply to facet_normal."""
         if self.require_restriction:
             if self.current_restriction is None:
@@ -59,7 +59,7 @@ class RestrictionChecker(DAGTraverser):
                 raise ValueError("Restrictions are only allowed for interior facet integrals.")
 
     @process.register(FormArgument)
-    def _(self, o: FormArgument):
+    def _(self, o: FormArgument) -> None:
         """Apply to form_argument."""
         if self.require_restriction:
             if self.current_restriction is None:

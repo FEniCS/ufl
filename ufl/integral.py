@@ -17,7 +17,7 @@ from typing import Any, Literal
 import ufl
 from ufl.checks import is_python_scalar, is_scalar_constant_expression
 from ufl.core.expr import Expr
-from ufl.domain import Mesh, sort_domains
+from ufl.domain import AbstractDomain, Mesh, sort_domains
 from ufl.protocols import id_or_none
 
 # Export list for ufl.classes
@@ -41,7 +41,7 @@ class Integral:
         self,
         integrand: Expr,
         integral_type: str,
-        domain,
+        domain: AbstractDomain,
         subdomain_id: numbers.Integral | tuple[numbers.Integral, ...] | Literal["everywhere"],
         metadata: dict[str, Any],
         subdomain_data: Any,

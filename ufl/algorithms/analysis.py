@@ -340,10 +340,11 @@ def extract_component_element_and_domain(
         sizes = [e.reference_value_size for e in element.sub_elements]
         total = element.reference_value_size
     else:
-        domains = list(domain.iterable_like(element))
+        element_domains = list(domain.iterable_like(element))
+        domains = list(element_domains)
         sizes = [
             math.prod(e.pullback.physical_value_shape(e, d))
-            for e, d in zip(element.sub_elements, domains)
+            for e, d in zip(element.sub_elements, element_domains)
         ]
         total = math.prod(element.pullback.physical_value_shape(element, domain))
     if sum(sizes) != total:

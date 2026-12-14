@@ -60,20 +60,20 @@ class RestrictionPropagator(DAGTraverser):
             }
 
     @singledispatchmethod
-    def process(self, o: ufl.classes.Expr):
+    def process(self, o: ufl.classes.Expr) -> ufl.classes.Expr:
         """Process an expression."""
         return super().process(o)
 
     @process.register(ufl.classes.Operator)
     @DAGTraverser.postorder
-    def _(self, o: ufl.classes.Operator, *operands):
+    def _(self, o: ufl.classes.Operator, *operands: ufl.classes.Expr) -> ufl.classes.Expr:
         """Reconstruct an operator if restriction propagation changed an operand."""
         if all(new is old for new, old in zip(operands, o.ufl_operands)):
             return o
         return o._ufl_expr_reconstruct_(*operands)
 
     @process.register(ufl.classes.Restricted)
-    def _(self, o: ufl.classes.Restricted):
+    def _(self, o: ufl.classes.Restricted) -> ufl.classes.Expr:
         """When hitting a restricted quantity, visit child with a separate restriction algorithm."""
         # Assure that we have only two levels here, inside or outside
         # the Restricted node
@@ -205,17 +205,19 @@ class RestrictionPropagator(DAGTraverser):
     # Considering all grads to be discontinuous, may
     # want something else for facet functions in future.
     @process.register(ufl.classes.Grad)
-    def _(self, o: ufl.classes.Grad):
+    def _(self, o: ufl.classes.Grad) -> ufl.classes.Expr:
         return self._require_restriction(o)
 
     @process.register(ufl.classes.Variable)
     @DAGTraverser.postorder
-    def _(self, o: ufl.classes.Variable, op, label):
+    def _(
+        self, o: ufl.classes.Variable, op: ufl.classes.Expr, label: ufl.classes.Label
+    ) -> ufl.classes.Expr:
         """Strip variable."""
         return op
 
     @process.register(ufl.classes.ReferenceValue)
-    def _(self, o: ufl.classes.ReferenceValue):
+    def _(self, o: ufl.classes.ReferenceValue) -> ufl.classes.Expr:
         """Reference value of something follows same restriction rule as the underlying object."""
         (f,) = o.ufl_operands
         assert f._ufl_is_terminal_ or isinstance(f, ufl.classes.Interpolate)
@@ -230,7 +232,7 @@ class RestrictionPropagator(DAGTraverser):
 
     # Require handlers to be specified for all terminals
     @process.register(ufl.classes.Terminal)
-    def _(self, o: ufl.classes.Terminal):
+    def _(self, o: ufl.classes.Terminal) -> ufl.classes.Expr:
         return self._missing_rule(o)
 
     # These types are independent of restrictions.
@@ -268,7 +270,7 @@ class RestrictionPropagator(DAGTraverser):
         return self._default_restricted(o)
 
     @process.register(ufl.classes.Interpolate)
-    def _(self, o: ufl.classes.Interpolate):
+    def _(self, o: ufl.classes.Interpolate) -> ufl.classes.Expr:
         """Restrict an interpolated finite element field."""
         if o.target_space.ufl_element() in H1:
             return self._default_restricted(o)
@@ -276,7 +278,7 @@ class RestrictionPropagator(DAGTraverser):
             return self._require_restriction(o)
 
     @process.register(ufl.classes.Coefficient)
-    def _(self, o: ufl.classes.Coefficient):
+    def _(self, o: ufl.classes.Coefficient) -> ufl.classes.Expr:
         """Restrict a coefficient.
 
         Allow coefficients to be unrestricted (apply default if so) if
@@ -290,7 +292,7 @@ class RestrictionPropagator(DAGTraverser):
             return self._require_restriction(o)
 
     @process.register(ufl.classes.FacetNormal)
-    def _(self, o: ufl.classes.FacetNormal):
+    def _(self, o: ufl.classes.FacetNormal) -> ufl.classes.Expr:
         """Restrict a facet_normal."""
         D = cast(Mesh, extract_unique_domain(o))
         e = D.ufl_coordinate_element()

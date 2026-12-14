@@ -30,7 +30,7 @@ class TerminalStripper(DAGTraverser):
         self.mapping = {}
 
     @singledispatchmethod
-    def process(self, o: ufl.classes.Expr):
+    def process(self, o: ufl.classes.Expr) -> ufl.classes.Expr:
         """Process ``o``."""
         return super().process(o)
 
