@@ -570,43 +570,28 @@ on each, illustrated here::
 Interpolation and external operators
 ------------------------------------
 
-A mathematical function such as ``sin`` acts point by point. To evaluate
-``sin(f)`` at a point, you only need the value of ``f`` there. The same
-is true of ``f**2``. But what if you want the result to belong to a
-particular finite element space?
-
-Suppose ``V`` is a space of piecewise linear Lagrange functions and
-``f`` is a coefficient in ``V``. Squaring ``f`` can give a quadratic
-function on each cell. To get a piecewise linear function ``g`` that
-agrees with ``f**2`` at the nodes, use interpolation::
+The function ``interpolate`` represents the interpolation of an
+expression into a function space ``V``::
 
   g = interpolate(f**2, V)
-  L = inner(g, TestFunction(V))*dx
 
-The call to ``interpolate`` creates a symbolic ``Interpolate`` object.
-If you have your own routine that takes ``f`` and ``g`` as inputs and
-returns a function in ``V``, you can represent it in UFL with an
-``ExternalOperator``::
+The result is an ``Interpolate`` object, equivalent to
+``Interpolate(f**2, Coargument(V.dual(), 0))``.
+
+An ``ExternalOperator`` represents an operator implemented outside UFL,
+acting on its operands and taking values in ``V``::
 
   N = ExternalOperator(f, g, function_space=V)
-  residual = inner(N, TestFunction(V))*dx
 
-Both ``Interpolate`` and ``ExternalOperator`` are examples of
-``BaseFormOperator``. They play two roles. In an integrand, you can
-use their results just like coefficients, as with ``g`` and ``N`` above.
-On their own, they are forms that the problem solving environment can
-assemble to compute those results.
+The optional multi-index ``derivatives`` counts the derivatives with
+respect to each operand, e.g. ``derivatives=(1, 0)`` denotes the first
+partial derivative with respect to ``f``. UFL differentiates external
+operators symbolically, while their evaluation is left to the problem
+solving environment.
 
-In these examples, each operator has one form argument. It represents
-a linear functional that acts on the output in ``V``. You can write
-this argument explicitly. For example, UFL represents
-``interpolate(f**2, V)`` as ``Interpolate(f**2, Coargument(V.dual(), 0))``.
-
-UFL can differentiate through an external operator symbolically.
-The derivative multi-index counts derivatives with respect to each operand, so
-``(1, 0)`` denotes the first partial derivative with respect to ``f``.
-The problem solving environment must supply the numerical evaluation
-of the operator and any derivatives used in assembly.
+``Interpolate`` and ``ExternalOperator`` are subclasses of
+``BaseFormOperator``. They can be used in an integrand like a
+``Coefficient``, as in ``inner(N, v)*dx``, or assembled as forms.
 
 
 Basic Datatypes
