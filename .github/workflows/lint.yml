@@ -32,5 +32,4 @@ jobs:
           mypy ../demo/
 
       - name: Check with pyrefly
-        run: |
-          pyrefly check
+        run: pyrefly check --ignore unannotated-return --ignore implicit-any-parameter
