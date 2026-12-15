@@ -101,7 +101,9 @@ class Variable(Operator):
 
     def ufl_domains(self):
         """Get the UFL domains."""
-        return self.ufl_operands[0].ufl_domains()
+        from ufl.domain import extract_domains
+
+        return extract_domains(self.ufl_operands[0])
 
     def evaluate(self, x, mapping, component, index_values):
         """Evaluate."""
