@@ -273,6 +273,7 @@ integral_type_to_codim = {
     "interior_facet": 1,
     "vertex": "tdim",
     "point": "tdim",
+    "interface": 1,
 }
 
 integral_symbols = {
@@ -281,6 +282,7 @@ integral_symbols = {
     "interior_facet": UC.integral_surface,
     "vertex": UC.integral,
     "point": UC.integral,
+    "interface": UC.integral,
 }
 
 integral_postfixes = {
@@ -289,6 +291,7 @@ integral_postfixes = {
     "interior_facet": "int",
     "vertex": "vertex",
     "point": "point",
+    "interface": "interface",
 }
 
 

@@ -308,7 +308,7 @@ from ufl.geometry import (
 from ufl.integral import Integral
 from ufl.integral_domain import DSIntegralDomain, DsIntegralDomain, DxIntegralDomain
 from ufl.matrix import Matrix
-from ufl.measure import Measure, integral_types, register_integral_type
+from ufl.measure import Measure, custom_integral_types, integral_types, register_integral_type
 from ufl.objects import (
     dP,
     dr,
@@ -559,6 +559,7 @@ __all__ = [
     "covariant_piola",
     "cross",
     "curl",
+    "custom_integral_types",
     "dP",
     "dS",
     "dS_h",

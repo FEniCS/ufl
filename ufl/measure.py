@@ -37,6 +37,11 @@ _integral_types = [
     ("ridge", "dr"),  # Over ridges of a mesh
     # === Integration over topological dimension 0
     ("vertex", "dP"),  # Over vertices of a mesh
+    # === Integration over custom domains
+    (
+        "interface",
+        "dI",
+    ),  # Over a facet fragment overlapping with two or more cells (run-time quadrature points)
     # === Firedrake specifics:
     ("exterior_facet_bottom", "ds_b"),  # Over bottom facets on extruded mesh
     ("exterior_facet_top", "ds_t"),  # Over top facets on extruded mesh
@@ -48,6 +53,7 @@ _integral_types = [
 integral_type_to_measure_name = {i: s for i, s in _integral_types}
 measure_name_to_integral_type = {s: i for i, s in _integral_types}
 
+custom_integral_types = ("interface",)
 point_integral_types = ("vertex",)  # "point")
 facet_integral_types = ("exterior_facet", "interior_facet")
 ridge_integral_types = ("ridge",)
