@@ -85,24 +85,25 @@ def _names(cells):
 
 
 @pytest.mark.parametrize(
-    "cell,vertex_types,edge_types,face_types",
+    "cell,vertex_types,edge_types,face_types,volume_types",
     [
-        (ufl.vertex, ["vertex"], [], []),
-        (ufl.interval, ["vertex"], ["interval"], []),
-        (ufl.triangle, ["vertex"], ["interval"], ["triangle"]),
-        (ufl.quadrilateral, ["vertex"], ["interval"], ["quadrilateral"]),
-        (ufl.tetrahedron, ["vertex"], ["interval"], ["triangle"]),
-        (ufl.hexahedron, ["vertex"], ["interval"], ["quadrilateral"]),
-        (ufl.prism, ["vertex"], ["interval"], ["quadrilateral", "triangle"]),
-        (ufl.pyramid, ["vertex"], ["interval"], ["quadrilateral", "triangle"]),
-        (ufl.pentatope, ["vertex"], ["interval"], ["triangle"]),
-        (ufl.tesseract, ["vertex"], ["interval"], ["quadrilateral"]),
+        (ufl.vertex, ["vertex"], [], [], []),
+        (ufl.interval, ["vertex"], ["interval"], [], []),
+        (ufl.triangle, ["vertex"], ["interval"], ["triangle"], []),
+        (ufl.quadrilateral, ["vertex"], ["interval"], ["quadrilateral"], []),
+        (ufl.tetrahedron, ["vertex"], ["interval"], ["triangle"], ["tetrahedron"]),
+        (ufl.hexahedron, ["vertex"], ["interval"], ["quadrilateral"], ["hexahedron"]),
+        (ufl.prism, ["vertex"], ["interval"], ["quadrilateral", "triangle"], ["prism"]),
+        (ufl.pyramid, ["vertex"], ["interval"], ["quadrilateral", "triangle"], ["pyramid"]),
+        (ufl.pentatope, ["vertex"], ["interval"], ["triangle"], ["tetrahedron"]),
+        (ufl.tesseract, ["vertex"], ["interval"], ["quadrilateral"], ["hexahedron"]),
     ],
 )
-def test_entity_types_by_dimension(cell, vertex_types, edge_types, face_types):
+def test_entity_types_by_dimension(cell, vertex_types, edge_types, face_types, volume_types):
     assert _names(cell.vertex_types) == vertex_types
     assert _names(cell.edge_types) == edge_types
     assert _names(cell.face_types) == face_types
+    assert _names(cell.sub_entity_types(3)) == volume_types
 
 
 @pytest.mark.parametrize(
