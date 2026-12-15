@@ -18,7 +18,6 @@ This is to avoid circular dependencies between ``Expr`` and its subclasses.
 
 from __future__ import annotations
 
-import warnings
 from typing import TYPE_CHECKING, Any, Self
 
 from ufl.core.ufl_type import UFLObject, UFLType, update_ufl_type_attributes
@@ -204,7 +203,6 @@ class Expr(metaclass=UFLType):
         # To reconstruct an object of the same type with operands or
         # properties changed.
         "_ufl_expr_reconstruct_",  # Implemented in Operator and Terminal so this should never fail
-        "ufl_domains",
         # "ufl_cell",
         # "ufl_domain",
         # "__str__",
@@ -259,26 +257,6 @@ class Expr(metaclass=UFLType):
         raise NotImplementedError(self.__class__._ufl_expr_reconstruct_)
 
     # --- Functions for geometric properties of expression ---
-
-    def ufl_domains(self):
-        """Return all domains this expression is defined on."""
-        warnings.warn(
-            "Expr.ufl_domains() is deprecated, please use extract_domains(expr) instead.",
-            DeprecationWarning,
-        )
-        from ufl.domain import extract_domains
-
-        return extract_domains(self)
-
-    def ufl_domain(self):
-        """Return the single unique domain this expression is defined on, or throw an error."""
-        warnings.warn(
-            "Expr.ufl_domain() is deprecated, please use extract_unique_domain(expr) instead.",
-            DeprecationWarning,
-        )
-        from ufl.domain import extract_unique_domain
-
-        return extract_unique_domain(self)
 
     # --- Functions for float evaluation ---
 

@@ -8,15 +8,12 @@
 #
 # Modified by Anders Logg, 2009.
 
-import warnings
-from typing import Any
-
 from ufl.algorithms.apply_algebra_lowering import apply_algebra_lowering
 from ufl.algorithms.apply_derivatives import apply_coefficient_derivatives, apply_derivatives
 from ufl.classes import BaseForm, Derivative, Expr
 
 
-def expand_derivatives(expr: Expr | BaseForm, **kwargs: Any) -> Expr | BaseForm:
+def expand_derivatives(expr: Expr | BaseForm) -> Expr | BaseForm:
     """Expand all derivatives of expr.
 
     In the returned expression, which is mathematically
@@ -24,11 +21,6 @@ def expand_derivatives(expr: Expr | BaseForm, **kwargs: Any) -> Expr | BaseForm:
     or CoefficientDerivative objects left, and Grad
     objects have been propagated to Terminal nodes.
     """
-    # For a deprecation period (I see that dolfin-adjoint passes some
-    # args here)
-    if kwargs:
-        warnings.warn("Deprecation: expand_derivatives no longer takes any keyword arguments")
-
     # Lower abstractions for tensor-algebra types into index notation
     expr = apply_algebra_lowering(expr)
 

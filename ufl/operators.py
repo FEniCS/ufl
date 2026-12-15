@@ -360,7 +360,7 @@ def Dn(f):
     f = as_ufl(f)
     if is_cellwise_constant(f):
         return Zero(f.ufl_shape, f.ufl_free_indices, f.ufl_index_dimensions)
-    return dot(grad(f), FacetNormal(f.ufl_domain()))
+    return dot(grad(f), FacetNormal(extract_unique_domain(f)))
 
 
 def diff(f, v):
