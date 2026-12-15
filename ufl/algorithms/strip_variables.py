@@ -11,6 +11,7 @@ from functools import singledispatchmethod
 from ufl.algorithms.map_integrands import map_integrands
 from ufl.core.expr import Expr
 from ufl.corealg.dag_traverser import DAGTraverser
+from ufl.form import BaseForm
 from ufl.variable import Variable
 
 __all__ = ["VariableStripper", "strip_variables"]
@@ -36,6 +37,6 @@ class VariableStripper(DAGTraverser):
         return self(expression)
 
 
-def strip_variables(e):
+def strip_variables(e: Expr | BaseForm) -> Expr | BaseForm:
     """Replace all Variable instances with the expression they represent."""
     return map_integrands(VariableStripper(), e)

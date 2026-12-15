@@ -46,7 +46,7 @@ class MultiFunction:
     operator via typecode based lookup of the handler function bound to the
     algorithm object. Of course Python's function call overhead still applies.
 
-    .. deprecated::
+    .. deprecated:: 2027.1.0
         Use :class:`ufl.corealg.dag_traverser.DAGTraverser` instead.
     """
 

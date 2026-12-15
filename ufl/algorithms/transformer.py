@@ -5,7 +5,7 @@ basic specializations to further base other algorithms upon,
 as well as some utilities for easier application of such
 algorithms.
 
-.. deprecated::
+.. deprecated:: 2027.1.0
     Use :class:`ufl.corealg.dag_traverser.DAGTraverser` instead.
 """
 # Copyright (C) 2008-2016 Martin Sandve Alnæs and Anders Logg
@@ -34,6 +34,26 @@ __all__ = [
 ]
 
 
+def _warn_deprecated(transformer):
+    """Warn that the Transformer class of ``transformer`` is deprecated.
+
+    The warning names the most derived class defined in this module, and it is
+    attributed to the first caller outside this module, so that a user sees it at
+    the line where they construct the transformer.
+    """
+    name = next(cls.__name__ for cls in type(transformer).__mro__ if cls.__module__ == __name__)
+    stacklevel = 1
+    frame = inspect.currentframe()
+    while frame is not None and frame.f_code.co_filename == __file__:
+        frame = frame.f_back
+        stacklevel += 1
+    warnings.warn(
+        f"{name} is deprecated, use ufl.corealg.dag_traverser.DAGTraverser instead.",
+        DeprecationWarning,
+        stacklevel=stacklevel,
+    )
+
+
 def is_post_handler(function):
     """Check if function is a handler that expects transformed children as input."""
     insp = inspect.getfullargspec(function)
@@ -48,7 +68,7 @@ class Transformer:
     Base class for a visitor-like algorithm design pattern used to
     transform expression trees from one representation to another.
 
-    .. deprecated::
+    .. deprecated:: 2027.1.0
         Use :class:`ufl.corealg.dag_traverser.DAGTraverser` instead.
     """
 
@@ -56,11 +76,7 @@ class Transformer:
 
     def __init__(self, variable_cache=None):
         """Initialise."""
-        warnings.warn(
-            "Transformer is deprecated, use ufl.corealg.dag_traverser.DAGTraverser instead.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
+        _warn_deprecated(self)
         if variable_cache is None:
             variable_cache = {}
         self._variable_cache = variable_cache
@@ -212,7 +228,11 @@ class Transformer:
 
 
 class ReuseTransformer(Transformer):
-    """Reuse transformer."""
+    """Reuse transformer.
+
+    .. deprecated:: 2027.1.0
+        Use :class:`ufl.corealg.dag_traverser.DAGTraverser` instead.
+    """
 
     def __init__(self, variable_cache=None):
         """Initialise."""
@@ -229,7 +249,11 @@ class ReuseTransformer(Transformer):
 
 
 class CopyTransformer(Transformer):
-    """Copy transformer."""
+    """Copy transformer.
+
+    .. deprecated:: 2027.1.0
+        Use :class:`ufl.corealg.dag_traverser.DAGTraverser` instead.
+    """
 
     def __init__(self, variable_cache=None):
         """Initialise."""
@@ -250,5 +274,9 @@ def apply_transformer(e, transformer, integral_type=None):
 
     Apply transformer.visit(expression) to each integrand expression in
     form, or to form if it is an Expr.
+
+    .. deprecated:: 2027.1.0
+        Apply a :class:`ufl.corealg.dag_traverser.DAGTraverser` with
+        :func:`ufl.algorithms.map_integrands.map_integrands` instead.
     """
     return map_integrands(transformer.visit, e, integral_type)

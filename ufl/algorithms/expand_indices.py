@@ -33,6 +33,7 @@ from ufl.classes import (
 )
 from ufl.core.multiindex import FixedIndex, Index
 from ufl.corealg.dag_traverser import DAGTraverser
+from ufl.form import BaseForm
 
 Component = tuple[int, ...]
 """Fixed component of the expression being expanded."""
@@ -48,20 +49,21 @@ class IndexExpander(DAGTraverser):
     free indices, which are passed as the keyword arguments ``component`` and
     ``index_values``. Only the values of the free indices of a node are passed to it, so
     that the results of equal subexpressions with equal index values are reused.
+
+    Call an instance as ``expander(e, component=(), index_values=())`` to expand an
+    expression ``e`` without free indices.
     """
 
     def _expand(self, o: Expr, component: Component, index_values: IndexValues) -> Expr:
-        """Expand ``o`` with the values of its own free indices."""
+        """Expand ``o`` with the values of its own free indices, in canonical order."""
         free_indices = o.ufl_free_indices
-        index_values = tuple((i, v) for i, v in index_values if i in free_indices)
+        index_values = tuple(sorted((i, v) for i, v in index_values if i in free_indices))
         return self(o, component=component, index_values=index_values)
 
     def _expand_operands(self, o: Expr, component: Component, index_values: IndexValues) -> Expr:
         """Expand the operands of ``o`` with the same component."""
         ops = [self._expand(op, component, index_values) for op in o.ufl_operands]
-        if all(a is b for a, b in zip(o.ufl_operands, ops)):
-            return o
-        return o._ufl_expr_reconstruct_(*ops)
+        return self.reconstruct_if_changed(o, *ops)
 
     @staticmethod
     def _multi_index_values(ii: MultiIndex, index_values: IndexValues) -> Component:
@@ -72,12 +74,14 @@ class IndexExpander(DAGTraverser):
             if isinstance(i, FixedIndex):
                 comp.append(int(i))
             elif isinstance(i, Index):
+                if i.count() not in values:
+                    raise ValueError(f"Free index {i} has no value assigned.")
                 comp.append(values[i.count()])
         return tuple(comp)
 
     @staticmethod
-    def _check_scalar(x: Expr, component: Component, index_values: IndexValues) -> None:
-        """Check that the component and index values make ``x`` scalar."""
+    def _check_fully_indexed(x: Expr, component: Component, index_values: IndexValues) -> None:
+        """Check that the component has the rank of ``x`` and every free index has a value."""
         if len(x.ufl_shape) != len(component):
             raise ValueError("Component size mismatch.")
         s = set(x.ufl_free_indices) - {i for i, _ in index_values}
@@ -126,13 +130,13 @@ class IndexExpander(DAGTraverser):
     @process.register(Zero)
     def _(self, o: Zero, *, component: Component, index_values: IndexValues) -> Expr:
         """Return a scalar zero."""
-        self._check_scalar(o, component, index_values)
+        self._check_fully_indexed(o, component, index_values)
         return Zero()
 
     @process.register(ScalarValue)
     def _(self, o: ScalarValue, *, component: Component, index_values: IndexValues) -> Expr:
         """Return the scalar value without free indices."""
-        self._check_scalar(o, component, index_values)
+        self._check_fully_indexed(o, component, index_values)
         return o._ufl_class_(o.value())
 
     @process.register(Conditional)
@@ -141,14 +145,12 @@ class IndexExpander(DAGTraverser):
         c, t, f = o.ufl_operands
         if c.ufl_shape != ():
             raise ValueError("Not expecting tensor in condition.")
-        ops = (
+        return self.reconstruct_if_changed(
+            o,
             self._expand(c, (), index_values),
             self._expand(t, component, index_values),
             self._expand(f, component, index_values),
         )
-        if all(a is b for a, b in zip(o.ufl_operands, ops)):
-            return o
-        return o._ufl_expr_reconstruct_(*ops)
 
     @process.register(Division)
     def _(self, o: Division, *, component: Component, index_values: IndexValues) -> Expr:
@@ -167,7 +169,7 @@ class IndexExpander(DAGTraverser):
         """Sum the summand over the values of the summation index."""
         summand, (index,) = o.ufl_operands
         terms = [
-            self._expand(summand, component, tuple(sorted((*index_values, (index.count(), v)))))
+            self._expand(summand, component, (*index_values, (index.count(), v)))
             for v in range(o.dimension())
         ]
         return sum(terms[1:], terms[0])
@@ -188,7 +190,7 @@ class IndexExpander(DAGTraverser):
         if len(indices) != len(component):
             raise ValueError("Index/component mismatch.")
         assigned = tuple((i.count(), v) for i, v in zip(indices, component))
-        return self._expand(expression, (), tuple(sorted((*index_values, *assigned))))
+        return self._expand(expression, (), (*index_values, *assigned))
 
     @process.register(ListTensor)
     def _(self, o: ListTensor, *, component: Component, index_values: IndexValues) -> Expr:
@@ -215,7 +217,7 @@ class IndexExpander(DAGTraverser):
         return self._expand(expression, component, index_values)
 
 
-def expand_indices(e):
+def expand_indices(e: Expr | BaseForm) -> Expr | BaseForm:
     """Expand free indices to fixed indices in an expression or in the integrands of a form."""
     expander = IndexExpander()
-    return map_integrands(lambda expr: expander._expand(expr, (), ()), e)
+    return map_integrands(lambda expr: expander(expr, component=(), index_values=()), e)

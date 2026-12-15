@@ -15,27 +15,41 @@ import logging
 from collections.abc import Iterable
 from functools import singledispatchmethod
 
-from ufl.algebra import Conj, Division, Imag, Product, Real, Sum
 from ufl.algorithms.formsplitter import extract_blocks
 
 # Other algorithms:
 from ufl.algorithms.map_integrands import map_integrands
 from ufl.algorithms.replace import replace
-from ufl.argument import Argument
-from ufl.averaging import CellAvg, FacetAvg
-from ufl.coefficient import Coefficient
-from ufl.conditional import Conditional
-from ufl.constantvalue import Zero
-from ufl.core.expr import Expr, ufl_err_str
+from ufl.classes import (
+    Argument,
+    CellAvg,
+    Coefficient,
+    ComponentTensor,
+    Conditional,
+    Conj,
+    Division,
+    Dot,
+    Expr,
+    FacetAvg,
+    Form,
+    Grad,
+    Imag,
+    Indexed,
+    IndexSum,
+    Inner,
+    ListTensor,
+    NegativeRestricted,
+    Outer,
+    PositiveRestricted,
+    Product,
+    Real,
+    Sum,
+    Variable,
+    Zero,
+    ZeroBaseForm,
+)
+from ufl.core.expr import ufl_err_str
 from ufl.corealg.dag_traverser import DAGTraverser
-from ufl.differentiation import Grad
-from ufl.form import Form, ZeroBaseForm
-from ufl.indexed import Indexed
-from ufl.indexsum import IndexSum
-from ufl.restriction import NegativeRestricted, PositiveRestricted
-from ufl.tensoralgebra import Dot, Inner, Outer
-from ufl.tensors import ComponentTensor, ListTensor
-from ufl.variable import Variable
 
 logger = logging.getLogger("ufl")
 
@@ -59,13 +73,6 @@ def zero_expr(e):
     return Zero(e.ufl_shape, e.ufl_free_indices, e.ufl_index_dimensions)
 
 
-def _reuse_if_untouched(o: Expr, *ops: Expr) -> Expr:
-    """Reuse ``o`` if its operands are ``ops``, otherwise reconstruct it from ``ops``."""
-    if all(a is b for a, b in zip(o.ufl_operands, ops)):
-        return o
-    return o._ufl_expr_reconstruct_(*ops)
-
-
 Part = tuple[Expr, frozenset[Argument]]
 """The part of an expression and the Arguments that it provides."""
 
@@ -75,7 +82,8 @@ class PartExtracter(DAGTraverser):
 
     def __init__(self, arguments: Iterable[Argument]) -> None:
         """Initialise."""
-        # The results are pairs, so there is nothing to compress.
+        # The results are (part, provides) pairs built afresh for each node;
+        # interning them with the result cache would save no memory.
         super().__init__(compress=False)
         self._want = frozenset(arguments)
 
@@ -107,7 +115,7 @@ class PartExtracter(DAGTraverser):
             return (zero_expr(o), frozenset())
 
         # Reuse variable if possible (or reconstruct from part)
-        return (_reuse_if_untouched(o, part, label), provides)
+        return (self.reconstruct_if_changed(o, part, label), provides)
 
     @process.register(Argument)
     def _(self, o: Argument) -> Part:
@@ -180,7 +188,7 @@ class PartExtracter(DAGTraverser):
 
         terms = parts_that_provide[most_provided]
         if len(terms) == 2:
-            x = _reuse_if_untouched(o, *terms)
+            x = self.reconstruct_if_changed(o, *terms)
         else:
             (x,) = terms
 
@@ -210,7 +218,7 @@ class PartExtracter(DAGTraverser):
                 return (zero_expr(o), provides)
 
         # Reuse product if possible (or reconstruct from factors)
-        return (_reuse_if_untouched(o, *factors), provides)
+        return (self.reconstruct_if_changed(o, *factors), provides)
 
     @process.register(Division)
     def _(self, o: Division) -> Part:
@@ -234,7 +242,7 @@ class PartExtracter(DAGTraverser):
 
         # Reuse o if possible, otherwise reconstruct from (parts of)
         # numerator and denominator
-        return (_reuse_if_untouched(o, numerator_parts, denominator), provides)
+        return (self.reconstruct_if_changed(o, numerator_parts, denominator), provides)
 
     @process.register(Conditional)
     def _(self, o: Conditional) -> Part:
@@ -258,7 +266,7 @@ class PartExtracter(DAGTraverser):
         else:
             raise ValueError("Don't know what to do with conditionals with different Arguments.")
 
-        return (_reuse_if_untouched(o, condition, true_part, false_part), provides)
+        return (self.reconstruct_if_changed(o, condition, true_part, false_part), provides)
 
     @process.register(PositiveRestricted)
     @process.register(NegativeRestricted)
@@ -282,7 +290,7 @@ class PartExtracter(DAGTraverser):
         if isinstance(part, Zero):
             return (zero_expr(o), frozenset())
 
-        return (_reuse_if_untouched(o, part), provides)
+        return (self.reconstruct_if_changed(o, part), provides)
 
     @process.register(Indexed)
     @process.register(IndexSum)
@@ -298,7 +306,7 @@ class PartExtracter(DAGTraverser):
             return (zero_expr(o), frozenset())
 
         # Reuse o if possible (or reconstruct by indexing part)
-        return (_reuse_if_untouched(o, part, index), provides)
+        return (self.reconstruct_if_changed(o, part, index), provides)
 
     @process.register(ListTensor)
     @DAGTraverser.postorder
@@ -327,7 +335,7 @@ class PartExtracter(DAGTraverser):
 
         # Return components
         components = [op[0] for op in ops]
-        return (_reuse_if_untouched(o, *components), most_provides)
+        return (self.reconstruct_if_changed(o, *components), most_provides)
 
 
 def compute_form_with_arity(form, arity, arguments=None):

@@ -366,3 +366,8 @@ def test_expand_indices_variable_components(self, fixt):
 
     t = variable(tf)
     compare(t[0, 1] - t[1, 0], 13 - 17)
+
+
+def test_expand_indices_unassigned_free_index(self, fixt):
+    with pytest.raises(ValueError, match="no value assigned"):
+        expand_indices(fixt.vf[i])
