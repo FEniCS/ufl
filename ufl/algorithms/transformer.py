@@ -206,23 +206,6 @@ class ReuseTransformer(Transformer):
     variable = Transformer.reuse_variable
 
 
-class CopyTransformer(Transformer):
-    """Copy transformer."""
-
-    def __init__(self, variable_cache=None):
-        """Initialise."""
-        Transformer.__init__(self, variable_cache)
-
-    # Set default behaviour for any Expr
-    expr = Transformer.always_reconstruct
-
-    # Set default behaviour for any Terminal
-    terminal = Transformer.reuse
-
-    # Set default behaviour for Variable
-    variable = Transformer.reconstruct_variable
-
-
 class VariableStripper(ReuseTransformer):
     """Variable stripper."""
 
