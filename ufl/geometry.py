@@ -20,9 +20,6 @@ Xf = Xf[q]
 X = X[q]
     CellCoordinate = quadrature point on cell (dx)
 
-x = x[q]
-    SpatialCoordinate = quadrature point from input array (dI)
-
 Xe = Xe[q]
     RidgeCoordinate = quadrature point on ridge (dr)
 

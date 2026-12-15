@@ -140,9 +140,7 @@ def _check_facet_geometry(integral_data):
                         )
                     it = itg_data.domain_integral_type_map[domain]
                     # Facet geometry is only valid in facet integrals.
-                    # Allowing interface integrals to pass as well, although
-                    # that's not really strict enough.
-                    if not ("facet" in it or "interface" in it):
+                    if "facet" not in it:
                         # Not a facet integral
                         raise ValueError(f"Integral of type {it} cannot contain a {cls.__name__}.")
 
