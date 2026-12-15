@@ -351,14 +351,13 @@ def _test_no_derivatives_no_change(self, collection):
 
 
 def _test_no_derivatives_but_still_changed(self, collection):
-    # Planning to fix these:
+    # expand_derivatives applies algebra lowering first, so compound
+    # expressions change even when there is nothing to differentiate.
     for expr in collection:
         before = expr
         after = expand_derivatives(before)
-        # print '\n', str(before), '\n', str(after), '\n'
         self.assertEqualTotalShape(before, after)
-        # assert before == after # Without expand_compounds
-        self.assertNotEqual(before, after)  # With expand_compounds
+        self.assertNotEqual(before, after)
 
 
 def test_only_terminals_no_change(self, d_expr):
@@ -371,11 +370,9 @@ def test_no_derivatives_no_change(self, d_expr):
     _test_no_derivatives_no_change(self, ex.noncompounds)
 
 
-def xtest_compounds_no_derivatives_no_change(
-    self, d_expr
-):  # This test fails with expand_compounds enabled
+def test_compounds_no_derivatives_but_still_changed(self, d_expr):
     _d, ex = d_expr
-    _test_no_derivatives_no_change(self, ex.compounds)
+    _test_no_derivatives_but_still_changed(self, ex.compounds)
 
 
 def test_zero_derivatives_of_terminals_produce_the_right_types_and_shapes(self, d_expr):
@@ -586,7 +583,7 @@ def test_derivative_grad_coeff(self, d_expr):
         # assert after == expected
 
 
-def xtest_derivative_grad_coeff_with_variation_components(self, d_expr):
+def test_derivative_grad_coeff_with_variation_components(self, d_expr):
     _d, collection = d_expr
 
     v = collection.shared_objects.v
