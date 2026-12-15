@@ -25,7 +25,6 @@ from ufl.classes import Variable, all_ufl_classes
 from ufl.core.ufl_type import UFLType
 
 __all__ = [
-    "CopyTransformer",
     "ReuseTransformer",
     "Transformer",
     "apply_transformer",
@@ -246,27 +245,6 @@ class ReuseTransformer(Transformer):
 
     # Set default behaviour for Variable
     variable = Transformer.reuse_variable
-
-
-class CopyTransformer(Transformer):
-    """Copy transformer.
-
-    .. deprecated:: 2027.1.0
-        Use :class:`ufl.corealg.dag_traverser.DAGTraverser` instead.
-    """
-
-    def __init__(self, variable_cache=None):
-        """Initialise."""
-        Transformer.__init__(self, variable_cache)
-
-    # Set default behaviour for any Expr
-    expr = Transformer.always_reconstruct
-
-    # Set default behaviour for any Terminal
-    terminal = Transformer.reuse
-
-    # Set default behaviour for Variable
-    variable = Transformer.reconstruct_variable
 
 
 def apply_transformer(e, transformer, integral_type=None):
