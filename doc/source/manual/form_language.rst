@@ -105,20 +105,23 @@ for the default rule of degree 4::
 
 UFL passes these options to the form compiler as metadata.
 
+Without an explicit degree, the form compiler can use a degree that UFL
+estimates from the integrand. This estimate can be too large for
+non-polynomial expressions. Where supported, limit it with
+``metadata={"max_quadrature_degree": 8}``.
+
 Integration subdomains
 ~~~~~~~~~~~~~~~~~~~~~~
 
 UFL can infer the mesh from an integrand that refers to a single mesh.
-Supply the mesh explicitly for a literal integrand, for example
-``1*dx(domain=mesh)`` for the volume of the mesh.
+For an integrand without a domain, the mesh must be supplied explicitly,
+for example ``1*dx(domain=mesh)`` for the volume of the mesh.
 
-UFL provides two ways to relate the integration region to the meshes
-in a form. A problem solving environment may support only one of them.
-
-Use ``subdomain_data`` to associate subdomain IDs with mesh entities.
-The problem solving environment determines how to represent and
-interpret these data. In this example, each pair associates an integer
-ID with a set of exterior facets::
+Subdomain IDs can be associated with mesh entities through
+``subdomain_data``. The problem solving environment determines how to
+represent and interpret these data. In this example, each pair
+associates an integer ID with a set of exterior facets, whose format
+depends on the environment::
 
   markers = [(1, facets_1), (2, facets_2)]
   ds_marked = Measure("ds", domain=mesh, subdomain_data=markers)
@@ -132,26 +135,40 @@ The following expressions are equivalent::
   total = v*(ds_marked(1) + ds_marked(2))
 
 The measure constructor also accepts the long name ``"exterior_facet"``
-and a ``subdomain_id`` keyword.
+and a ``subdomain_id`` keyword. For example, this measure is equivalent
+to ``ds_marked(1)``::
 
-When the meshes already encode how they are related, the problem solving
-environment uses this information to match corresponding mesh entities.
-Use ``intersect_measures`` to specify which measure describes the
-integration region on each additional mesh.
+  ds_1 = Measure("exterior_facet", domain=mesh, subdomain_id=1,
+                 subdomain_data=markers)
 
-For example, let ``surface`` be a submesh of the boundary of ``volume``.
-The primary measure ``dx_surface`` integrates over the cells of
-``surface``, each of which corresponds to an exterior facet of
-``volume`` (``ds``). For scalar fields ``p`` on the surface and ``u`` on
-the volume, write::
+Integrals over multiple meshes
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-  dx_surface = Measure("dx", domain=surface,
-                       intersect_measures=(ds(domain=volume),))
-  coupling = p*u*dx_surface
+An integrand can combine functions defined on different meshes. In this
+case, the mesh of the measure must be supplied explicitly. As on a
+single mesh, ``subdomain_data`` can select entities of this mesh.
 
-Select subdomains and set metadata on the primary measure. Each entry
-in ``intersect_measures`` must cover its whole domain and have empty
-metadata and no further intersect measures.
+For example, let ``surface`` be a submesh of the boundary of ``volume``,
+with scalar fields ``p`` on the surface and ``u`` on the volume::
+
+  ds_marked = Measure("ds", domain=volume, subdomain_data=markers)
+  coupling = p*u*ds_marked(1)
+
+This form does not specify how the entities of ``volume`` relate to
+those of ``surface``. Some problem solving environments take a map
+between these entities separately, outside UFL.
+
+Other environments can match the entities when the meshes already encode
+how they are related. The integration region on each additional mesh is
+then specified through ``intersect_measures``. To integrate over the
+cells of ``surface``, one can instead use ``dx(surface)`` as the primary
+measure and ``ds(volume)`` as the intersect measure::
+
+  coupling = p*u*dx(surface, intersect_measures=(ds(volume),))
+
+The subdomain IDs, ``subdomain_data`` and metadata must be set on the
+primary measure. Each entry in ``intersect_measures`` must cover its
+whole domain and have empty metadata and no further intersect measures.
 
 Other integration regions
 -------------------------
@@ -161,10 +178,11 @@ compiler and assembly software.
 
 * ``dP`` integrates over vertices and ``dr`` over ridges (entities of
   codimension two, such as edges in a tetrahedral mesh).
-* On an extruded mesh, ``ds_b``, ``ds_t`` and ``ds_v`` select the bottom,
-  top and vertical exterior facets. Use ``ds_tb`` for ``ds_b + ds_t``.
-  The interior facet measures are ``dS_h`` for horizontal facets and
-  ``dS_v`` for vertical facets.
+* On an extruded mesh, whose cells are represented by
+  :py:class:`TensorProductCell <ufl.TensorProductCell>`, ``ds_b``,
+  ``ds_t`` and ``ds_v`` select the bottom, top and vertical exterior
+  facets. The interior facet measures are ``dS_h`` for horizontal facets
+  and ``dS_v`` for vertical facets.
 
 
 Finite element spaces
@@ -464,9 +482,9 @@ the reference value :math:`\hat u(X)`.
 Mixed and dual spaces
 ---------------------
 
-Use ``MixedFunctionSpace`` to form a product space while keeping its
-component spaces separate. For example, given another space
-``Q``, form a block diagonal mass operator::
+A product space can be formed with ``MixedFunctionSpace`` while keeping
+its component spaces separate. For example, given another space ``Q``, a
+block diagonal mass operator can be written as::
 
   Z = MixedFunctionSpace(V, Q)
   v, q = TestFunctions(Z)
@@ -566,7 +584,8 @@ in ``Vstar`` from above, it is equivalent to::
 An ``ExternalOperator`` represents an operator implemented outside UFL,
 acting on its operands and taking values in ``V``::
 
-  N = ExternalOperator(f, g, function_space=V)
+  h = Coefficient(V)
+  N = ExternalOperator(f, h, function_space=V)
 
 The optional multi-index ``derivatives`` counts the derivatives with
 respect to each operand, e.g. ``derivatives=(1, 0)`` denotes the first
@@ -588,19 +607,19 @@ functions and basis functions described above.
 Literals and type conversions
 -----------------------------
 
-UFL converts Python integers, real numbers and complex numbers to
-scalar literals when combining them with expressions. Use ``as_ufl``
-to convert a number explicitly. Conversely, ``float`` and ``complex``
-can evaluate scalar expressions that need no coordinates or coefficient
-values and have no free indices::
+UFL converts Python integers, real numbers and complex numbers to scalar
+literals when combining them with expressions. A number can also be
+converted explicitly with ``as_ufl``. Conversely, ``float`` and
+``complex`` can evaluate scalar expressions that need no coordinates or
+coefficient values and have no free indices::
 
   a = as_ufl(3)
   b = float(a/2)                 # 1.5
   c = complex(a + 2j)            # (3+2j)
 
-Use ``zero()`` for a scalar zero and supply dimensions for a zero
-tensor. For example, ``zero(2, 3)`` and ``zero((2, 3))`` both have
-shape ``(2, 3)``.
+A scalar zero is written as ``zero()``, and a zero tensor is obtained by
+supplying its dimensions. For example, ``zero(2, 3)`` and
+``zero((2, 3))`` both have shape ``(2, 3)``.
 ``Identity(d)`` is the :math:`d\times d` identity matrix, with entries
 :math:`\delta_{ij}`.
 
@@ -626,20 +645,30 @@ All of the following scalar quantities take the mesh as their argument.
 * ``CellVolume`` and ``FacetArea`` give the measures of the current
   cell and facet in their respective dimensions.
 * ``CellDiameter`` is the greatest distance between two points in the
-  cell. For a simplex, ``Circumradius`` is the radius of the sphere
-  through its vertices.
+  cell.
+* ``Circumradius`` is the radius of the sphere through the vertices of
+  an affine simplex. Other cells are not supported.
 * ``MinCellEdgeLength`` and ``MaxCellEdgeLength`` give the shortest and
-  longest cell edge lengths.
+  longest edge lengths of the current cell. ``MinFacetEdgeLength`` and
+  ``MaxFacetEdgeLength`` give those of the current facet.
+
+If the cell is not affine, UFL may leave the other quantities for the
+form compiler to compute.
+
+``FacetNormal``, ``FacetArea``, ``MinFacetEdgeLength`` and
+``MaxFacetEdgeLength`` can only be used in facet integrals, such as
+``ds`` and ``dS``.
 
 Jacobians
 ---------
 
 For a map :math:`x = F(X)` from the reference cell to physical space,
 ``Jacobian(mesh)`` has entries :math:`J_{ij} = \partial x_i/\partial X_j`.
-Use ``JacobianDeterminant(mesh)`` and ``JacobianInverse(mesh)`` for its
-determinant and inverse. For a rectangular Jacobian of full column
-rank, the corresponding measure factor is :math:`\sqrt{\det(J^T J)}`
-and the left inverse is :math:`(J^T J)^{-1}J^T`.
+Its determinant and inverse are given by ``JacobianDeterminant(mesh)``
+and ``JacobianInverse(mesh)``. For a rectangular Jacobian of full column
+rank, these are instead the pseudo-determinant
+:math:`\pm\sqrt{\det(J^T J)}`, with the sign given by the cell
+orientation, and the pseudo-inverse :math:`(J^T J)^{-1}J^T`.
 
 
 Evaluation and substitution
@@ -655,9 +684,9 @@ For a scalar coefficient ``f`` on a two-dimensional mesh::
   fixed = replace(expr, {f: 4.0})
   value = fixed((2.0, 3.0))               # 11.0
 
-``replace`` returns a new symbolic expression that can still be used
-in a form. To evaluate one component of a tensor, supply the component
-indices, for example ``x((2.0, 3.0), component=(1,))``.
+:py:func:`replace <ufl.replace>` returns a new symbolic expression that
+can still be used in a form. To evaluate one component of a tensor,
+supply the component indices, for example ``x((2.0, 3.0), component=(1,))``.
 
 
 Indexing and tensor components
@@ -1625,10 +1654,10 @@ Conditions
 * ``lt(a, b)`` is equivalent to ``a < b``
 * ``gt(a, b)`` is equivalent to ``a > b``
 
-Combine symbolic conditions with ``And``, ``Or`` and ``Not``.
-Python's ``and``, ``or`` and ``not`` attempt to evaluate truth values
-immediately. For a real scalar field ``f``, the following conditions
-describe complementary regions::
+Symbolic conditions can be combined with ``And``, ``Or`` and ``Not``.
+Python's ``and``, ``or`` and ``not`` raise an error on UFL conditions.
+For a real scalar field ``f``, the following conditions describe
+complementary regions::
 
   inside = And(ge(f, 0), le(f, 1))
   outside = Or(lt(f, 0), gt(f, 1))
@@ -1667,7 +1696,9 @@ Complex values
 ==============
 
 The form compiler determines whether form arguments, coefficients and
-constants take real or complex values.
+constants take real or complex values. When the form compiler requests
+complex mode, UFL checks that the test function is conjugated and the
+trial function is not.
 
 Complex operators
 -----------------
@@ -1679,10 +1710,11 @@ Complex operators
 Sesquilinearity
 ---------------
 
-``inner(a, b)`` conjugates its second operand, ``outer(a, b)``
-conjugates its first and ``dot(a, b)`` conjugates neither. Conjugating
-the second operand of ``inner`` is the usual convention in mathematics
-but the reverse of the usual convention in physics. A complex
+:py:func:`inner(a, b) <ufl.inner>` conjugates its second operand,
+:py:func:`outer(a, b) <ufl.outer>` conjugates its first and
+:py:func:`dot(a, b) <ufl.dot>` conjugates neither. Conjugating the
+second operand of ``inner`` is the usual convention in mathematics but
+the reverse of the usual convention in physics. A complex
 form must be conjugate-linear in the test function (argument 0)
 and linear in the trial function (argument 1). For scalar fields::
 
@@ -1702,9 +1734,19 @@ For a real perturbation parameter :math:`t`, differentiating
 Similarly, UFL propagates ``real`` and ``imag`` to the direction
 when differentiating. For example, the directional derivative of
 :math:`w\overline w` is :math:`h\overline w + w\overline h`.
-This is only real-linear in :math:`h`. If ``h`` is a trial function,
-the conjugated term violates the complex form convention. One can
-formulate such problems using separate real and imaginary unknowns.
+This is only real-linear in :math:`h`. If ``h`` is a test or trial
+function, the two terms violate the complex form convention.
+
+To differentiate a functional that does not conjugate ``w``, pass the
+conjugated test function as the direction. For example,
+``derivative(w**3*dx, w, conj(v))`` evaluates to
+``3*inner(w**2, v)*dx``.
+
+For ``inner(w, w)*dx``, neither ``v`` nor ``conj(v)`` gives a valid
+complex form. Instead, ``2*inner(w, v)*dx`` can be written by hand. Its
+real part is the derivative in the direction ``v``. Alternatively, one
+can avoid the complex differentiation issue by reformulating the problem
+with separate real and imaginary unknowns.
 
 Complex values and conditionals
 -------------------------------
@@ -1737,8 +1779,9 @@ Form algebra and equations
 --------------------------
 
 ``BaseForm`` is the common interface for integral forms (``Form``)
-and other objects with form arguments. For example, ``Matrix(V, V)``
-represents an assembled operator with row and column spaces ``V``.
+and other objects with form arguments. For example, ``Matrix(V, Q)``
+represents an assembled operator with row space ``V`` and column space
+``Q``.
 UFL can represent a weighted sum of different form objects as a
 ``FormSum``, an application as an ``Action`` and a Hermitian transpose
 as an ``Adjoint``. A ``ZeroBaseForm`` retains the arguments of a
@@ -1903,7 +1946,8 @@ is equivalent to
   L = v*w*dx - k*dot(grad(v), 0.5*grad(w))*dx
 
 
-Use ``system(F)`` to obtain ``(lhs(F), rhs(F))`` in one call::
+Both sides ``(lhs(F), rhs(F))`` can be obtained in one call with
+``system(F)``::
 
   a, L = system(F)
 
