@@ -37,23 +37,22 @@ of demonstration forms included with the UFL source distribution.
 Poisson equation
 ================
 
-The bilinear and linear forms form for Poisson's equation,
+The bilinear and linear forms for Poisson's equation,
 
 .. math::
 
    a(v, u) &= \int_{\Omega} \nabla v \cdot \nabla u \mathop{dx}, \\
    L(v; f) &= \int_{\Omega} v \, f \mathop{dx},
 
-can be implemented as follows::
+are implemented in ``demo/Poisson.py``:
 
-  element = FiniteElement("Lagrange", triangle, 1)
+.. literalinclude:: ../../../demo/Poisson.py
+   :language: python
+   :start-at: from utils import
 
-  v = TestFunction(element)
-  u = TrialFunction(element)
-  f = Coefficient(element)
-
-  a = dot(grad(v), grad(u))*dx
-  L = v*f*dx
+UFL does not define concrete finite elements; these are provided by the
+problem solving environment. The demos use minimal element classes from
+UFL's test suite (``test/utils.py``).
 
 Alternatively, index notation can be used to express the scalar product
 like this::
@@ -63,10 +62,6 @@ like this::
 or like this::
 
   a = v.dx(i)*u.dx(i)*dx
-
-This example is implemented in the file ``Poisson.py`` in the collection
-of demonstration forms included with the UFL source distribution.
-
 
 Vector-valued Poisson
 =====================
@@ -157,7 +152,7 @@ the incompressible Navier--Stokes equations,
 
 .. math::
 
-   a(v, u; w) = \int_{\Omega} (w \cdot \nabla u) \cdot v \mathop{dx},
+   a(v, u; w) = \int_{\Omega} ((w \cdot \nabla)u) \cdot v \mathop{dx},
 
 with :math:`w` the frozen velocity from a previous iteration, can be
 implemented as follows::
@@ -286,7 +281,8 @@ and :math:`u \in L^2`:
    \nabla \cdot \sigma &= f.
 
 We multiply the two equations by a pair of test functions :math:`\tau` and
-:math:`w` and integrate by parts to obtain the following variational
+:math:`w`. With :math:`u=0` on :math:`\partial\Omega`, integration by
+parts gives the following variational
 problem: Find :math:`(\sigma, u) \in V = H(\mathrm{div}) \times L^2` such that
 
 .. math::
@@ -300,7 +296,7 @@ where
    a((\tau, w), (\sigma, u)) &= \int_{\Omega} \tau \cdot \sigma - \nabla \cdot \tau \, u
    + w \nabla \cdot \sigma \mathop{dx},
    \\
-   L((\tau, w); f) &= \int_{\Omega} w \cdot f \mathop{dx}.
+   L((\tau, w); f) &= \int_{\Omega} w f \mathop{dx}.
 
 We may implement the corresponding forms in our form language using
 first order BDM H(div)-conforming elements for
@@ -328,8 +324,9 @@ distribution.
 Poisson equation with DG elements
 =================================
 
-We consider again Poisson's equation, but now in an (interior penalty)
-discontinuous Galerkin formulation: Find :math:`u \in V = L^2` such that
+For the interior penalty discontinuous Galerkin formulation of Poisson's
+equation, let :math:`V` be the space of discontinuous piecewise linear
+functions. Find :math:`u \in V` such that
 
 .. math::
 
@@ -347,38 +344,20 @@ where
    &+ \int_{\partial\Omega}
    - \nabla v \cdot [[ u ]]_n - [[ v ]]_n \cdot \nabla u
    + (\gamma/h) v u \mathop{ds} \\
-   L(v; f, g) &= \int_{\Omega} v f \mathop{dx} + \int_{\partial\Omega} v g \mathop{ds}.
+   L(v; f, g) &= \int_{\Omega} v f \mathop{dx}
+   + \int_{\partial\Omega} - \nabla v \cdot [[ g ]]_n
+   + (\gamma/h) v g \mathop{ds}.
 
-The corresponding finite element variational problem for discontinuous
-first order elements may be implemented as follows::
+Here :math:`[[ w ]]_n = w^+ n^+ + w^- n^-` on interior facets and
+:math:`[[ w ]]_n = w n` on exterior facets. The boundary terms impose
+the Dirichlet condition :math:`u = g` weakly by Nitsche's method.
 
-  cell = triangle
-  DG1 = FiniteElement("Discontinuous Lagrange", cell, 1)
+In ``demo/PoissonDG.py``, ``space`` represents :math:`V` and the mesh
+size :math:`h` is constant.
 
-  v = TestFunction(DG1)
-  u = TrialFunction(DG1)
-
-  f = Coefficient(DG1)
-  g = Coefficient(DG1)
-  h = 2.0*Circumradius(cell)
-  alpha = 1
-  gamma = 1
-
-  a = dot(grad(v), grad(u))*dx \
-    - dot(avg(grad(v)), jump(u))*dS \
-    - dot(jump(v), avg(grad(u)))*dS \
-    + alpha/h('+')*dot(jump(v), jump(u))*dS \
-    - dot(grad(v), jump(u))*ds \
-    - dot(jump(v), grad(u))*ds \
-    + gamma/h*v*u*ds
-  L = v*f*dx + v*g*ds
-
-..
-    TODO: set alpha and gamma to proper values
-
-This example is implemented in the file ``PoissonDG.py`` in
-the collection of demonstration forms included with the UFL source
-distribution.
+.. literalinclude:: ../../../demo/PoissonDG.py
+   :language: python
+   :start-at: from utils import
 
 
 The Quadrature family
@@ -398,7 +377,7 @@ family. The strong equation looks as follows:
 
 .. math::
 
-  - \nabla \cdot (1+u^2)\nabla u = f.
+  - \nabla \cdot \big((1+u^2)\nabla u\big) = f.
 
 The linearised bilinear and linear forms for this equation,
 
@@ -422,8 +401,8 @@ can be implemented in a single form file as follows::
   a = (1+u0**2)*dot(grad(v), grad(u))*dx + 2*u0*u*dot(grad(v), grad(u0))*dx
   L = v*f*dx - (1+u0**2)*dot(grad(v), grad(u0))*dx
 
-Here, :math:`u_0` represents the solution from the previous Newton-Raphson
-iteration.
+Here :math:`u_0` is the current Newton iterate and :math:`u` is the
+correction, so the next iterate is :math:`u_0 + u`.
 
 The above form will be denoted REF1 and serves as our reference
 implementation for linear elements. A similar form (REF2) using quadratic
@@ -440,8 +419,8 @@ computed elsewhere). Substituting into the bilinear and linear forms, we obtain
    L(v; \sigma_0, f)    &= \int_{\Omega} v \, f \mathop{dx}
    - \int_{\Omega} \nabla v \cdot \sigma_0 \mathop{dx}.
 
-Then, two additional forms are created to compute the tangent C and
-the gradient of :math:`u_0`. This situation shows up in plasticity and
+Two additional problems project :math:`C` and :math:`\sigma_0` onto
+piecewise constants. This situation shows up in plasticity and
 other problems where certain quantities need to be computed elsewhere
 (in user-defined functions).  The three forms using the standard
 ``FiniteElement`` (linear elements) can then be implemented as
@@ -529,11 +508,13 @@ and
   element = FiniteElement("Lagrange", triangle, 1)
   QE = VectorElement("Quadrature", triangle, 2)
 
-Note that we use two points when declaring the ``QuadratureElement``. This
-is because the RHS of ``Tangent.form`` is second order and therefore
-we need two points for exact integration. Due to consistency issues,
-when passing functions around between the forms, we also need to use
-two points when declaring the ``QuadratureElement`` in the other forms.
+For piecewise linear :math:`u_0` on affine triangles, a degree 2 rule
+integrates :math:`1+u_0^2` exactly. Each quadrature coefficient must
+be evaluated at the points of the rule used to integrate it.
+
+In ``demo/QuadratureElement.py``, :math:`u_0` is piecewise quadratic.
+The integral containing ``C`` uses a degree 2 rule and the integral
+containing ``sig0`` uses a degree 1 rule.
 
 Typical values of the relative residual for each Newton iteration for all
 three approaches are shown in the table below. It is to be noted

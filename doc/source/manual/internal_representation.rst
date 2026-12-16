@@ -21,10 +21,11 @@ of ``Expr``.  You can import all of them from the submodule
 Structure of a form
 ===================
 
-Each ``Form`` owns multiple ``Integral`` instances, each associated
-with a different ``Measure``.  An ``Integral`` owns a ``Measure``
-and an ``Expr``, which represents the integrand expression. The
-``Expr`` is the base class of all expressions.  It has two direct
+A ``Form`` contains a sequence of ``Integral`` objects. Each ``Integral``
+stores an integrand and the integration properties specified by the
+``Measure``, such as the integral type, domain and subdomain identifier.
+
+``Expr`` is the base class of all expressions. It has two direct
 subclasses ``Terminal`` and ``Operator``.
 
 Subclasses of ``Terminal`` represent atomic quantities which
@@ -128,13 +129,11 @@ the same expression in the exact same way.  This is used extensively
 About other relational operators
 --------------------------------
 
-In general, UFL expressions are not possible to fully evaluate since the
-cell and the values of form arguments are not available. Implementing
-relational operators for immediate evaluation is therefore impossible.
-
-Overloading relational operators as a part of the form language is not
-possible either, since it interferes with the correct use of container
-types in Python like ``dict`` or ``set``.
+For UFL expressions, ``<``, ``<=``, ``>`` and ``>=`` construct symbolic
+conditions that can be used with ``conditional``. Python's ``==`` and
+``!=`` test structural equality and inequality, allowing expressions
+to serve as dictionary keys and set members. Use ``eq(u, v)`` and
+``ne(u, v)`` for symbolic equality and inequality conditions.
 
 
 Elements
