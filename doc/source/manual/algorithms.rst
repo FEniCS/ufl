@@ -52,9 +52,9 @@ sessions.  Example output of ``str(a)``::
 
 repr
 ----
-Accurate description of an expression, with the property that
-``eval(repr(a)) == a``.  Useful to see which representation types
-occur in an expression, especially if ``str(a)`` is ambiguous.
+Accurate description of an expression.  Useful to see which
+representation types occur in an expression, especially if ``str(a)``
+is ambiguous.
 The elements appear as their own ``repr``, which is provided by the
 element library.
 Example output of ``repr(a)``::

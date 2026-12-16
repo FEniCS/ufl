@@ -52,10 +52,11 @@ are all ``Expr`` instances. It is empty if ``u`` is a terminal.
 ``_ufl_expr_reconstruct_``
 --------------------------
 
-``u._ufl_expr_reconstruct_(*operands)`` returns a new ``Expr`` instance
-representing the same operation as ``u`` but with other
-operands. An important invariant is that
-``u._ufl_expr_reconstruct_(*u.ufl_operands) == u``.
+For an operator ``u``, ``u._ufl_expr_reconstruct_(*operands)`` returns
+a new ``Expr`` instance representing the same operation as ``u`` but
+with other operands. An important invariant is that
+``u._ufl_expr_reconstruct_(*u.ufl_operands) == u``. Terminals do not
+implement it, see `Terminals`_.
 Some types simplify while reconstructing, e.g. the gradient of an
 expression that is constant on each cell is reconstructed as ``Zero``,
 so the result is not always of the same type as ``u``.
@@ -105,8 +106,10 @@ they have checked for one.
 ``repr(u)``
 -----------
 
-``repr(u)`` returns a Python string representation of ``u``, such
-that ``eval(repr(u)) == u`` holds in Python.
+``repr(u)`` returns a Python string representation of ``u`` that
+shows its type and the data that define it. Whether it can be
+evaluated back to ``u`` depends on the ``repr`` of the elements, which
+the element library provides.
 
 
 ``hash(u)``

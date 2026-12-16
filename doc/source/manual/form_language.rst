@@ -712,13 +712,8 @@ powerful tool when used to define forms in tensor notation.
 
 .. note:: Advanced usage
 
-  Note that in the old FFC notation, the definition ::
-
-    i = Index(0)
-
-  meant that the value of the index remained constant.  This does not mean
-  the same in UFL, and this notation is only meant for internal usage.
-  Fixed indices are simply integers instead::
+  ``Index(0)`` does not define a fixed index; this notation is only
+  meant for internal usage. Fixed indices are simply integers instead::
 
     i = 0
 
