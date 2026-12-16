@@ -2,13 +2,19 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Sequence
 from functools import singledispatchmethod, wraps
-from typing import Any, overload
+from typing import Any, TypeVar, overload
 
 from ufl.classes import Expr
 from ufl.form import BaseForm
 
-__all__ = ["DAGTraverser"]
+__all__ = ["DAGTraverser", "VisitedCacheKey"]
+
+VisitedCacheKey = tuple[Expr | BaseForm, tuple[tuple[str, Any], ...]]
+"""Key of a ``visited_cache``: the node and the keyword arguments it was processed with."""
+
+_R = TypeVar("_R")
 
 
 class DAGTraverser:
@@ -26,7 +32,7 @@ class DAGTraverser:
     def __init__(
         self,
         compress: bool | None = True,
-        visited_cache: dict[tuple, Expr | BaseForm] | None = None,
+        visited_cache: dict[VisitedCacheKey, Expr | BaseForm] | None = None,
         result_cache: dict[Expr | BaseForm, Expr | BaseForm] | None = None,
         *,
         preserve_types: tuple[type, ...] = (),
@@ -37,7 +43,7 @@ class DAGTraverser:
         self._visited_cache = {} if visited_cache is None else visited_cache
         self._result_cache = {} if result_cache is None else result_cache
 
-    def __call__(self, node: Expr | BaseForm, **kwargs) -> Any:
+    def __call__(self, node: Expr | BaseForm, **kwargs: Any) -> Any:
         """Perform memoised DAG traversal with ``process`` singledispatch method.
 
         Args:
@@ -73,7 +79,7 @@ class DAGTraverser:
             return result
 
     @singledispatchmethod
-    def process(self, o: Expr | BaseForm, **kwargs) -> Any:
+    def process(self, o: Expr | BaseForm, **kwargs: Any) -> Any:
         """Process node by type.
 
         Args:
@@ -88,12 +94,12 @@ class DAGTraverser:
         raise AssertionError(f"Rule not set for {type(o)}")
 
     @overload
-    def reuse_if_untouched(self, o: Expr, **kwargs) -> Expr: ...
+    def reuse_if_untouched(self, o: Expr, **kwargs: Any) -> Expr: ...
 
     @overload
-    def reuse_if_untouched(self, o: BaseForm, **kwargs) -> BaseForm: ...
+    def reuse_if_untouched(self, o: BaseForm, **kwargs: Any) -> BaseForm: ...
 
-    def reuse_if_untouched(self, o: Expr | BaseForm, **kwargs) -> Expr | BaseForm:
+    def reuse_if_untouched(self, o: Expr | BaseForm, **kwargs: Any) -> Expr | BaseForm:
         """Reuse if untouched.
 
         Args:
@@ -113,7 +119,7 @@ class DAGTraverser:
             return o._ufl_expr_reconstruct_(*new_ufl_operands)
 
     @staticmethod
-    def postorder(method):
+    def postorder(method: Callable[..., _R]) -> Callable[..., _R]:
         """Postorder decorator.
 
         It is more natural for users to write a post-order singledispatchmethod
@@ -126,14 +132,16 @@ class DAGTraverser:
         """
 
         @wraps(method)
-        def wrapper(self, o, **kwargs):
+        def wrapper(self: DAGTraverser, o: Expr | BaseForm, **kwargs: Any) -> _R:
             processed_operands = [self(operand, **kwargs) for operand in o.ufl_operands]
             return method(self, o, *processed_operands, **kwargs)
 
         return wrapper
 
     @staticmethod
-    def postorder_only_children(indices):
+    def postorder_only_children(
+        indices: Sequence[int],
+    ) -> Callable[[Callable[..., _R]], Callable[..., _R]]:
         """Postorder decorator with child indices.
 
         This decorator is the same as `DAGTraverser.postorder` except that the
@@ -141,9 +149,9 @@ class DAGTraverser:
 
         """
 
-        def postorder(method):
+        def postorder(method: Callable[..., _R]) -> Callable[..., _R]:
             @wraps(method)
-            def wrapper(self, o, **kwargs):
+            def wrapper(self: DAGTraverser, o: Expr | BaseForm, **kwargs: Any) -> _R:
                 processed_operands = [self(o.ufl_operands[i], **kwargs) for i in indices]
                 return method(self, o, *processed_operands, **kwargs)
 

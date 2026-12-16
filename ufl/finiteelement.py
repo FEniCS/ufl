@@ -102,7 +102,7 @@ class AbstractFiniteElement(_abc.ABC):
         """Return the shape of the value space on the reference cell."""
 
     @_abc.abstractproperty
-    def sub_elements(self) -> Sequence:
+    def sub_elements(self) -> Sequence[AbstractFiniteElement]:
         """Return list of sub-elements.
 
         This function does not recurse: ie it does not extract the sub-elements

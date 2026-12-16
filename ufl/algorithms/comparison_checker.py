@@ -1,6 +1,7 @@
 """Algorithm to check for 'comparison' nodes in a form when the user is in 'complex mode'."""
 
 from functools import singledispatchmethod
+from typing import Any
 
 from ufl.algebra import Abs, Imag, Power, Real
 from ufl.algorithms.map_integrands import map_integrands
@@ -35,7 +36,7 @@ class CheckComparisons(DAGTraverser):
         self.nodetype = {}
 
     @singledispatchmethod
-    def process(self, o: Expr, **kwargs):
+    def process(self, o: Expr, **kwargs: Any) -> Expr:
         """Process an expression node."""
         return super().process(o, **kwargs)
 

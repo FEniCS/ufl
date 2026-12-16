@@ -21,7 +21,13 @@ from ufl.operators import diff
 
 @ufl_type
 class LabeledConstant(Constant):
-    def __init__(self, domain, shape=(), count=None, label: str = "c"):
+    def __init__(
+        self,
+        domain: Mesh,
+        shape: tuple[int, ...] = (),
+        count: int | None = None,
+        label: str = "c",
+    ) -> None:
         Constant.__init__(self, domain, shape, count)
         self._label = label
 

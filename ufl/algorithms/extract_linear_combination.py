@@ -7,6 +7,7 @@
 # SPDX-License-Identifier:    LGPL-3.0-or-later
 
 from functools import singledispatchmethod
+from typing import Any
 
 import ufl
 import ufl.core.expr
@@ -48,7 +49,9 @@ class LinearCombinationExtractor(DAGTraverser):
         super().__init__(**kwargs)
 
     @singledispatchmethod
-    def process(self, o: ufl.classes.Expr, **kwargs):
+    def process(
+        self, o: ufl.classes.Expr, **kwargs: Any
+    ) -> ufl.classes.Expr | list[tuple[ufl.classes.Expr, ufl.classes.Expr | ufl.classes.BaseForm]]:
         """Fallback for any unsupported node types."""
         raise ValueError(f"Unsupported UFL node type for linear combinations: {type(o)}")
 

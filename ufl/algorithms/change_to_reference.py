@@ -9,8 +9,6 @@
 from functools import singledispatchmethod
 
 import ufl.classes
-from ufl.algorithms.apply_function_pullbacks import apply_function_pullbacks
-from ufl.algorithms.apply_geometry_lowering import apply_geometry_lowering
 from ufl.checks import is_cellwise_constant
 from ufl.classes import Grad, JacobianInverse, ReferenceGrad, ReferenceValue, Restricted
 from ufl.core.multiindex import indices
@@ -235,20 +233,3 @@ def change_to_reference_grad(e):
     """
     mf = ChangeToReferenceGrad()
     return mf(e)
-
-
-def change_integrand_geometry_representation(integrand, scale, integral_type):
-    """Change integrand geometry to the right representations."""
-    integrand = apply_function_pullbacks(integrand)
-
-    integrand = change_to_reference_grad(integrand)
-
-    integrand = integrand * scale
-
-    if integral_type == "quadrature":
-        physical_coordinates_known = True
-    else:
-        physical_coordinates_known = False
-    integrand = apply_geometry_lowering(integrand, physical_coordinates_known)
-
-    return integrand

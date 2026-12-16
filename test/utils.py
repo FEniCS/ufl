@@ -1,5 +1,7 @@
 """UFL test utils."""
 
+from collections.abc import Sequence
+
 from ufl.cell import AbstractCell, Cell, CellSequence
 from ufl.classes import Derivative
 from ufl.core.operator import ShapeAndIndicesFromFirstOperand
@@ -26,7 +28,7 @@ class FiniteElement(AbstractFiniteElement):
         reference_value_shape: tuple[int, ...],
         pullback: AbstractPullback,
         sobolev_space: SobolevSpace,
-        sub_elements=[],
+        sub_elements: Sequence[AbstractFiniteElement] = (),
         _repr: str | None = None,
         _str: str | None = None,
         subdegree: int | None = None,
@@ -88,7 +90,7 @@ class FiniteElement(AbstractFiniteElement):
         """Return a hash."""
         return hash(f"{self!r}")
 
-    def __eq__(self, other) -> bool:
+    def __eq__(self, other: object) -> bool:
         """Check if this element is equal to another element."""
         return type(self) is type(other) and repr(self) == repr(other)
 
@@ -147,7 +149,7 @@ class FiniteElement(AbstractFiniteElement):
         return self._reference_value_shape
 
     @property
-    def sub_elements(self) -> list:
+    def sub_elements(self) -> Sequence[AbstractFiniteElement]:
         """Return list of sub-elements.
 
         This function does not recurse: ie it does not extract the

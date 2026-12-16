@@ -5,11 +5,12 @@
 #
 # SPDX-License-Identifier:    LGPL-3.0-or-later
 
-from ufl.algebra import Conj, Operator
+from ufl.algebra import Conj
 from ufl.constantvalue import Zero
 from ufl.core.expr import ufl_err_str
 from ufl.core.operator import (
     IndicesFromFirstOperand,
+    Operator,
     ShapeAndIndicesFromFirstOperand,
     ShapeFromFirstOperand,
 )

@@ -21,6 +21,7 @@ __all__ = [
     "Transformer",
     "apply_transformer",
     "change_to_reference_grad",
+    "check_single_valued",
     "compute_energy_norm",
     "compute_form_action",
     "compute_form_adjoint",
@@ -67,6 +68,7 @@ from ufl.algorithms.analysis import (
     sort_elements,
 )
 from ufl.algorithms.change_to_reference import change_to_reference_grad
+from ufl.algorithms.check_single_valued import check_single_valued
 from ufl.algorithms.checks import validate_form
 from ufl.algorithms.compute_form_data import compute_form_data, preprocess_form
 from ufl.algorithms.estimate_degrees import estimate_total_polynomial_degree

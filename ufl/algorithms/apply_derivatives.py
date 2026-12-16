@@ -23,7 +23,7 @@ from ufl.algorithms.remove_complex_nodes import remove_complex_nodes
 from ufl.algorithms.replace import replace
 from ufl.argument import Argument, Coargument
 from ufl.averaging import CellAvg, FacetAvg
-from ufl.checks import is_cellwise_constant
+from ufl.checks import is_cellwise_constant, is_true_ufl_scalar, is_ufl_scalar
 from ufl.classes import (
     Abs,
     CellCoordinate,
@@ -61,8 +61,7 @@ from ufl.classes import (
     Variable,
     Zero,
 )
-from ufl.conditional import BinaryCondition, Conditional, NotCondition
-from ufl.constantvalue import is_true_ufl_scalar, is_ufl_scalar
+from ufl.conditional import BinaryCondition, Conditional, MaxValue, MinValue, NotCondition
 from ufl.core.base_form_operator import (
     BaseFormOperator,
     _number_contracted_argument,
@@ -74,7 +73,7 @@ from ufl.core.interpolate import Interpolate
 from ufl.core.multiindex import FixedIndex, MultiIndex, indices
 from ufl.core.terminal import Terminal
 from ufl.core.ufl_type import registry
-from ufl.corealg.dag_traverser import DAGTraverser
+from ufl.corealg.dag_traverser import DAGTraverser, VisitedCacheKey
 from ufl.differentiation import (
     BaseFormCoordinateDerivative,
     BaseFormDerivative,
@@ -110,8 +109,6 @@ from ufl.mathfunctions import (
 )
 from ufl.matrix import Matrix
 from ufl.operators import (
-    MaxValue,
-    MinValue,
     bessel_I,
     bessel_J,
     bessel_K,
@@ -165,9 +162,9 @@ class GenericDerivativeRuleset(DAGTraverser):
 
     def __init__(
         self,
-        var_shape: tuple,
+        var_shape: tuple[int, ...],
         compress: bool | None = True,
-        visited_cache: dict[tuple, Expr | BaseForm] | None = None,
+        visited_cache: dict[VisitedCacheKey, Expr | BaseForm] | None = None,
         result_cache: dict[Expr | BaseForm, Expr | BaseForm] | None = None,
         *,
         preserve_types: tuple[type, ...] = (),
@@ -736,7 +733,7 @@ class GradRuleset(GenericDerivativeRuleset):
         self,
         geometric_dimension: int,
         compress: bool | None = True,
-        visited_cache: dict[tuple, Expr | BaseForm] | None = None,
+        visited_cache: dict[VisitedCacheKey, Expr | BaseForm] | None = None,
         result_cache: dict[Expr | BaseForm, Expr | BaseForm] | None = None,
     ) -> None:
         """Initialise."""
@@ -919,7 +916,7 @@ class GradRuleset(GenericDerivativeRuleset):
             if not f._ufl_is_in_reference_frame_:
                 raise RuntimeError("Expecting a reference frame type")
             while not f._ufl_is_terminal_:
-                (f,) = f.ufl_operands  # type: ignore
+                (f,) = f.ufl_operands
             element = f.ufl_function_space().ufl_element()  # type: ignore
             if element.num_sub_elements != len(domain):
                 raise RuntimeError(f"{element.num_sub_elements} != {len(domain)}")
@@ -1014,7 +1011,7 @@ class ReferenceGradRuleset(GenericDerivativeRuleset):
         self,
         topological_dimension: int,
         compress: bool | None = True,
-        visited_cache: dict[tuple, Expr | BaseForm] | None = None,
+        visited_cache: dict[VisitedCacheKey, Expr | BaseForm] | None = None,
         result_cache: dict[Expr | BaseForm, Expr | BaseForm] | None = None,
     ) -> None:
         """Initialise."""
@@ -1128,7 +1125,7 @@ class VariableRuleset(GenericDerivativeRuleset):
         self,
         var: Expr,
         compress: bool | None = True,
-        visited_cache: dict[tuple, Expr | BaseForm] | None = None,
+        visited_cache: dict[VisitedCacheKey, Expr | BaseForm] | None = None,
         result_cache: dict[Expr | BaseForm, Expr | BaseForm] | None = None,
     ) -> None:
         """Initialise."""
@@ -1359,7 +1356,7 @@ class GateauxDerivativeRuleset(GenericDerivativeRuleset):
         arguments: ExprList,
         coefficient_derivatives: ExprMapping,
         compress: bool | None = True,
-        visited_cache: dict[tuple, Expr | BaseForm] | None = None,
+        visited_cache: dict[VisitedCacheKey, Expr | BaseForm] | None = None,
         result_cache: dict[Expr | BaseForm, Expr | BaseForm] | None = None,
         *,
         preserve_types: tuple[type, ...] = (),
@@ -1450,12 +1447,12 @@ class GateauxDerivativeRuleset(GenericDerivativeRuleset):
         # Define dw/dw := d/ds [w + s v] = v
 
         # Return corresponding argument if we can find o among w
-        do = self._w2v.get(o)  # type: ignore
+        do = self._w2v.get(o)
         if do is not None:
             return do
 
         # Look for o among coefficient derivatives
-        dos: Expr | tuple[Expr, ...] | None = self._cd.get(o)  # type: ignore
+        dos: Expr | tuple[Expr, ...] | None = self._cd.get(o)
         if dos is None:
             # If o is not among coefficient derivatives, return
             # do/dw=0
@@ -1743,7 +1740,7 @@ class GateauxDerivativeRuleset(GenericDerivativeRuleset):
 
     @process.register(ExternalOperator)
     @DAGTraverser.postorder
-    def _(self, N: ExternalOperator, *dfs) -> Expr:
+    def _(self, N: ExternalOperator, *dfs: Expr) -> Expr:
         """Differentiate an external_operator."""
         dN = self._process_coefficient(N)
         if dN != 0:
@@ -1807,7 +1804,7 @@ class GateauxDerivativeRuleset(GenericDerivativeRuleset):
             return ZeroBaseForm(o.arguments() + self._direction_arguments)  # type: ignore
         return dc
 
-    @process.register(Matrix)  # type: ignore
+    @process.register(Matrix)
     def _(self, M: Matrix) -> BaseForm:
         """Differentiate a matrix."""
         # Matrix rule: D_w[v](M) = v if M == w else 0
@@ -1815,7 +1812,7 @@ class GateauxDerivativeRuleset(GenericDerivativeRuleset):
         # the appropriate space
         return ZeroBaseForm(M.arguments() + self._direction_arguments)
 
-    @process.register(ZeroBaseForm)  # type: ignore
+    @process.register(ZeroBaseForm)
     def _(self, o: BaseForm) -> BaseForm:
         """Differentiate a zero_base_form."""
         # ZeroBaseForm is idempotent under differentiation: it stays zero,
@@ -1837,7 +1834,7 @@ class BaseFormDerivativeRuleset(GateauxDerivativeRuleset):
         arguments: ExprList,
         coefficient_derivatives: ExprMapping,
         compress: bool | None = True,
-        visited_cache: dict[tuple, Expr | BaseForm] | None = None,
+        visited_cache: dict[VisitedCacheKey, Expr | BaseForm] | None = None,
         result_cache: dict[Expr | BaseForm, Expr | BaseForm] | None = None,
         *,
         preserve_types: tuple[type, ...] = (),
@@ -1989,7 +1986,7 @@ class DerivativeRuleDispatcher(DAGTraverser):
     def __init__(
         self,
         compress: bool | None = True,
-        visited_cache: dict[tuple, Expr | BaseForm] | None = None,
+        visited_cache: dict[VisitedCacheKey, Expr | BaseForm] | None = None,
         result_cache: dict[Expr | BaseForm, Expr | BaseForm] | None = None,
         *,
         preserve_types: tuple[type, ...] = (),
@@ -2027,7 +2024,7 @@ class DerivativeRuleDispatcher(DAGTraverser):
         return super().process(o)
 
     @process.register(Expr)
-    @process.register(BaseForm)  # type: ignore
+    @process.register(BaseForm)
     def _(self, o: Expr | BaseForm) -> Expr | BaseForm:
         """Apply to expr and base form."""
         return self.reuse_if_untouched(o)
@@ -2064,7 +2061,7 @@ class DerivativeRuleDispatcher(DAGTraverser):
         gdim = o.ufl_shape[-1]
         key = (GradRuleset, gdim)
         dag_traverser = self._dag_traverser_cache.setdefault(key, GradRuleset(gdim))
-        return dag_traverser(f)  # type: ignore
+        return dag_traverser(f)
 
     @process.register(ReferenceGrad)
     @DAGTraverser.postorder
@@ -2073,7 +2070,7 @@ class DerivativeRuleDispatcher(DAGTraverser):
         tdim = o.ufl_shape[-1]
         key = (ReferenceGradRuleset, tdim)
         dag_traverser = self._dag_traverser_cache.setdefault(key, ReferenceGradRuleset(tdim))
-        return dag_traverser(f)  # type: ignore
+        return dag_traverser(f)
 
     @process.register(VariableDerivative)
     def _(self, o: Expr) -> Expr | BaseForm:
@@ -2086,7 +2083,7 @@ class DerivativeRuleDispatcher(DAGTraverser):
         f = self(apply_algebra_lowering(f))
         key = (VariableRuleset, op)
         dag_traverser = self._dag_traverser_cache.setdefault(key, VariableRuleset(op))
-        return dag_traverser(f)  # type: ignore
+        return dag_traverser(f)
 
     @process.register(CoefficientDerivative)
     @DAGTraverser.postorder_only_children([0])
@@ -2098,7 +2095,7 @@ class DerivativeRuleDispatcher(DAGTraverser):
             key,
             GateauxDerivativeRuleset(w, v, cd, preserve_types=self._gateaux_preserve_types),  # type: ignore
         )
-        return dag_traverser(f)  # type: ignore
+        return dag_traverser(f)
 
     @process.register(BaseFormDerivative)
     @process.register(BaseFormOperatorDerivative)
@@ -2111,7 +2108,7 @@ class DerivativeRuleDispatcher(DAGTraverser):
             key,
             BaseFormDerivativeRuleset(w, v, cd, preserve_types=self._gateaux_preserve_types),  # type: ignore
         )
-        return dag_traverser(f)  # type: ignore
+        return dag_traverser(f)
 
     @process.register(CoordinateDerivative)
     @DAGTraverser.postorder_only_children([0])
@@ -2181,7 +2178,7 @@ class CoordinateDerivativeRuleset(GenericDerivativeRuleset):
         arguments: ExprList,
         coefficient_derivatives: ExprMapping,
         compress: bool | None = True,
-        visited_cache: dict[tuple, Expr | BaseForm] | None = None,
+        visited_cache: dict[VisitedCacheKey, Expr | BaseForm] | None = None,
         result_cache: dict[Expr | BaseForm, Expr | BaseForm] | None = None,
     ) -> None:
         """Initialise."""
@@ -2245,7 +2242,7 @@ class CoordinateDerivativeRuleset(GenericDerivativeRuleset):
     @process.register(SpatialCoordinate)
     def _(self, o: Expr) -> Expr:
         """Differentiate a spatial_coordinate."""
-        do = self._w2v.get(o)  # type: ignore
+        do = self._w2v.get(o)
         # d x /d x => Argument(x.function_space())
         if do is not None:
             return do
@@ -2258,7 +2255,7 @@ class CoordinateDerivativeRuleset(GenericDerivativeRuleset):
     @process.register(ReferenceValue)
     def _(self, o: Expr) -> Expr:
         """Differentiate a reference_value."""
-        do = self._cd.get(o)  # type: ignore
+        do = self._cd.get(o)
         if do is not None:
             return do
         else:
@@ -2299,7 +2296,7 @@ class CoordinateDerivativeRuleset(GenericDerivativeRuleset):
         # d (grad_X(x))/d x => grad_X(Argument(x.function_space())
         for w, v in zip(self._w, self._v):
             if extract_unique_domain(o) == extract_unique_domain(w) and isinstance(
-                remove_complex_nodes(v).ufl_operands[0],  # type: ignore
+                remove_complex_nodes(v).ufl_operands[0],
                 FormArgument,
             ):
                 if isinstance(v, Conj):
@@ -2315,7 +2312,7 @@ class CoordinateDerivativeRuleDispatcher(DAGTraverser):
     def __init__(
         self,
         compress: bool | None = True,
-        visited_cache: dict[tuple, Expr | BaseForm] | None = None,
+        visited_cache: dict[VisitedCacheKey, Expr | BaseForm] | None = None,
         result_cache: dict[Expr | BaseForm, Expr | BaseForm] | None = None,
     ) -> None:
         """Initialise."""
@@ -2338,7 +2335,7 @@ class CoordinateDerivativeRuleDispatcher(DAGTraverser):
         return super().process(o)
 
     @process.register(Expr)
-    @process.register(BaseForm)  # type: ignore
+    @process.register(BaseForm)
     def _(self, o: Expr | BaseForm) -> Expr | BaseForm:
         """Apply to expr and base form."""
         return self.reuse_if_untouched(o)

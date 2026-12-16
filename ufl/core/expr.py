@@ -16,8 +16,6 @@ This is to avoid circular dependencies between ``Expr`` and its subclasses.
 # Modified by Anders Logg, 2008
 # Modified by Massimiliano Leoni, 2016
 
-import warnings
-
 from ufl.core.compute_expr_hash import compute_expr_hash
 from ufl.core.ufl_type import UFLType, ufl_type
 
@@ -72,7 +70,7 @@ class Expr(UFLType):
     ufl_operands: tuple["Expr", ...]
     ufl_shape: tuple[int, ...]
     ufl_free_indices: tuple[int, ...]
-    ufl_index_dimensions: tuple
+    ufl_index_dimensions: tuple[int, ...]
 
     _ufl_is_terminal_modifier_: bool = False
     _ufl_is_in_reference_frame_: bool = False
@@ -94,7 +92,7 @@ class Expr(UFLType):
         """
         super().__init_subclass__(**kwargs)
         if cls.__dict__.get("__hash__", Expr.__hash__) is None:
-            cls.__hash__ = Expr.__hash__  # type: ignore[method-assign]
+            cls.__hash__ = Expr.__hash__
 
     def __getnewargs__(self):
         """Get newargs tuple.
@@ -120,26 +118,6 @@ class Expr(UFLType):
         raise NotImplementedError(self.__class__._ufl_expr_reconstruct_)
 
     # --- Functions for geometric properties of expression ---
-
-    def ufl_domains(self):
-        """Return all domains this expression is defined on."""
-        warnings.warn(
-            "Expr.ufl_domains() is deprecated, please use extract_domains(expr) instead.",
-            DeprecationWarning,
-        )
-        from ufl.domain import extract_domains
-
-        return extract_domains(self)
-
-    def ufl_domain(self):
-        """Return the single unique domain this expression is defined on, or throw an error."""
-        warnings.warn(
-            "Expr.ufl_domain() is deprecated, please use extract_unique_domain(expr) instead.",
-            DeprecationWarning,
-        )
-        from ufl.domain import extract_unique_domain
-
-        return extract_unique_domain(self)
 
     # --- Functions for float evaluation ---
 
