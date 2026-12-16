@@ -105,6 +105,11 @@ for the default rule of degree 4::
 
 UFL passes these options to the form compiler as metadata.
 
+Without an explicit degree, the form compiler can use a degree that UFL
+estimates from the integrand. This estimate can be too large for
+non-polynomial expressions. Where supported, limit it with
+``metadata={"max_quadrature_degree": 8}``.
+
 Integration subdomains
 ~~~~~~~~~~~~~~~~~~~~~~
 
@@ -132,12 +137,17 @@ The following expressions are equivalent::
   total = v*(ds_marked(1) + ds_marked(2))
 
 The measure constructor also accepts the long name ``"exterior_facet"``
-and a ``subdomain_id`` keyword.
+and a ``subdomain_id`` keyword. For example, this measure is equivalent
+to ``ds_marked(1)``::
 
-When the meshes already encode how they are related, the problem solving
-environment uses this information to match corresponding mesh entities.
-Use ``intersect_measures`` to specify which measure describes the
-integration region on each additional mesh.
+  ds_1 = Measure("exterior_facet", domain=mesh, subdomain_id=1,
+                 subdomain_data=markers)
+
+When the meshes already encode how they are related, a problem solving
+environment can use this information to match corresponding mesh
+entities. Where supported, use ``intersect_measures`` to specify which
+measure describes the integration region on each additional mesh. Other
+environments may relate the meshes outside UFL, during assembly.
 
 For example, let ``surface`` be a submesh of the boundary of ``volume``.
 The primary measure ``dx_surface`` integrates over the cells of
@@ -161,8 +171,10 @@ compiler and assembly software.
 
 * ``dP`` integrates over vertices and ``dr`` over ridges (entities of
   codimension two, such as edges in a tetrahedral mesh).
-* On an extruded mesh, ``ds_b``, ``ds_t`` and ``ds_v`` select the bottom,
-  top and vertical exterior facets. Use ``ds_tb`` for ``ds_b + ds_t``.
+* On an extruded mesh, whose cells are represented by
+  :py:class:`TensorProductCell <ufl.TensorProductCell>`, ``ds_b``,
+  ``ds_t`` and ``ds_v`` select the bottom, top and vertical exterior
+  facets. Use ``ds_tb`` for ``ds_b + ds_t``.
   The interior facet measures are ``dS_h`` for horizontal facets and
   ``dS_v`` for vertical facets.
 
@@ -676,9 +688,9 @@ For a scalar coefficient ``f`` on a two-dimensional mesh::
   fixed = replace(expr, {f: 4.0})
   value = fixed((2.0, 3.0))               # 11.0
 
-``replace`` returns a new symbolic expression that can still be used
-in a form. To evaluate one component of a tensor, supply the component
-indices, for example ``x((2.0, 3.0), component=(1,))``.
+:py:func:`replace <ufl.replace>` returns a new symbolic expression that
+can still be used in a form. To evaluate one component of a tensor,
+supply the component indices, for example ``x((2.0, 3.0), component=(1,))``.
 
 
 Indexing and tensor components
@@ -1710,8 +1722,9 @@ Complex operators
 Sesquilinearity
 ---------------
 
-``inner(a, b)`` conjugates its second operand, ``outer(a, b)``
-conjugates its first and ``dot(a, b)`` conjugates neither. A complex
+:py:func:`inner(a, b) <ufl.inner>` conjugates its second operand,
+:py:func:`outer(a, b) <ufl.outer>` conjugates its first and
+:py:func:`dot(a, b) <ufl.dot>` conjugates neither. A complex
 form must be conjugate-linear in the test function (argument 0)
 and linear in the trial function (argument 1). For scalar fields::
 
@@ -1731,9 +1744,19 @@ For a real perturbation parameter :math:`t`, differentiating
 Similarly, UFL propagates ``real`` and ``imag`` to the direction
 when differentiating. For example, the directional derivative of
 :math:`w\overline w` is :math:`h\overline w + w\overline h`.
-This is only real-linear in :math:`h`. If ``h`` is a trial function,
-the conjugated term violates the complex form convention. One can
-formulate such problems using separate real and imaginary unknowns.
+This is only real-linear in :math:`h`. If ``h`` is a test or trial
+function, the two terms violate the complex form convention.
+
+To differentiate a functional that does not conjugate ``w``, pass the
+conjugated test function as the direction. For example,
+``derivative(w**3*dx, w, conj(v))`` evaluates to
+``3*inner(w**2, v)*dx``.
+
+For ``inner(w, w)*dx``, neither ``v`` nor ``conj(v)`` gives a valid
+complex form. Write ``2*inner(w, v)*dx`` by hand instead. Its real part
+is the derivative in the direction ``v``. Alternatively, one can avoid
+the complex differentiation issue by reformulating the problem with
+separate real and imaginary unknowns.
 
 Complex values and conditionals
 -------------------------------
@@ -1766,8 +1789,9 @@ Form algebra and equations
 --------------------------
 
 ``BaseForm`` is the common interface for integral forms (``Form``)
-and other objects with form arguments. For example, ``Matrix(V, V)``
-represents an assembled operator with row and column spaces ``V``.
+and other objects with form arguments. For example, ``Matrix(V, Q)``
+represents an assembled operator with row space ``V`` and column space
+``Q``.
 UFL can represent a weighted sum of different form objects as a
 ``FormSum``, an application as an ``Action`` and a Hermitian transpose
 as an ``Adjoint``. A ``ZeroBaseForm`` retains the arguments of a
