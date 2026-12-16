@@ -145,19 +145,18 @@ to ``ds_marked(1)``::
 
 When the meshes already encode how they are related, a problem solving
 environment can use this information to match corresponding mesh
-entities. Where supported, use ``intersect_measures`` to specify which
-measure describes the integration region on each additional mesh. Other
-environments may relate the meshes outside UFL, during assembly.
+entities. Where supported, use ``intersect_measures`` to specify the
+integration region on each additional mesh. Other environments may
+relate the meshes outside UFL, during assembly.
 
-For example, let ``surface`` be a submesh of the boundary of ``volume``.
-The primary measure ``dx_surface`` integrates over the cells of
-``surface``, each of which corresponds to an exterior facet of
-``volume`` (``ds``). For scalar fields ``p`` on the surface and ``u`` on
-the volume, write::
+For example, let ``surface`` be a submesh of the boundary of ``volume``,
+with scalar fields ``p`` on the surface and ``u`` on the volume. To
+integrate their product over the cells of ``surface``, use
+``dx(surface)`` as the primary measure. Pass ``ds(volume)`` as the
+intersect measure to match these cells with exterior facets of
+``volume``::
 
-  dx_surface = Measure("dx", domain=surface,
-                       intersect_measures=(ds(domain=volume),))
-  coupling = p*u*dx_surface
+  coupling = p*u*dx(surface, intersect_measures=(ds(volume),))
 
 Select subdomains and set metadata on the primary measure. Each entry
 in ``intersect_measures`` must cover its whole domain and have empty
