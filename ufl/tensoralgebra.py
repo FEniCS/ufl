@@ -8,12 +8,7 @@
 from ufl.algebra import Conj
 from ufl.constantvalue import Zero
 from ufl.core.expr import ufl_err_str
-from ufl.core.operator import (
-    IndicesFromFirstOperand,
-    Operator,
-    ShapeAndIndicesFromFirstOperand,
-    ShapeFromFirstOperand,
-)
+from ufl.core.operator import Operator
 from ufl.core.ufl_type import ufl_type
 from ufl.index_combination_utils import merge_nonoverlapping_indices
 from ufl.precedence import parstr
@@ -93,7 +88,7 @@ class CompoundTensorOperator(Operator):
 
 
 @ufl_type
-class Transposed(IndicesFromFirstOperand, CompoundTensorOperator):
+class Transposed(CompoundTensorOperator):
     """Transposed tensor."""
 
     __slots__ = ()
@@ -116,6 +111,16 @@ class Transposed(IndicesFromFirstOperand, CompoundTensorOperator):
         """Get the UFL shape."""
         s = self.ufl_operands[0].ufl_shape
         return (s[1], s[0])
+
+    @property
+    def ufl_free_indices(self):
+        """Return the free indices of the first operand."""
+        return self.ufl_operands[0].ufl_free_indices
+
+    @property
+    def ufl_index_dimensions(self):
+        """Return the index dimensions of the first operand."""
+        return self.ufl_operands[0].ufl_index_dimensions
 
     def __str__(self):
         """Format as a string."""
@@ -321,7 +326,7 @@ class Cross(CompoundTensorOperator):
 
 
 @ufl_type
-class Trace(IndicesFromFirstOperand, CompoundTensorOperator):
+class Trace(CompoundTensorOperator):
     """Trace."""
 
     __slots__ = ()
@@ -343,6 +348,16 @@ class Trace(IndicesFromFirstOperand, CompoundTensorOperator):
         CompoundTensorOperator.__init__(self, (A,))
 
     ufl_shape = ()
+
+    @property
+    def ufl_free_indices(self):
+        """Return the free indices of the first operand."""
+        return self.ufl_operands[0].ufl_free_indices
+
+    @property
+    def ufl_index_dimensions(self):
+        """Return the index dimensions of the first operand."""
+        return self.ufl_operands[0].ufl_index_dimensions
 
     def __str__(self):
         """Format as a string."""
@@ -392,7 +407,7 @@ class Determinant(CompoundTensorOperator):
 # TODO: Drop Inverse and represent it as product of Determinant and
 # Cofactor?
 @ufl_type
-class Inverse(ShapeFromFirstOperand, CompoundTensorOperator):
+class Inverse(CompoundTensorOperator):
     """Inverse."""
 
     ufl_free_indices = ()
@@ -426,13 +441,18 @@ class Inverse(ShapeFromFirstOperand, CompoundTensorOperator):
         """Initialise."""
         CompoundTensorOperator.__init__(self, (A,))
 
+    @property
+    def ufl_shape(self):
+        """Return the shape of the first operand."""
+        return self.ufl_operands[0].ufl_shape
+
     def __str__(self):
         """Format as a string."""
         return f"{parstr(self.ufl_operands[0], self)}^-1"
 
 
 @ufl_type
-class Cofactor(ShapeFromFirstOperand, CompoundTensorOperator):
+class Cofactor(CompoundTensorOperator):
     """Cofactor."""
 
     ufl_free_indices = ()
@@ -454,13 +474,18 @@ class Cofactor(ShapeFromFirstOperand, CompoundTensorOperator):
         if isinstance(A, Zero):
             raise ValueError("Cannot take cofactor of zero matrix.")
 
+    @property
+    def ufl_shape(self):
+        """Return the shape of the first operand."""
+        return self.ufl_operands[0].ufl_shape
+
     def __str__(self):
         """Format as a string."""
         return f"cofactor({self.ufl_operands[0]})"
 
 
 @ufl_type
-class Deviatoric(ShapeAndIndicesFromFirstOperand, CompoundTensorOperator):
+class Deviatoric(CompoundTensorOperator):
     """Deviatoric."""
 
     __slots__ = ()
@@ -489,13 +514,28 @@ class Deviatoric(ShapeAndIndicesFromFirstOperand, CompoundTensorOperator):
         """Initialise."""
         CompoundTensorOperator.__init__(self, (A,))
 
+    @property
+    def ufl_shape(self):
+        """Return the shape of the first operand."""
+        return self.ufl_operands[0].ufl_shape
+
+    @property
+    def ufl_free_indices(self):
+        """Return the free indices of the first operand."""
+        return self.ufl_operands[0].ufl_free_indices
+
+    @property
+    def ufl_index_dimensions(self):
+        """Return the index dimensions of the first operand."""
+        return self.ufl_operands[0].ufl_index_dimensions
+
     def __str__(self):
         """Format as a string."""
         return f"dev({self.ufl_operands[0]})"
 
 
 @ufl_type
-class Skew(ShapeAndIndicesFromFirstOperand, CompoundTensorOperator):
+class Skew(CompoundTensorOperator):
     """Skew."""
 
     __slots__ = ()
@@ -523,13 +563,28 @@ class Skew(ShapeAndIndicesFromFirstOperand, CompoundTensorOperator):
         """Initialise."""
         CompoundTensorOperator.__init__(self, (A,))
 
+    @property
+    def ufl_shape(self):
+        """Return the shape of the first operand."""
+        return self.ufl_operands[0].ufl_shape
+
+    @property
+    def ufl_free_indices(self):
+        """Return the free indices of the first operand."""
+        return self.ufl_operands[0].ufl_free_indices
+
+    @property
+    def ufl_index_dimensions(self):
+        """Return the index dimensions of the first operand."""
+        return self.ufl_operands[0].ufl_index_dimensions
+
     def __str__(self):
         """Format as a string."""
         return f"skew({self.ufl_operands[0]})"
 
 
 @ufl_type
-class Sym(ShapeAndIndicesFromFirstOperand, CompoundTensorOperator):
+class Sym(CompoundTensorOperator):
     """Sym."""
 
     __slots__ = ()
@@ -558,6 +613,21 @@ class Sym(ShapeAndIndicesFromFirstOperand, CompoundTensorOperator):
     def __init__(self, A):
         """Initialise."""
         CompoundTensorOperator.__init__(self, (A,))
+
+    @property
+    def ufl_shape(self):
+        """Return the shape of the first operand."""
+        return self.ufl_operands[0].ufl_shape
+
+    @property
+    def ufl_free_indices(self):
+        """Return the free indices of the first operand."""
+        return self.ufl_operands[0].ufl_free_indices
+
+    @property
+    def ufl_index_dimensions(self):
+        """Return the index dimensions of the first operand."""
+        return self.ufl_operands[0].ufl_index_dimensions
 
     def __str__(self):
         """Format as a string."""

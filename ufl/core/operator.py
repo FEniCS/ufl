@@ -45,36 +45,3 @@ class Operator(Expr):
         """Default repr string construction for operators."""
         # This should work for most cases
         return f"{type(self).__name__}({', '.join(map(repr, self.ufl_operands))})"
-
-
-class ShapeFromFirstOperand(Operator):
-    """Mixin for an operator whose shape is the shape of its first operand."""
-
-    __slots__ = ()
-
-    @property
-    def ufl_shape(self):
-        """Return the shape of the first operand."""
-        return self.ufl_operands[0].ufl_shape
-
-
-class IndicesFromFirstOperand(Operator):
-    """Mixin for an operator whose free indices are those of its first operand."""
-
-    __slots__ = ()
-
-    @property
-    def ufl_free_indices(self):
-        """Return the free indices of the first operand."""
-        return self.ufl_operands[0].ufl_free_indices
-
-    @property
-    def ufl_index_dimensions(self):
-        """Return the index dimensions of the first operand."""
-        return self.ufl_operands[0].ufl_index_dimensions
-
-
-class ShapeAndIndicesFromFirstOperand(ShapeFromFirstOperand, IndicesFromFirstOperand):
-    """Mixin for an operator whose shape and free indices are those of its first operand."""
-
-    __slots__ = ()

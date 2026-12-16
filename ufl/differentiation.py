@@ -14,7 +14,7 @@ from ufl.coefficient import Coefficient
 from ufl.constantvalue import Zero
 from ufl.core.base_form_operator import BaseFormOperator
 from ufl.core.expr import Expr
-from ufl.core.operator import IndicesFromFirstOperand, Operator, ShapeAndIndicesFromFirstOperand
+from ufl.core.operator import Operator
 from ufl.core.terminal import Terminal
 from ufl.core.ufl_type import ufl_type
 from ufl.domain import extract_unique_domain, find_geometric_dimension
@@ -40,7 +40,7 @@ class Derivative(Operator):
 
 
 @ufl_type
-class CoefficientDerivative(ShapeAndIndicesFromFirstOperand, Derivative):
+class CoefficientDerivative(Derivative):
     """Derivative of form integrand w.r.t. the degrees of freedom in a discrete Coefficient."""
 
     __slots__ = ()
@@ -62,6 +62,21 @@ class CoefficientDerivative(ShapeAndIndicesFromFirstOperand, Derivative):
         if not isinstance(coefficient_derivatives, ExprMapping):
             coefficient_derivatives = ExprMapping(coefficient_derivatives)
         Derivative.__init__(self, (integrand, coefficients, arguments, coefficient_derivatives))
+
+    @property
+    def ufl_shape(self):
+        """Return the shape of the first operand."""
+        return self.ufl_operands[0].ufl_shape
+
+    @property
+    def ufl_free_indices(self):
+        """Return the free indices of the first operand."""
+        return self.ufl_operands[0].ufl_free_indices
+
+    @property
+    def ufl_index_dimensions(self):
+        """Return the index dimensions of the first operand."""
+        return self.ufl_operands[0].ufl_index_dimensions
 
     def __str__(self):
         """Format as a string."""
@@ -155,11 +170,20 @@ class BaseFormOperatorDerivative(BaseFormOperator, BaseFormDerivative):
 
     ufl_operands: tuple[BaseFormOperator, ExprList, ExprList, ExprMapping]
 
-    # BaseFormOperator precedes CoefficientDerivative in the MRO and defines its own
-    # shape and free indices, so take those of the first operand explicitly.
-    ufl_shape = ShapeAndIndicesFromFirstOperand.ufl_shape
-    ufl_free_indices = ShapeAndIndicesFromFirstOperand.ufl_free_indices
-    ufl_index_dimensions = ShapeAndIndicesFromFirstOperand.ufl_index_dimensions
+    @property
+    def ufl_shape(self):
+        """Return the shape of the first operand."""
+        return self.ufl_operands[0].ufl_shape
+
+    @property
+    def ufl_free_indices(self):
+        """Return the free indices of the first operand."""
+        return self.ufl_operands[0].ufl_free_indices
+
+    @property
+    def ufl_index_dimensions(self):
+        """Return the index dimensions of the first operand."""
+        return self.ufl_operands[0].ufl_index_dimensions
 
     # BaseFormOperatorDerivative is only needed because of a different
     # differentiation procedure for BaseformOperator objects.
@@ -281,7 +305,7 @@ class VariableDerivative(Derivative):
 
 
 @ufl_type
-class CompoundDerivative(IndicesFromFirstOperand, Derivative):
+class CompoundDerivative(Derivative):
     """Base class for all compound derivative types."""
 
     __slots__ = ()
@@ -289,6 +313,16 @@ class CompoundDerivative(IndicesFromFirstOperand, Derivative):
     def __init__(self, operands):
         """Initalise."""
         Derivative.__init__(self, operands)
+
+    @property
+    def ufl_free_indices(self):
+        """Return the free indices of the first operand."""
+        return self.ufl_operands[0].ufl_free_indices
+
+    @property
+    def ufl_index_dimensions(self):
+        """Return the index dimensions of the first operand."""
+        return self.ufl_operands[0].ufl_index_dimensions
 
 
 @ufl_type

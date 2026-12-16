@@ -10,7 +10,7 @@ These are used to label expressions as variables for differentiation.
 
 from ufl.constantvalue import as_ufl
 from ufl.core.expr import Expr
-from ufl.core.operator import Operator, ShapeFromFirstOperand
+from ufl.core.operator import Operator
 from ufl.core.terminal import Terminal
 from ufl.core.ufl_type import ufl_type
 from ufl.utils.counted import Counted
@@ -66,7 +66,7 @@ class Label(Terminal, Counted):
 
 
 @ufl_type
-class Variable(ShapeFromFirstOperand, Operator):
+class Variable(Operator):
     """A Variable is a representative for another expression.
 
     It will be used by the end-user mainly for defining
@@ -99,6 +99,11 @@ class Variable(ShapeFromFirstOperand, Operator):
             raise ValueError("Variable cannot wrap an expression with free indices.")
 
         Operator.__init__(self, (expression, label))
+
+    @property
+    def ufl_shape(self):
+        """Return the shape of the first operand."""
+        return self.ufl_operands[0].ufl_shape
 
     def ufl_domains(self):
         """Get the UFL domains."""

@@ -6,7 +6,7 @@
 # SPDX-License-Identifier:    LGPL-3.0-or-later
 
 from ufl.constantvalue import ConstantValue
-from ufl.core.operator import Operator, ShapeAndIndicesFromFirstOperand
+from ufl.core.operator import Operator
 from ufl.core.ufl_type import ufl_type
 from ufl.precedence import parstr
 
@@ -14,7 +14,7 @@ from ufl.precedence import parstr
 
 
 @ufl_type
-class Restricted(ShapeAndIndicesFromFirstOperand, Operator):
+class Restricted(Operator):
     """Restriction."""
 
     __slots__ = ()
@@ -31,6 +31,21 @@ class Restricted(ShapeAndIndicesFromFirstOperand, Operator):
     def __init__(self, f):
         """Initialise."""
         Operator.__init__(self, (f,))
+
+    @property
+    def ufl_shape(self):
+        """Return the shape of the first operand."""
+        return self.ufl_operands[0].ufl_shape
+
+    @property
+    def ufl_free_indices(self):
+        """Return the free indices of the first operand."""
+        return self.ufl_operands[0].ufl_free_indices
+
+    @property
+    def ufl_index_dimensions(self):
+        """Return the index dimensions of the first operand."""
+        return self.ufl_operands[0].ufl_index_dimensions
 
     def side(self):
         """Get the side."""

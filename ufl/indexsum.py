@@ -10,7 +10,7 @@ from ufl.algebra import Product
 from ufl.constantvalue import Zero
 from ufl.core.expr import Expr, ufl_err_str
 from ufl.core.multiindex import MultiIndex
-from ufl.core.operator import Operator, ShapeFromFirstOperand
+from ufl.core.operator import Operator
 from ufl.core.ufl_type import ufl_type
 from ufl.indexed import Indexed
 from ufl.precedence import parstr
@@ -19,7 +19,7 @@ from ufl.precedence import parstr
 
 
 @ufl_type
-class IndexSum(ShapeFromFirstOperand, Operator):
+class IndexSum(Operator):
     """Index sum."""
 
     __slots__ = ("_dimension", "_initialised", "ufl_free_indices", "ufl_index_dimensions")
@@ -70,6 +70,11 @@ class IndexSum(ShapeFromFirstOperand, Operator):
         self.ufl_index_dimensions = fid[:pos] + fid[pos + 1 :]
         Operator.__init__(self, (summand, index))
         self._initialised = True
+
+    @property
+    def ufl_shape(self):
+        """Return the shape of the first operand."""
+        return self.ufl_operands[0].ufl_shape
 
     def index(self):
         """Get index."""

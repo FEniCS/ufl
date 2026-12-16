@@ -4,7 +4,6 @@ from collections.abc import Sequence
 
 from ufl.cell import AbstractCell, Cell, CellSequence
 from ufl.classes import Derivative
-from ufl.core.operator import ShapeAndIndicesFromFirstOperand
 from ufl.core.ufl_type import ufl_type
 from ufl.finiteelement import AbstractFiniteElement
 from ufl.pullback import (
@@ -269,7 +268,7 @@ class MixedElement(FiniteElement):
 
 
 @ufl_type
-class ForeignDerivative(ShapeAndIndicesFromFirstOperand, Derivative):
+class ForeignDerivative(Derivative):
     """Represent a derivative type that UFL has no rules for."""
 
     __slots__ = ()
@@ -279,6 +278,21 @@ class ForeignDerivative(ShapeAndIndicesFromFirstOperand, Derivative):
 
     def __init__(self, f):
         Derivative.__init__(self, (f,))
+
+    @property
+    def ufl_shape(self):
+        """Return the shape of the first operand."""
+        return self.ufl_operands[0].ufl_shape
+
+    @property
+    def ufl_free_indices(self):
+        """Return the free indices of the first operand."""
+        return self.ufl_operands[0].ufl_free_indices
+
+    @property
+    def ufl_index_dimensions(self):
+        """Return the index dimensions of the first operand."""
+        return self.ufl_operands[0].ufl_index_dimensions
 
     def __str__(self):
         return f"d{{{self.ufl_operands[0]}}}/dt"

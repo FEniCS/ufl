@@ -62,12 +62,7 @@ from ufl.core.expr import Expr
 from ufl.core.external_operator import ExternalOperator
 from ufl.core.interpolate import Interpolate
 from ufl.core.multiindex import FixedIndex, Index, IndexBase, MultiIndex
-from ufl.core.operator import (
-    IndicesFromFirstOperand,
-    Operator,
-    ShapeAndIndicesFromFirstOperand,
-    ShapeFromFirstOperand,
-)
+from ufl.core.operator import Operator
 from ufl.core.terminal import FormArgument, Terminal
 from ufl.differentiation import (
     BaseFormCoordinateDerivative,
@@ -339,7 +334,6 @@ __all__ = [
     "IndexBase",
     "IndexSum",
     "Indexed",
-    "IndicesFromFirstOperand",
     "Inner",
     "IntValue",
     "Integral",
@@ -402,8 +396,6 @@ __all__ = [
     "RidgeJacobianInverse",
     "RidgeOrigin",
     "ScalarValue",
-    "ShapeAndIndicesFromFirstOperand",
-    "ShapeFromFirstOperand",
     "Sin",
     "Sinh",
     "Skew",

@@ -7,12 +7,12 @@
 # SPDX-License-Identifier:    LGPL-3.0-or-later
 
 from ufl.constantvalue import ConstantValue
-from ufl.core.operator import Operator, ShapeAndIndicesFromFirstOperand
+from ufl.core.operator import Operator
 from ufl.core.ufl_type import ufl_type
 
 
 @ufl_type
-class CellAvg(ShapeAndIndicesFromFirstOperand, Operator):
+class CellAvg(Operator):
     """Cell average."""
 
     __slots__ = ()
@@ -27,6 +27,21 @@ class CellAvg(ShapeAndIndicesFromFirstOperand, Operator):
         """Initialise."""
         Operator.__init__(self, (f,))
 
+    @property
+    def ufl_shape(self):
+        """Return the shape of the first operand."""
+        return self.ufl_operands[0].ufl_shape
+
+    @property
+    def ufl_free_indices(self):
+        """Return the free indices of the first operand."""
+        return self.ufl_operands[0].ufl_free_indices
+
+    @property
+    def ufl_index_dimensions(self):
+        """Return the index dimensions of the first operand."""
+        return self.ufl_operands[0].ufl_index_dimensions
+
     def evaluate(self, x, mapping, component, index_values):
         """Performs an approximate symbolic evaluation, since we don't have a cell."""
         return self.ufl_operands[0].evaluate(x, mapping, component, index_values)
@@ -37,7 +52,7 @@ class CellAvg(ShapeAndIndicesFromFirstOperand, Operator):
 
 
 @ufl_type
-class FacetAvg(ShapeAndIndicesFromFirstOperand, Operator):
+class FacetAvg(Operator):
     """Facet average."""
 
     __slots__ = ()
@@ -51,6 +66,21 @@ class FacetAvg(ShapeAndIndicesFromFirstOperand, Operator):
     def __init__(self, f):
         """Initialise."""
         Operator.__init__(self, (f,))
+
+    @property
+    def ufl_shape(self):
+        """Return the shape of the first operand."""
+        return self.ufl_operands[0].ufl_shape
+
+    @property
+    def ufl_free_indices(self):
+        """Return the free indices of the first operand."""
+        return self.ufl_operands[0].ufl_free_indices
+
+    @property
+    def ufl_index_dimensions(self):
+        """Return the index dimensions of the first operand."""
+        return self.ufl_operands[0].ufl_index_dimensions
 
     def evaluate(self, x, mapping, component, index_values):
         """Performs an approximate symbolic evaluation, since we dont have a cell."""

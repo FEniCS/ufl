@@ -10,7 +10,7 @@
 from ufl.checks import is_true_ufl_scalar, is_ufl_scalar
 from ufl.constantvalue import ComplexValue, IntValue, ScalarValue, Zero, as_ufl, zero
 from ufl.core.expr import ufl_err_str
-from ufl.core.operator import IndicesFromFirstOperand, Operator, ShapeAndIndicesFromFirstOperand
+from ufl.core.operator import Operator
 from ufl.core.ufl_type import ufl_type
 from ufl.index_combination_utils import merge_unique_indices
 from ufl.indexed import Indexed
@@ -21,7 +21,7 @@ from ufl.sorting import sorted_expr
 
 
 @ufl_type
-class Sum(ShapeAndIndicesFromFirstOperand, Operator):
+class Sum(Operator):
     """Sum."""
 
     __slots__ = ()
@@ -83,6 +83,21 @@ class Sum(ShapeAndIndicesFromFirstOperand, Operator):
     def __init__(self, a, b):
         """Initialise."""
         Operator.__init__(self)
+
+    @property
+    def ufl_shape(self):
+        """Return the shape of the first operand."""
+        return self.ufl_operands[0].ufl_shape
+
+    @property
+    def ufl_free_indices(self):
+        """Return the free indices of the first operand."""
+        return self.ufl_operands[0].ufl_free_indices
+
+    @property
+    def ufl_index_dimensions(self):
+        """Return the index dimensions of the first operand."""
+        return self.ufl_operands[0].ufl_index_dimensions
 
     def _simplify_indexed(self, multiindex):
         """Return a simplified Expr used in the constructor of Indexed(self, multiindex)."""
@@ -196,7 +211,7 @@ class Product(Operator):
 
 
 @ufl_type
-class Division(IndicesFromFirstOperand, Operator):
+class Division(Operator):
     """Division."""
 
     __slots__ = ()
@@ -248,6 +263,16 @@ class Division(IndicesFromFirstOperand, Operator):
 
     ufl_shape = ()  # self.ufl_operands[0].ufl_shape
 
+    @property
+    def ufl_free_indices(self):
+        """Return the free indices of the first operand."""
+        return self.ufl_operands[0].ufl_free_indices
+
+    @property
+    def ufl_index_dimensions(self):
+        """Return the index dimensions of the first operand."""
+        return self.ufl_operands[0].ufl_index_dimensions
+
     def evaluate(self, x, mapping, component, index_values):
         """Evaluate."""
         a, b = self.ufl_operands
@@ -261,7 +286,7 @@ class Division(IndicesFromFirstOperand, Operator):
 
 
 @ufl_type
-class Power(IndicesFromFirstOperand, Operator):
+class Power(Operator):
     """Power."""
 
     __slots__ = ()
@@ -309,6 +334,16 @@ class Power(IndicesFromFirstOperand, Operator):
 
     ufl_shape = ()
 
+    @property
+    def ufl_free_indices(self):
+        """Return the free indices of the first operand."""
+        return self.ufl_operands[0].ufl_free_indices
+
+    @property
+    def ufl_index_dimensions(self):
+        """Return the index dimensions of the first operand."""
+        return self.ufl_operands[0].ufl_index_dimensions
+
     def evaluate(self, x, mapping, component, index_values):
         """Evalute."""
         a, b = self.ufl_operands
@@ -323,7 +358,7 @@ class Power(IndicesFromFirstOperand, Operator):
 
 
 @ufl_type
-class Abs(ShapeAndIndicesFromFirstOperand, Operator):
+class Abs(Operator):
     """Absolute value."""
 
     __slots__ = ()
@@ -346,6 +381,21 @@ class Abs(ShapeAndIndicesFromFirstOperand, Operator):
         """Initialise."""
         Operator.__init__(self, (a,))
 
+    @property
+    def ufl_shape(self):
+        """Return the shape of the first operand."""
+        return self.ufl_operands[0].ufl_shape
+
+    @property
+    def ufl_free_indices(self):
+        """Return the free indices of the first operand."""
+        return self.ufl_operands[0].ufl_free_indices
+
+    @property
+    def ufl_index_dimensions(self):
+        """Return the index dimensions of the first operand."""
+        return self.ufl_operands[0].ufl_index_dimensions
+
     def evaluate(self, x, mapping, component, index_values):
         """Evaluate."""
         a = self.ufl_operands[0].evaluate(x, mapping, component, index_values)
@@ -358,7 +408,7 @@ class Abs(ShapeAndIndicesFromFirstOperand, Operator):
 
 
 @ufl_type
-class Conj(ShapeAndIndicesFromFirstOperand, Operator):
+class Conj(Operator):
     """Complex conjugate."""
 
     __slots__ = ()
@@ -381,6 +431,21 @@ class Conj(ShapeAndIndicesFromFirstOperand, Operator):
         """Initialise."""
         Operator.__init__(self, (a,))
 
+    @property
+    def ufl_shape(self):
+        """Return the shape of the first operand."""
+        return self.ufl_operands[0].ufl_shape
+
+    @property
+    def ufl_free_indices(self):
+        """Return the free indices of the first operand."""
+        return self.ufl_operands[0].ufl_free_indices
+
+    @property
+    def ufl_index_dimensions(self):
+        """Return the index dimensions of the first operand."""
+        return self.ufl_operands[0].ufl_index_dimensions
+
     def evaluate(self, x, mapping, component, index_values):
         """Evaluate."""
         a = self.ufl_operands[0].evaluate(x, mapping, component, index_values)
@@ -393,7 +458,7 @@ class Conj(ShapeAndIndicesFromFirstOperand, Operator):
 
 
 @ufl_type
-class Real(ShapeAndIndicesFromFirstOperand, Operator):
+class Real(Operator):
     """Real part."""
 
     __slots__ = ()
@@ -418,6 +483,21 @@ class Real(ShapeAndIndicesFromFirstOperand, Operator):
         """Initialise."""
         Operator.__init__(self, (a,))
 
+    @property
+    def ufl_shape(self):
+        """Return the shape of the first operand."""
+        return self.ufl_operands[0].ufl_shape
+
+    @property
+    def ufl_free_indices(self):
+        """Return the free indices of the first operand."""
+        return self.ufl_operands[0].ufl_free_indices
+
+    @property
+    def ufl_index_dimensions(self):
+        """Return the index dimensions of the first operand."""
+        return self.ufl_operands[0].ufl_index_dimensions
+
     def evaluate(self, x, mapping, component, index_values):
         """Evaluate."""
         a = self.ufl_operands[0].evaluate(x, mapping, component, index_values)
@@ -430,7 +510,7 @@ class Real(ShapeAndIndicesFromFirstOperand, Operator):
 
 
 @ufl_type
-class Imag(ShapeAndIndicesFromFirstOperand, Operator):
+class Imag(Operator):
     """Imaginary part."""
 
     __slots__ = ()
@@ -452,6 +532,21 @@ class Imag(ShapeAndIndicesFromFirstOperand, Operator):
     def __init__(self, a):
         """Initialise."""
         Operator.__init__(self, (a,))
+
+    @property
+    def ufl_shape(self):
+        """Return the shape of the first operand."""
+        return self.ufl_operands[0].ufl_shape
+
+    @property
+    def ufl_free_indices(self):
+        """Return the free indices of the first operand."""
+        return self.ufl_operands[0].ufl_free_indices
+
+    @property
+    def ufl_index_dimensions(self):
+        """Return the index dimensions of the first operand."""
+        return self.ufl_operands[0].ufl_index_dimensions
 
     def evaluate(self, x, mapping, component, index_values):
         """Evaluate."""

@@ -10,7 +10,7 @@
 from ufl.constantvalue import Zero, as_ufl
 from ufl.core.expr import Expr
 from ufl.core.multiindex import FixedIndex, Index, MultiIndex, indices
-from ufl.core.operator import IndicesFromFirstOperand, Operator
+from ufl.core.operator import Operator
 from ufl.core.ufl_type import ufl_type
 from ufl.index_combination_utils import remove_indices
 from ufl.indexed import Indexed
@@ -19,7 +19,7 @@ from ufl.indexed import Indexed
 
 
 @ufl_type
-class ListTensor(IndicesFromFirstOperand, Operator):
+class ListTensor(Operator):
     """Wraps a list of expressions into a tensor valued expression of one higher rank."""
 
     __slots__ = ("_initialised",)
@@ -117,6 +117,16 @@ class ListTensor(IndicesFromFirstOperand, Operator):
     def ufl_shape(self):
         """Get the UFL shape."""
         return (len(self.ufl_operands),) + self.ufl_operands[0].ufl_shape
+
+    @property
+    def ufl_free_indices(self):
+        """Return the free indices of the first operand."""
+        return self.ufl_operands[0].ufl_free_indices
+
+    @property
+    def ufl_index_dimensions(self):
+        """Return the index dimensions of the first operand."""
+        return self.ufl_operands[0].ufl_index_dimensions
 
     def evaluate(self, x, mapping, component, index_values, derivatives=()):
         """Evaluate."""
