@@ -373,7 +373,8 @@ class Erf(MathFunction):
         """Create a new Erf."""
         if isinstance(argument, RealValue | Zero):
             return FloatValue(math.erf(float(argument)))
-        # Python has no complex error function, so erf of a complex constant stays symbolic.
+        # Python has no complex error function and scipy is optional, so erf of a complex
+        # constant stays symbolic.
         return MathFunction.__new__(cls)
 
     def __init__(self, argument):
@@ -383,9 +384,15 @@ class Erf(MathFunction):
     def evaluate(self, x, mapping, component, index_values):
         """Evaluate."""
         a = self.ufl_operands[0].evaluate(x, mapping, component, index_values)
-        if not isinstance(a, numbers.Real):
-            raise TypeError("Evaluation of erf does not support complex numbers.")
-        return math.erf(a)
+        if isinstance(a, numbers.Real):
+            return math.erf(a)
+        try:
+            import scipy.special  # type: ignore[import-untyped,unused-ignore]
+        except ImportError:
+            raise ImportError(
+                "You must have scipy installed to evaluate erf of a complex number in python."
+            )
+        return complex(scipy.special.erf(a))
 
 
 @ufl_type(is_abstract=True, is_scalar=True, num_ops=2)

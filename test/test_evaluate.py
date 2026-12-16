@@ -2,6 +2,7 @@ __authors__ = "Martin Sandve Alnæs"
 __date__ = "2009-02-13 -- 2009-02-13"
 
 import math
+import sys
 
 import numpy as np
 import pytest
@@ -452,8 +453,20 @@ def test_inv():
 def test_erf():
     assert erf(as_ufl(0.5)) == as_ufl(math.erf(0.5))
 
-    # There is no complex erf in Python, so it stays symbolic and cannot be evaluated.
-    e = erf(as_ufl(1 + 1j))
-    assert isinstance(e, Erf)
-    with pytest.raises(TypeError, match="complex"):
-        e(())
+    # There is no complex erf in Python, so it stays symbolic.
+    assert isinstance(erf(as_ufl(1 + 1j)), Erf)
+
+
+def test_erf_complex():
+    scipy_special = pytest.importorskip("scipy.special")
+
+    v = erf(as_ufl(1 + 1j))(())
+    assert type(v) is complex
+    assert v == complex(scipy_special.erf(1 + 1j))
+
+
+def test_erf_complex_without_scipy(monkeypatch):
+    monkeypatch.setitem(sys.modules, "scipy", None)
+
+    with pytest.raises(ImportError, match="scipy"):
+        erf(as_ufl(1 + 1j))(())
