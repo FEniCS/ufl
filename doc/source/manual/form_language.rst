@@ -114,11 +114,8 @@ Integration subdomains
 ~~~~~~~~~~~~~~~~~~~~~~
 
 UFL can infer the mesh from an integrand that refers to a single mesh.
-Supply the mesh explicitly for a literal integrand, for example
-``1*dx(domain=mesh)`` for the volume of the mesh.
-
-UFL provides two ways to relate the integration region to the meshes
-in a form. A problem solving environment may support only one of them.
+Supply the mesh explicitly for an integrand without a domain, for
+example ``1*dx(domain=mesh)`` for the volume of the mesh.
 
 Use ``subdomain_data`` to associate subdomain IDs with mesh entities.
 The problem solving environment determines how to represent and
@@ -143,24 +140,34 @@ to ``ds_marked(1)``::
   ds_1 = Measure("exterior_facet", domain=mesh, subdomain_id=1,
                  subdomain_data=markers)
 
-When the meshes already encode how they are related, a problem solving
-environment can use this information to match corresponding mesh
-entities. Where supported, use ``intersect_measures`` to specify the
-integration region on each additional mesh. Other environments may
-relate the meshes outside UFL, during assembly.
+Integrals over multiple meshes
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+An integrand can combine functions defined on different meshes. In this
+case, supply the mesh of the measure explicitly. As on a single mesh,
+``subdomain_data`` can select entities of this mesh.
 
 For example, let ``surface`` be a submesh of the boundary of ``volume``,
-with scalar fields ``p`` on the surface and ``u`` on the volume. To
-integrate their product over the cells of ``surface``, use
-``dx(surface)`` as the primary measure. Pass ``ds(volume)`` as the
-intersect measure to match these cells with exterior facets of
-``volume``::
+with scalar fields ``p`` on the surface and ``u`` on the volume::
+
+  ds_marked = Measure("ds", domain=volume, subdomain_data=markers)
+  coupling = p*u*ds_marked(1)
+
+This form does not specify how the entities of ``volume`` relate to
+those of ``surface``. Some problem solving environments take a map
+between these entities separately, outside UFL.
+
+Other environments can match the entities when the meshes already encode
+how they are related. Use ``intersect_measures`` to specify the
+integration region on each additional mesh. To integrate over the cells
+of ``surface``, use ``dx(surface)`` as the primary measure and
+``ds(volume)`` as the intersect measure::
 
   coupling = p*u*dx(surface, intersect_measures=(ds(volume),))
 
-Select subdomains and set metadata on the primary measure. Each entry
-in ``intersect_measures`` must cover its whole domain and have empty
-metadata and no further intersect measures.
+Set the subdomain IDs, ``subdomain_data`` and metadata on the primary
+measure. Each entry in ``intersect_measures`` must cover its whole
+domain and have empty metadata and no further intersect measures.
 
 Other integration regions
 -------------------------
