@@ -19,6 +19,7 @@ class Restricted(ShapeAndIndicesFromFirstOperand, Operator):
 
     __slots__ = ()
     _side: str
+    _ufl_is_terminal_modifier_ = True
 
     def __new__(cls, expression):
         """Create a new Restricted."""
@@ -48,7 +49,6 @@ class Restricted(ShapeAndIndicesFromFirstOperand, Operator):
 class PositiveRestricted(Restricted):
     """Positive restriction."""
 
-    _ufl_is_terminal_modifier_ = True
     __slots__ = ()
     _side = "+"
 
@@ -57,6 +57,5 @@ class PositiveRestricted(Restricted):
 class NegativeRestricted(Restricted):
     """Negative restriction."""
 
-    _ufl_is_terminal_modifier_ = True
     __slots__ = ()
     _side = "-"
