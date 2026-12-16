@@ -371,7 +371,7 @@ def test_no_derivatives_no_change(self, d_expr):
 
 
 @pytest.mark.xfail
-def test_compounds_no_derivatives_but_still_changed(self, d_expr):
+def test_compounds_no_derivatives_no_change(self, d_expr):
     _d, ex = d_expr
     _test_no_derivatives_no_change(self, ex.compounds)
 
