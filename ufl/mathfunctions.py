@@ -383,10 +383,9 @@ class Erf(MathFunction):
     def evaluate(self, x, mapping, component, index_values):
         """Evaluate."""
         a = self.ufl_operands[0].evaluate(x, mapping, component, index_values)
-        try:
-            return math.erf(a)
-        except TypeError:
+        if not isinstance(a, numbers.Real):
             raise ValueError("Evaluation of erf does not support complex numbers.")
+        return math.erf(a)
 
 
 @ufl_type(is_abstract=True, is_scalar=True, num_ops=2)
