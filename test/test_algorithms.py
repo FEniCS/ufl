@@ -37,9 +37,7 @@ from ufl.algorithms import (
 )
 from ufl.algorithms.analysis import has_exact_type
 from ufl.algorithms.apply_algebra_lowering import LowerCompoundAlgebra
-from ufl.algorithms.transformer import ReuseTransformer, Transformer
 from ufl.classes import ComponentTensor, Derivative, Div
-from ufl.corealg.multifunction import MultiFunction
 from ufl.corealg.traversal import (
     post_traversal,
     pre_traversal,
