@@ -6,12 +6,13 @@
 #
 # SPDX-License-Identifier:    LGPL-3.0-or-later
 
+from collections.abc import Iterable
 from functools import reduce
 
 import numpy as np
 
 
-def product(sequence):
+def product(sequence: Iterable[int]) -> int:
     """Return the product of all elements in a sequence."""
     p = 1
     for f in sequence:

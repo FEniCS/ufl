@@ -107,7 +107,7 @@ circumradius_tetrahedron = tmp_area / (6*cellvolume)
 """
 
 
-class ChangeToReferenceGrad(DAGTraverser):
+class ChangeToReferenceGrad(DAGTraverser[ufl.classes.Expr]):
     """Change to reference grad."""
 
     @singledispatchmethod
@@ -153,7 +153,7 @@ class ChangeToReferenceGrad(DAGTraverser):
 
         # Get domain and create Jacobian inverse object
         domain = extract_unique_domain(current)
-        Jinv = JacobianInverse(domain)
+        Jinv: ufl.classes.Expr = JacobianInverse(domain)
 
         if is_cellwise_constant(Jinv):
             # Optimise slightly by turning Grad(Grad(...)) into

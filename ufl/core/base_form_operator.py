@@ -13,6 +13,8 @@ ExternalOperator or Interpolate.
 #
 # Modified by Nacime Bouziani, 2021-2022
 
+from __future__ import annotations
+
 from collections import OrderedDict
 from itertools import chain
 from numbers import Number
@@ -109,6 +111,8 @@ class BaseFormOperator(Operator, BaseForm, Counted):
     # multiple inheritance pattern:
     _ufl_noslots_ = True
 
+    _argument_slots: tuple[BaseForm, *tuple[Expr | BaseForm, ...]]
+
     def __init__(self, *operands, function_space, derivatives=None, argument_slots=()):
         """Initialise.
 
@@ -195,7 +199,7 @@ class BaseFormOperator(Operator, BaseForm, Counted):
     ufl_free_indices = ()
     ufl_index_dimensions = ()
 
-    def argument_slots(self):
+    def argument_slots(self) -> tuple[BaseForm, *tuple[Expr | BaseForm, ...]]:
         """Returns a tuple of expressions containing argument and coefficient based expressions.
 
         We get an argument uhat when we take the Gateaux derivative in
@@ -287,8 +291,12 @@ class BaseFormOperator(Operator, BaseForm, Counted):
         return function_space.ufl_element() if function_space is not None else None
 
     def _ufl_expr_reconstruct_(
-        self, *operands, function_space=None, derivatives=None, argument_slots=None
-    ):
+        self,
+        *operands: Expr,
+        function_space: AbstractFunctionSpace | None = None,
+        derivatives: tuple[int, ...] | None = None,
+        argument_slots: tuple[Expr | BaseForm, ...] | None = None,
+    ) -> BaseFormOperator:
         """Return a new object of the same type with new operands."""
         return type(self)(
             *operands,

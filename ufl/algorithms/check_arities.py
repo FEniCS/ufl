@@ -52,7 +52,7 @@ def _afmt(atuple: tuple[Argument, bool]) -> str:
     return f"conj({arg})" if conj else str(arg)
 
 
-class ArityChecker(DAGTraverser):
+class ArityChecker(DAGTraverser[tuple[tuple[Argument, bool], ...]]):
     """Check which form arguments an expression depends on.
 
     Each processed expression returns a tuple of ``(argument, is_conjugated)``

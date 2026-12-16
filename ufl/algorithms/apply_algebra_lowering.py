@@ -9,6 +9,7 @@
 # Modified by Anders Logg, 2009-2010
 
 from functools import singledispatchmethod
+from typing import cast, overload
 
 import ufl.classes
 from ufl.algorithms.map_integrands import map_integrands
@@ -22,7 +23,7 @@ from ufl.form import Form
 from ufl.tensors import as_matrix, as_tensor, as_vector
 
 
-class LowerCompoundAlgebra(DAGTraverser):
+class LowerCompoundAlgebra(DAGTraverser[ufl.classes.Expr | ufl.classes.BaseForm]):
     """Expands high level compound operators to equivalent representations using basic operators."""
 
     @singledispatchmethod
@@ -47,7 +48,7 @@ class LowerCompoundAlgebra(DAGTraverser):
     @process.register(BaseFormOperator)
     def _(self, o: BaseFormOperator) -> BaseFormOperator:
         """Lower tensor algebra in an operator's operands and argument slots."""
-        operands = tuple(self(op) for op in o.ufl_operands)
+        operands = tuple(cast(ufl.classes.Expr, self(op)) for op in o.ufl_operands)
         slots = tuple(self(slot) for slot in o.argument_slots())
         if operands == o.ufl_operands and slots == o.argument_slots():
             return o
@@ -210,6 +211,22 @@ class LowerCompoundAlgebra(DAGTraverser):
         if sh == (3,):
             return as_vector((c(1, 2), c(2, 0), c(0, 1)))
         raise ValueError(f"Invalid shape {sh} of curl argument.")
+
+
+@overload
+def apply_algebra_lowering(expr: Form, preserve_types: tuple[type, ...] = ()) -> Form: ...
+
+
+@overload
+def apply_algebra_lowering(
+    expr: ufl.classes.Expr, preserve_types: tuple[type, ...] = ()
+) -> ufl.classes.Expr: ...
+
+
+@overload
+def apply_algebra_lowering(
+    expr: ufl.classes.BaseForm, preserve_types: tuple[type, ...] = ()
+) -> ufl.classes.BaseForm | ufl.classes.Expr: ...
 
 
 def apply_algebra_lowering(

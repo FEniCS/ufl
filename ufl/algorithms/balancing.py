@@ -41,7 +41,7 @@ def _is_modifiable(expr):
     return expr._ufl_is_terminal_ or isinstance(expr, Interpolate)
 
 
-def balance_modified_terminal(expr):
+def balance_modified_terminal(expr: Expr) -> Expr:
     """Balance modified terminal."""
     # NB! Assuming e.g. grad(cell_avg(expr)) does not occur,
     # i.e. it is simplified to 0 immediately.
@@ -71,7 +71,7 @@ def balance_modified_terminal(expr):
     return orig if expr == orig else expr
 
 
-class BalanceModifiers(DAGTraverser):
+class BalanceModifiers(DAGTraverser[Expr]):
     """Balance modifiers."""
 
     @singledispatchmethod

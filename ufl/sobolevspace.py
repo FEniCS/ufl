@@ -185,18 +185,19 @@ class DirectionalSobolevSpace(SobolevSpace):
         return f"{self.name}({', '.join(map(str, self._orders))})"
 
 
-def smallest_common_superspace(*spaces):
+def smallest_common_superspace(*spaces: SobolevSpace) -> SobolevSpace:
     """Return the unique smallest known space containing all given spaces."""
     if not spaces:
         raise ValueError("At least one Sobolev space is required.")
-    if all(isinstance(space, DirectionalSobolevSpace) for space in spaces):
-        if len({len(space._orders) for space in spaces}) != 1:
+    directional = [space for space in spaces if isinstance(space, DirectionalSobolevSpace)]
+    if len(directional) == len(spaces):
+        if len({len(space._orders) for space in directional}) != 1:
             raise ValueError("Directional spaces must have the same dimension.")
-        return DirectionalSobolevSpace(tuple(map(min, zip(*(s._orders for s in spaces)))))
+        return DirectionalSobolevSpace(tuple(map(min, zip(*(s._orders for s in directional)))))
 
     # Directional spaces are unhashable; their known named superspaces are
     # represented by their parents and by the isotropic orders they contain.
-    def superspaces(space):
+    def superspaces(space: SobolevSpace) -> set[SobolevSpace]:
         if isinstance(space, DirectionalSobolevSpace):
             return {
                 s

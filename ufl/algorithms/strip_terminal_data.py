@@ -21,7 +21,7 @@ from ufl.classes import (
 from ufl.corealg.dag_traverser import DAGTraverser
 
 
-class TerminalStripper(DAGTraverser):
+class TerminalStripper(DAGTraverser[ufl.classes.Expr]):
     """Terminal stripper."""
 
     def __init__(self):

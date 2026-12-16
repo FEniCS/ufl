@@ -16,6 +16,10 @@ This is to avoid circular dependencies between ``Expr`` and its subclasses.
 # Modified by Anders Logg, 2008
 # Modified by Massimiliano Leoni, 2016
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any, Self
+
 from ufl.core.ufl_type import UFLObject, UFLType, update_ufl_type_attributes
 
 
@@ -119,7 +123,7 @@ class Expr(metaclass=UFLType):
     # A reference to the UFL class itself.  This makes it possible to
     # do type(f)._ufl_class_ and be sure you get the actual UFL class
     # instead of a subclass from another library.
-    _ufl_class_: type = None  # type: ignore
+    _ufl_class_: type[Self]
 
     # The handler name.  This is the name of the handler function you
     # implement for this type in a multifunction.
@@ -177,10 +181,11 @@ class Expr(metaclass=UFLType):
         "ufl_index_dimensions",
     )
 
-    ufl_operands: tuple["Expr", ...]
+    ufl_operands: tuple[Expr, ...]
     ufl_shape: tuple[int, ...]
     _ufl_typecode_: int
     ufl_free_indices: tuple[int, ...]
+    ufl_index_dimensions: tuple[int, ...]
 
     # Each subclass of Expr is checked to have these methods in
     # ufl_type
@@ -247,7 +252,7 @@ class Expr(metaclass=UFLType):
 
     # --- Functions for reconstructing expression ---
 
-    def _ufl_expr_reconstruct_(self, *operands):
+    def _ufl_expr_reconstruct_(self, *operands: Expr) -> Expr:
         """Return a new object of the same type with new operands."""
         raise NotImplementedError(self.__class__._ufl_expr_reconstruct_)
 
@@ -375,98 +380,79 @@ class Expr(metaclass=UFLType):
     # For definitions see exproperators.py
     T: property
 
-    def dx(self, *ii):
-        """Integral."""
-        pass
+    if TYPE_CHECKING:
+        # Declared for the type checker only: exproperators.py attaches the
+        # implementations to Expr when it is imported.
+        def dx(self, *ii: Any) -> Expr:
+            """Integral."""
 
-    def __call__(self, other):
-        """Evaluate."""
-        pass
+        def __call__(self, arg: Any, mapping: Any = None, component: Any = ()) -> Expr:
+            """Evaluate."""
 
-    def __ne__(self, other):
-        """Negate."""
-        pass
+        def __ne__(self, other: Any) -> bool:
+            """Negate."""
 
-    def __lt__(self, other):
-        """A boolean expresion (left < right) for use with conditional."""
-        pass
+        def __lt__(self, other: Any) -> Expr:
+            """A boolean expresion (left < right) for use with conditional."""
 
-    def __gt__(self, other):
-        """A boolean expresion (left > right) for use with conditional."""
-        pass
+        def __gt__(self, other: Any) -> Expr:
+            """A boolean expresion (left > right) for use with conditional."""
 
-    def __le__(self, other):
-        """A boolean expresion (left <= right) for use with conditional."""
-        pass
+        def __le__(self, other: Any) -> Expr:
+            """A boolean expresion (left <= right) for use with conditional."""
 
-    def __ge__(self, other):
-        """A boolean expresion (left >= right) for use with conditional."""
-        pass
+        def __ge__(self, other: Any) -> Expr:
+            """A boolean expresion (left >= right) for use with conditional."""
 
-    def __xor__(self, other):
-        """A^indices := as_tensor(A, indices)."""
-        pass
+        def __xor__(self, other: Any) -> Expr:
+            """A^indices := as_tensor(A, indices)."""
 
-    def __mul__(self, other):
-        """Multiply."""
-        pass
+        def __mul__(self, other: Any) -> Expr:
+            """Multiply."""
 
-    def __rmul__(self, other):
-        """Multiply."""
-        pass
+        def __rmul__(self, other: Any) -> Expr:
+            """Multiply."""
 
-    def __truediv__(self, other):
-        """Divide."""
-        pass
+        def __truediv__(self, other: Any) -> Expr:
+            """Divide."""
 
-    def __rtruediv__(self, other):
-        """Divide."""
-        pass
+        def __rtruediv__(self, other: Any) -> Expr:
+            """Divide."""
 
-    def __add__(self, other):
-        """Add."""
-        pass
+        def __add__(self, other: Any) -> Expr:
+            """Add."""
 
-    def __radd__(self, other):
-        """Add."""
-        pass
+        def __radd__(self, other: Any) -> Expr:
+            """Add."""
 
-    def __sub__(self, other):
-        """Subtract."""
-        pass
+        def __sub__(self, other: Any) -> Expr:
+            """Subtract."""
 
-    def __rsub__(self, other):
-        """Subtract."""
-        pass
+        def __rsub__(self, other: Any) -> Expr:
+            """Subtract."""
 
-    def __div__(self, other):
-        """Divide."""
-        pass
+        def __div__(self, other: Any) -> Expr:
+            """Divide."""
 
-    def __rdiv__(self, other):
-        """Divide."""
-        pass
+        def __rdiv__(self, other: Any) -> Expr:
+            """Divide."""
 
-    def __pow__(self, other):
-        """Raise to a power."""
-        pass
+        def __pow__(self, other: Any) -> Expr:
+            """Raise to a power."""
 
-    def __rpow__(self, other):
-        """Raise to a power."""
-        pass
+        def __rpow__(self, other: Any) -> Expr:
+            """Raise to a power."""
 
-    def __neg__(self):
-        """Negate."""
-        pass
+        def __neg__(self) -> Expr:
+            """Negate."""
 
-    def __getitem__(self, index):
-        """Get item."""
-        pass
+        def __getitem__(self, index: Any) -> Expr:
+            """Get item."""
 
 
 # Initializing traits here because Expr is not defined in the class
 # declaration
-Expr._ufl_class_ = Expr
+Expr._ufl_class_ = Expr  # type: ignore[misc]
 
 # Update Expr with metaclass properties (e.g. typecode or handler name)
 # Explicitly done here instead of using `@ufl_type` to avoid circular imports.

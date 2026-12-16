@@ -744,6 +744,8 @@ class FormSum(BaseForm):
         "ufl_operands",
     )
     _ufl_required_methods_ = "_analyze_form_arguments"  # type: ignore
+    _components: list[BaseForm]
+    _weights: list[Expr | complex]
 
     def __new__(cls, *args, **kwargs):
         """Create a new FormSum."""
@@ -794,11 +796,11 @@ class FormSum(BaseForm):
         self._sum_variational_components()
         self.ufl_operands = self._components
 
-    def components(self):
+    def components(self) -> list[BaseForm]:
         """Get components."""
         return self._components
 
-    def weights(self):
+    def weights(self) -> list[Expr | complex]:
         """Get weights."""
         return self._weights
 

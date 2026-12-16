@@ -16,6 +16,7 @@ objects.
 
 import operator
 import warnings
+from collections.abc import Callable
 
 from ufl import sobolevspace
 from ufl.algebra import Conj, Imag, Real
@@ -33,6 +34,7 @@ from ufl.conditional import (
     OrCondition,
 )
 from ufl.constantvalue import ComplexValue, RealValue, Zero, as_ufl, zero
+from ufl.core.expr import Expr
 from ufl.differentiation import Curl, Div, Grad, NablaDiv, NablaGrad, VariableDerivative
 from ufl.domain import extract_domains, extract_unique_domain
 from ufl.form import Form
@@ -505,12 +507,12 @@ def avg(v):
     return 0.5 * (v("+") + v("-"))
 
 
-def cell_avg(f):
+def cell_avg(f: Expr) -> Expr:
     """Take the average of v over a cell."""
     return CellAvg(f)
 
 
-def facet_avg(f):
+def facet_avg(f: Expr) -> Expr:
     """Take the average of v over a facet."""
     return FacetAvg(f)
 
@@ -530,7 +532,7 @@ def variable(e):
 # --- Conditional expressions ---
 
 
-def conditional(condition, true_value, false_value):
+def conditional(condition: Expr, true_value: Expr | complex, false_value: Expr | complex) -> Expr:
     """A conditional expression.
 
     This takes the value of true_value
@@ -539,7 +541,7 @@ def conditional(condition, true_value, false_value):
     return Conditional(condition, true_value, false_value)
 
 
-def eq(left, right):
+def eq(left: Expr | complex, right: Expr | complex) -> Expr:
     """A boolean expression (left == right) for use with conditional."""
     return EQ(left, right)
 
@@ -559,7 +561,7 @@ def ge(left, right):
     return as_ufl(left) >= as_ufl(right)
 
 
-def lt(left, right):
+def lt(left: Expr | complex, right: Expr | complex) -> Expr:
     """A boolean expression (left < right) for use with conditional."""
     return as_ufl(left) < as_ufl(right)
 
@@ -584,7 +586,7 @@ def Not(condition):
     return NotCondition(condition)
 
 
-def sign(x):
+def sign(x: Expr | complex) -> Expr:
     """Return the sign of x.
 
     This returns +1 if x is positive, -1 if x is negative, and 0 if x is 0.
@@ -610,7 +612,7 @@ def min_value(x, y):
 # --- Math functions ---
 
 
-def _mathfunction(f, cls):
+def _mathfunction(f: Expr | complex, cls: Callable[[Expr], Expr]) -> Expr | float | complex:
     """A mat function."""
     f = as_ufl(f)
     r = cls(f)
@@ -621,67 +623,67 @@ def _mathfunction(f, cls):
     return r
 
 
-def sqrt(f):
+def sqrt(f: Expr | complex) -> Expr | float | complex:
     """Take the square root of f."""
     return _mathfunction(f, Sqrt)
 
 
-def exp(f):
+def exp(f: Expr | complex) -> Expr | float | complex:
     """Take the exponential of f."""
     return _mathfunction(f, Exp)
 
 
-def ln(f):
+def ln(f: Expr | complex) -> Expr | float | complex:
     """Take the natural logarithm of f."""
     return _mathfunction(f, Ln)
 
 
-def cos(f):
+def cos(f: Expr | complex) -> Expr | float | complex:
     """Take the cosine of f."""
     return _mathfunction(f, Cos)
 
 
-def sin(f):
+def sin(f: Expr | complex) -> Expr | float | complex:
     """Take the sine of f."""
     return _mathfunction(f, Sin)
 
 
-def tan(f):
+def tan(f: Expr | complex) -> Expr | float | complex:
     """Take the tangent of f."""
     return _mathfunction(f, Tan)
 
 
-def cosh(f):
+def cosh(f: Expr | complex) -> Expr | float | complex:
     """Take the hyperbolic cosine of f."""
     return _mathfunction(f, Cosh)
 
 
-def sinh(f):
+def sinh(f: Expr | complex) -> Expr | float | complex:
     """Take the hyperbolic sine of f."""
     return _mathfunction(f, Sinh)
 
 
-def tanh(f):
+def tanh(f: Expr | complex) -> Expr | float | complex:
     """Take the hyperbolic tangent of f."""
     return _mathfunction(f, Tanh)
 
 
-def acos(f):
+def acos(f: Expr | complex) -> Expr | float | complex:
     """Take the inverse cosine of f."""
     return _mathfunction(f, Acos)
 
 
-def asin(f):
+def asin(f: Expr | complex) -> Expr | float | complex:
     """Take the inverse sine of f."""
     return _mathfunction(f, Asin)
 
 
-def atan(f):
+def atan(f: Expr | complex) -> Expr | float | complex:
     """Take the inverse tangent of f."""
     return _mathfunction(f, Atan)
 
 
-def atan2(f1, f2):
+def atan2(f1: Expr | complex, f2: Expr | complex) -> Expr | float | complex:
     """Take the inverse tangent with two the arguments f1 and f2."""
     f1 = as_ufl(f1)
     f2 = as_ufl(f2)
@@ -695,33 +697,33 @@ def atan2(f1, f2):
     return r
 
 
-def erf(f):
+def erf(f: Expr | complex) -> Expr | float | complex:
     """Take the error function of f."""
     return _mathfunction(f, Erf)
 
 
-def bessel_J(nu, f):
+def bessel_J(nu: Expr | complex, f: Expr | complex) -> Expr:
     """Cylindrical Bessel function of the first kind."""
     nu = as_ufl(nu)
     f = as_ufl(f)
     return BesselJ(nu, f)
 
 
-def bessel_Y(nu, f):
+def bessel_Y(nu: Expr | complex, f: Expr | complex) -> Expr:
     """Cylindrical Bessel function of the second kind."""
     nu = as_ufl(nu)
     f = as_ufl(f)
     return BesselY(nu, f)
 
 
-def bessel_I(nu, f):
+def bessel_I(nu: Expr | complex, f: Expr | complex) -> Expr:
     """Regular modified cylindrical Bessel function."""
     nu = as_ufl(nu)
     f = as_ufl(f)
     return BesselI(nu, f)
 
 
-def bessel_K(nu, f):
+def bessel_K(nu: Expr | complex, f: Expr | complex) -> Expr:
     """Irregular modified cylindrical Bessel function."""
     nu = as_ufl(nu)
     f = as_ufl(f)

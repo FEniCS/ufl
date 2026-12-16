@@ -14,7 +14,9 @@ from ufl.algorithms.remove_component_tensors import remove_component_tensors
 from ufl.corealg.dag_traverser import DAGTraverser
 
 
-class LinearCombinationExtractor(DAGTraverser):
+class LinearCombinationExtractor(
+    DAGTraverser[ufl.classes.Expr | list[tuple[ufl.classes.Expr, ufl.coefficient.BaseCoefficient]]]
+):
     """Bottom-up DAG traverser for extracting linear combinations.
 
     To process an arbitrary mathematical expression, this traverser categorizes
@@ -50,7 +52,7 @@ class LinearCombinationExtractor(DAGTraverser):
     @singledispatchmethod
     def process(
         self, o: ufl.classes.Expr, **kwargs: Any
-    ) -> ufl.classes.Expr | list[tuple[ufl.classes.Expr, ufl.classes.Expr | ufl.classes.BaseForm]]:
+    ) -> ufl.classes.Expr | list[tuple[ufl.classes.Expr, ufl.coefficient.BaseCoefficient]]:
         """Fallback for any unsupported node types."""
         raise ValueError(f"Unsupported UFL node type for linear combinations: {type(o)}")
 
