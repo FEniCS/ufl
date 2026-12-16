@@ -426,16 +426,17 @@ def test_det2D():
     assert e == pytest.approx(v)
 
 
-def xtest_det3D():  # FIXME
-    x = SpatialCoordinate(tetrahedron)
+def test_det3D():
+    domain = Mesh(LagrangeElement(tetrahedron, 1, (3,)))
+    x = SpatialCoordinate(domain)
     xv = (5, 7, 9)
     a, b, c = 6.5, -4, 3
     d, e, f = 2, 3, 4
     xx = as_matrix(((x[0], x[1], x[2]), (a, b, c), (d, e, f)))
     s = det(2 * xx)
-    e = s(xv)
+    actual = s(xv)
     v = 2**3 * (xv[0] * (b * f - e * c) - xv[1] * (a * f - c * d) + xv[2] * (a * e - b * d))
-    assert e == pytest.approx(v)
+    assert actual == pytest.approx(v)
 
 
 def test_cofac():
