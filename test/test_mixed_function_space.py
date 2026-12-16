@@ -1,6 +1,7 @@
 __authors__ = "Cecile Daversin Catty"
 __date__ = "2019-03-26 -- 2019-03-26"
 
+import pytest
 from utils import LagrangeElement
 
 from ufl import (
@@ -268,3 +269,20 @@ def test_adjoint_mixed_reordered_arguments():
     for i in range(2):
         for j in range(2):
             assert ref_adj[i][j] == blocked_adj[i][j]
+
+
+def test_mixed_functionspace_domain():
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    V = FunctionSpace(domain, LagrangeElement(triangle, 2))
+    Q = FunctionSpace(domain, LagrangeElement(triangle, 1))
+    W = MixedFunctionSpace(V, Q)
+    assert W.ufl_domains() == (domain,)
+    assert W.ufl_domain() == domain
+    assert Measure("dx", domain=W).ufl_domain() == domain
+
+    other_domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    U = FunctionSpace(other_domain, LagrangeElement(triangle, 1))
+    W2 = MixedFunctionSpace(V, U)
+    assert set(W2.ufl_domains()) == {domain, other_domain}
+    with pytest.raises(ValueError, match="multiple domains"):
+        W2.ufl_domain()
