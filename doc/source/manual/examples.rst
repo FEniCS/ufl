@@ -12,6 +12,13 @@ The examples presented below can all be found in the subdirectory
 ``demo/`` of the UFL source tree together with numerous
 other examples.
 
+UFL does not define concrete finite elements; these are provided by an
+element library (see :ref:`finite-element-spaces`). To be
+self-contained, the demos use the minimal element classes ``LagrangeElement``,
+``FiniteElement`` and ``MixedElement`` from UFL's test suite
+(``test/utils.py``). Each demo creates a ``Mesh`` from a coordinate
+element and a ``FunctionSpace`` from the mesh and an element.
+
 The mass matrix
 ===============
 
@@ -22,17 +29,11 @@ mass matrix,
 
    a(v, u) = \int_{\Omega} v \, u \mathop{dx},
 
-which can be implemented in UFL as follows::
+is implemented in ``demo/Mass.py``:
 
-  element = FiniteElement("Lagrange", triangle, 1)
-
-  v = TestFunction(element)
-  u = TrialFunction(element)
-
-  a = v*u*dx
-
-This example is implemented in the file ``Mass.py`` in the collection
-of demonstration forms included with the UFL source distribution.
+.. literalinclude:: ../../../demo/Mass.py
+   :language: python
+   :start-at: from utils import
 
 Poisson equation
 ================
@@ -49,10 +50,6 @@ are implemented in ``demo/Poisson.py``:
 .. literalinclude:: ../../../demo/Poisson.py
    :language: python
    :start-at: from utils import
-
-UFL does not define concrete finite elements; these are provided by the
-problem solving environment. The demos use minimal element classes from
-UFL's test suite (``test/utils.py``).
 
 Alternatively, index notation can be used to express the scalar product
 like this::
@@ -75,16 +72,11 @@ equations,
    L(v; f) &= \int_{\Omega} v \cdot f \mathop{dx},
 
 with :math:`v`, :math:`u` and :math:`f` vector-valued can be implemented
-as follows::
+as in ``demo/PoissonSystem.py``:
 
-  element = VectorElement("Lagrange", triangle, 1)
-
-  v = TestFunction(element)
-  u = TrialFunction(element)
-  f = Coefficient(element)
-
-  a = inner(grad(v), grad(u))*dx
-  L = dot(v, f)*dx
+.. literalinclude:: ../../../demo/PoissonSystem.py
+   :language: python
+   :start-at: from utils import
 
 Alternatively, index notation may be used like this::
 
@@ -95,10 +87,6 @@ or like this::
 
   a = v[i].dx(j)*u[i].dx(j)*dx
   L = v[i]*f[i]*dx
-
-This example is implemented in the file ``PoissonSystem.py`` in
-the collection of demonstration forms included with the UFL source
-distribution.
 
 
 The strain-strain term of linear elasticity
@@ -116,18 +104,11 @@ where
 
    \epsilon(v) = \frac{1}{2}(\nabla v + (\nabla v)^{\top})
 
-can be implemented as follows::
+is implemented in ``demo/Elasticity.py``:
 
-  element = VectorElement("Lagrange", tetrahedron, 1)
-
-  v = TestFunction(element)
-  u = TrialFunction(element)
-
-  def epsilon(v):
-      Dv = grad(v)
-      return 0.5*(Dv + Dv.T)
-
-  a = inner(epsilon(v), epsilon(u))*dx
+.. literalinclude:: ../../../demo/Elasticity.py
+   :language: python
+   :start-at: from utils import
 
 Alternatively, index notation can be used to define the form::
 
@@ -138,10 +119,6 @@ or like this::
 
   a = 0.25*(v[j].dx(i) + v[i].dx(j))* \
            (u[j].dx(i) + u[i].dx(j))*dx
-
-This example is implemented in the file ``Elasticity.py`` in the
-collection of demonstration forms included with the UFL source
-distribution.
 
 
 The nonlinear term of Navier--Stokes
@@ -155,15 +132,11 @@ the incompressible Navier--Stokes equations,
    a(v, u; w) = \int_{\Omega} ((w \cdot \nabla)u) \cdot v \mathop{dx},
 
 with :math:`w` the frozen velocity from a previous iteration, can be
-implemented as follows::
+implemented as in ``demo/NavierStokes.py``:
 
-  element = VectorElement("Lagrange", tetrahedron, 1)
-
-  v = TestFunction(element)
-  u = TrialFunction(element)
-  w = Coefficient(element)
-
-  a = dot(grad(u)*w, v)*dx
+.. literalinclude:: ../../../demo/NavierStokes.py
+   :language: python
+   :start-at: from utils import
 
 alternatively using index notation like this::
 
@@ -172,10 +145,6 @@ alternatively using index notation like this::
 or like this::
 
   a = v[i]*w[j]*u[i].dx(j)*dx
-
-This example is implemented in the file ``NavierStokes.py`` in
-the collection of demonstration forms included with the UFL source
-distribution.
 
 The heat equation
 =================
@@ -212,22 +181,11 @@ linear forms:
   k_n \int_{\Omega} c \, \nabla v \cdot \nabla u_h^n \mathop{dx}, \\
   L(v; u_h^{n-1}, f, k) &= \int_{\Omega} v \, u_h^{n-1} \mathop{dx} + k_n \int_{\Omega} v \, f^n \mathop{dx},
 
-which can be implemented as follows::
+which are implemented in ``demo/Heat.py``:
 
-  element = FiniteElement("Lagrange", triangle, 1)
-
-  v  = TestFunction(element)  # Test function
-  u1 = TrialFunction(element) # Value at t_n
-  u0 = Coefficient(element)   # Value at t_n-1
-  c  = Coefficient(element)   # Heat conductivity
-  f  = Coefficient(element)   # Heat source
-  k  = Constant("triangle")   # Time step
-
-  a = v*u1*dx + k*c*dot(grad(v), grad(u1))*dx
-  L = v*u0*dx + k*v*f*dx
-
-This example is implemented in the file ``Heat.py`` in the collection
-of demonstration forms included with the UFL source distribution.
+.. literalinclude:: ../../../demo/Heat.py
+   :language: python
+   :start-at: from utils import
 
 
 Mixed formulation of Stokes
@@ -251,23 +209,14 @@ linear forms:
    L((v, q); f) &= \int_{\Omega} v \cdot f \mathop{dx}.
 
 Using a mixed formulation with Taylor-Hood elements, this can be
-implemented as follows::
+implemented as in ``demo/Stokes.py``. The Taylor--Hood element ``TH``
+is a mixed element, so ``space`` is a single function space and
+``TestFunctions`` and ``TrialFunctions`` split its arguments into velocity
+and pressure components:
 
-  cell = triangle
-  P2 = VectorElement("Lagrange", cell, 2)
-  P1 = FiniteElement("Lagrange", cell, 1)
-  TH = P2 * P1
-
-  (v, q) = TestFunctions(TH)
-  (u, p) = TrialFunctions(TH)
-
-  f = Coefficient(P2)
-
-  a = (inner(grad(v), grad(u)) - div(v)*p + q*div(u))*dx
-  L = dot(v, f)*dx
-
-This example is implemented in the file ``Stokes.py`` in the collection
-of demonstration forms included with the UFL source distribution.
+.. literalinclude:: ../../../demo/Stokes.py
+   :language: python
+   :start-at: from utils import
 
 Mixed formulation of Poisson
 ============================
@@ -301,25 +250,11 @@ where
 We may implement the corresponding forms in our form language using
 first order BDM H(div)-conforming elements for
 :math:`\sigma` and piecewise constant :math:`L^2`-conforming elements for
-:math:`u` as follows::
+:math:`u` as in ``demo/MixedPoisson.py``:
 
-  cell = triangle
-  BDM1 = FiniteElement("Brezzi-Douglas-Marini", cell, 1)
-  DG0  = FiniteElement("Discontinuous Lagrange", cell, 0)
-
-  element = BDM1 * DG0
-
-  (tau, w) = TestFunctions(element)
-  (sigma, u) = TrialFunctions(element)
-
-  f = Coefficient(DG0)
-
-  a = (dot(tau, sigma) - div(tau)*u + w*div(sigma))*dx
-  L = w*f*dx
-
-This example is implemented in the file ``MixedPoisson.py`` in
-the collection of demonstration forms included with the UFL source
-distribution.
+.. literalinclude:: ../../../demo/MixedPoisson.py
+   :language: python
+   :start-at: from utils import
 
 Poisson equation with DG elements
 =================================
@@ -389,17 +324,11 @@ The linearised bilinear and linear forms for this equation,
    L(v; u_0, f)    &= \int_{\Omega} v \, f \mathop{dx}
    - \int_{\Omega} (1+u_{0}^2) \nabla v \cdot \nabla u_0 \mathop{dx},
 
-can be implemented in a single form file as follows::
+can be implemented in a single form file, as in ``demo/NonlinearPoisson.py``:
 
-  element = FiniteElement("Lagrange", triangle, 1)
-
-  v = TestFunction(element)
-  u = TrialFunction(element)
-  u0 = Coefficient(element)
-  f = Coefficient(element)
-
-  a = (1+u0**2)*dot(grad(v), grad(u))*dx + 2*u0*u*dot(grad(v), grad(u0))*dx
-  L = v*f*dx - (1+u0**2)*dot(grad(v), grad(u0))*dx
+.. literalinclude:: ../../../demo/NonlinearPoisson.py
+   :language: python
+   :start-at: from utils import
 
 Here :math:`u_0` is the current Newton iterate and :math:`u` is the
 correction, so the next iterate is :math:`u_0 + u`.
@@ -422,91 +351,32 @@ computed elsewhere). Substituting into the bilinear and linear forms, we obtain
 Two additional problems project :math:`C` and :math:`\sigma_0` onto
 piecewise constants. This situation shows up in plasticity and
 other problems where certain quantities need to be computed elsewhere
-(in user-defined functions).  The three forms using the standard
-``FiniteElement`` (linear elements) can then be implemented as
+(in user-defined functions). The three forms using piecewise constant
+elements ``DG`` and ``DGv`` for :math:`C` and :math:`\sigma_0` are
+implemented in ``demo/NonlinearPoissonSplit.py``:
 
-::
+.. literalinclude:: ../../../demo/NonlinearPoissonSplit.py
+   :language: python
+   :start-at: from utils import
 
-  # NonlinearPoisson.py
-  from ufl import *
+``demo/NonlinearPoissonTangent.py``:
 
-  element = FiniteElement("Lagrange", triangle, 1)
-  DG = FiniteElement("Discontinuous Lagrange", triangle, 0)
-  sig = VectorElement("Discontinuous Lagrange", triangle, 0)
+.. literalinclude:: ../../../demo/NonlinearPoissonTangent.py
+   :language: python
+   :start-at: from utils import
 
-  v    = TestFunction(element)
-  u    = TrialFunction(element)
-  u0   = Coefficient(element)
-  C    = Coefficient(DG)
-  sig0 = Coefficient(sig)
-  f    = Coefficient(element)
+and ``demo/NonlinearPoissonGradient.py``:
 
-  a = v.dx(i)*C*u.dx(i)*dx + v.dx(i)*2*u0*u*u0.dx(i)*dx
-  L = v*f*dx - dot(grad(v), sig0)*dx
+.. literalinclude:: ../../../demo/NonlinearPoissonGradient.py
+   :language: python
+   :start-at: from utils import
 
-and
-
-::
-
-  # Tangent.py
-  from ufl import *
-
-  element = FiniteElement("Lagrange", triangle, 1)
-  DG = FiniteElement("Discontinuous Lagrange", triangle, 0)
-
-  v = TestFunction(DG)
-  u = TrialFunction(DG)
-  u0= Coefficient(element)
-
-  a = v*u*dx
-  L = v*(1.0 + u0**2)*dx
-
-and
-
-::
-
-  # Gradient.py
-  from ufl import *
-
-  element = FiniteElement("Lagrange", triangle, 1)
-  DG = VectorElement("Discontinuous Lagrange", triangle, 0)
-
-  v = TestFunction(DG)
-  u = TrialFunction(DG)
-  u0 = Coefficient(element)
-
-  a = dot(v, u)*dx
-  L = dot(v, (1.0 + u0**2)*grad(u0))*dx
-
-The three forms can be implemented using the ``QuadratureElement``
-in a similar fashion in which only the element declaration is different::
-
-  # QE1NonlinearPoisson.py
-  from ufl import *
-
-  element = FiniteElement("Lagrange", triangle, 1)
-  QE = FiniteElement("Quadrature", triangle, 2)
-  sig = VectorElement("Quadrature", triangle, 2)
-
-and
-
-::
-
-  # QE1Tangent.py
-  from ufl import *
-
-  element = FiniteElement("Lagrange", triangle, 1)
-  QE = FiniteElement("Quadrature", triangle, 2)
-
-and
-
-::
-
-  # QE1Gradient.py
-  from ufl import *
-
-  element = FiniteElement("Lagrange", triangle, 1)
-  QE = VectorElement("Quadrature", triangle, 2)
+The three forms can be implemented using quadrature elements
+in a similar fashion in which only the element declaration is different:
+the piecewise constant elements ``DG`` and ``DGv`` are replaced
+by scalar and vector-valued quadrature elements of degree 2, whose degrees
+of freedom are function evaluations at the points of a degree 2 quadrature
+rule.
 
 For piecewise linear :math:`u_0` on affine triangles, a degree 2 rule
 integrates :math:`1+u_0^2` exactly. Each quadrature coefficient must
@@ -532,8 +402,8 @@ Relative residuals for each approach for linear elements::
 However, if quadratic elements are used to interpolate the unknown field :math:`u`,
 the order of all elements in the above forms is increased by 1. This influences
 the convergence rate as seen in the table below. Clearly, using
-the standard ``FiniteElement`` leads to a poor convergence whereas
-the ``QuadratureElement`` still leads to quadratic convergence.
+standard finite elements leads to a poor convergence whereas
+quadrature elements still leads to quadratic convergence.
 
 Relative residuals for each approach for quadratic elements::
 
