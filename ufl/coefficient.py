@@ -42,7 +42,10 @@ class BaseCoefficient(Counted):
         Counted.__init__(self, count, Coefficient)
 
         if not isinstance(function_space, BaseFunctionSpace):
-            raise ValueError("Expecting a FunctionSpace.")
+            raise ValueError(
+                "Expecting a FunctionSpace. "
+                "For a MixedFunctionSpace, create a Coefficient on each sub space."
+            )
 
         # Subclasses provide the slots, since BaseCoefficient is a mixin without any.
         self._ufl_function_space = function_space  # type: ignore[misc]

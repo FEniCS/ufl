@@ -43,7 +43,10 @@ class BaseArgument:
     def __init__(self, function_space, number, part=None):
         """Initialise."""
         if not isinstance(function_space, BaseFunctionSpace):
-            raise ValueError("Expecting a FunctionSpace.")
+            raise ValueError(
+                "Expecting a FunctionSpace. "
+                "For a MixedFunctionSpace, use TestFunctions/TrialFunctions."
+            )
 
         # Subclasses provide the slots, since BaseArgument is a mixin without any.
         self._ufl_function_space = function_space  # type: ignore[misc]
