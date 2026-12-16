@@ -775,11 +775,11 @@ representation (:math:`v_i`, :math:`A_{ij}`) and back.  This is done using
 ``Index`` objects, the indexing operator (``v[i]``) and the function
 ``as_tensor``.  More details on these follow.
 
-In the following descriptions of UFL operator syntax, i-l and p-s are
-assumed to be predefined indices, and unless otherwise specified the name
-v refers to some vector valued expression, and the name A refers to some
-matrix valued expression.  The name C refers to a tensor expression of
-arbitrary rank.
+In the following descriptions of UFL operator syntax, ``i``-``l`` and
+``p``-``s`` are assumed to be predefined indices, and unless otherwise
+specified the name ``v`` refers to some vector valued expression, and the
+name ``A`` refers to some matrix valued expression.  The name ``C``
+refers to a tensor expression of arbitrary rank.
 
 Defining indices
 ----------------
@@ -831,38 +831,39 @@ powerful tool when used to define forms in tensor notation.
 Taking components of tensors
 ----------------------------
 
-Basic fixed indexing of a vector valued expression v or matrix valued
-expression A:
+Basic fixed indexing of a vector valued expression ``v`` or matrix valued
+expression ``A``:
 
 * ``v[0]``: component access, representing the scalar value of the first
-  component of v
+  component of ``v``
 
 * ``A[0,1]``: component access, representing the scalar value of the
-  first row, second column of A
+  first row, second column of ``A``
 
 
 Basic indexing:
 
 * ``v[i]``: component access, representing the scalar value of some
-  component of v
+  component of ``v``
 * ``A[i,j]``: component access, representing the scalar value of some
-  component i,j of A
+  component ``i,j`` of ``A``
 
 More advanced indexing:
 
 * ``A[i,0]``: component access, representing the scalar value of some
-  component i of the first column of A
+  component ``i`` of the first column of ``A``
 
-* ``A[i,:]``: row access, representing some row i of A, i.e. rank(A[i,:]) == 1
+* ``A[i,:]``: row access, representing some row ``i`` of ``A``, i.e.
+  ``rank(A[i,:]) == 1``
 
-* ``A[:,j]``: column access, representing some column j of A,
-  i.e. rank(A[:,j]) == 1
+* ``A[:,j]``: column access, representing some column ``j`` of ``A``,
+  i.e. ``rank(A[:,j]) == 1``
 
-* ``C[...,0]``: subtensor access, representing the subtensor of A with
-  the last axis fixed, e.g., A[...,0] == A[:,0]
+* ``C[...,0]``: subtensor access, representing the subtensor of ``C`` with
+  the last axis fixed, e.g., ``A[...,0] == A[:,0]``
 
-* ``C[j,...]``: subtensor access, representing the subtensor of A with
-  the first axis fixed, e.g., A[j,...] == A[j,:]
+* ``C[j,...]``: subtensor access, representing the subtensor of ``C`` with
+  the first axis fixed, e.g., ``A[j,...] == A[j,:]``
 
 
 Making tensors from components
@@ -972,32 +973,33 @@ arguments without free indices.
 
 * ``sqrt(f)``: square root, :math:`\sqrt{f}`
 
-* ``exp(f)``: exponential of f
+* ``exp(f)``: exponential of ``f``
 
-* ``ln(f)``: natural logarithm of f
+* ``ln(f)``: natural logarithm of ``f``
 
-* ``cos(f)``: cosine of f
+* ``cos(f)``: cosine of ``f``
 
-* ``sin(f)``: sine of f
+* ``sin(f)``: sine of ``f``
 
-* ``tan(f)``: tangent of f
+* ``tan(f)``: tangent of ``f``
 
-* ``cosh(f)``: hyperbolic cosine of f
+* ``cosh(f)``: hyperbolic cosine of ``f``
 
-* ``sinh(f)``: hyperbolic sine of f
+* ``sinh(f)``: hyperbolic sine of ``f``
 
-* ``tanh(f)``: hyperbolic tangent of f
+* ``tanh(f)``: hyperbolic tangent of ``f``
 
-* ``acos(f)``: inverse cosine of f
+* ``acos(f)``: inverse cosine of ``f``
 
-* ``asin(f)``: inverse sine of f
+* ``asin(f)``: inverse sine of ``f``
 
-* ``atan(f)``: inverse tangent of f
+* ``atan(f)``: inverse tangent of ``f``
 
 * ``atan2(y, x)``: polar angle of :math:`(x, y)` in radians, with the quadrant
   determined by the signs of both arguments.
 
-* ``erf(f)``: error function of f, :math:`{2\over\sqrt{\pi}} \int_0^f \exp(-t^2) \mathop{dt}`
+* ``erf(f)``: error function of ``f``,
+  :math:`{2\over\sqrt{\pi}} \int_0^f \exp(-t^2) \mathop{dt}`
 
 * ``bessel_J(nu, f)``: Bessel function of the first kind, :math:`J_\nu(f)`
 
@@ -1039,7 +1041,7 @@ vector, ``diag`` builds a diagonal matrix::
 ``transpose``
 -------------
 
-The transpose of a matrix A can be written as::
+The transpose of a matrix :math:`\mathbf{A}` can be written as::
 
   AT = transpose(A)
   AT = A.T
@@ -1059,8 +1061,8 @@ be used::
 ``tr``
 ------
 
-The trace of a matrix A is the sum of the diagonal entries.  This can
-be written as::
+The trace of a matrix :math:`\mathbf{A}` is the sum of the diagonal
+entries.  This can be written as::
 
   t = tr(A)
   t = A[i,i]
@@ -1074,7 +1076,8 @@ The definition of the trace is
 ``dot``
 -------
 
-The dot product of two tensors a and b can be written::
+The dot product of two tensors :math:`\mathbf{a}` and :math:`\mathbf{b}`
+can be written::
 
   # General tensors
   f = dot(a, b)
@@ -1129,16 +1132,18 @@ An example with a vector and a tensor of rank two
 This is the same as a vector-matrix multiplication.
 
 This generalizes to tensors of arbitrary rank:
-the dot product applies to the last axis of a and the first axis of b.
-The tensor rank of the product is rank(a)+rank(b)-2.
+the dot product applies to the last axis of :math:`\mathbf{a}` and the
+first axis of :math:`\mathbf{b}`. The tensor rank of the product is
+``rank(a) + rank(b) - 2``.
 
 ``inner``
 ---------
 
-The inner product is a contraction over all axes of a and b, that is the
-sum of all component-wise products.  The operands must have exactly the
-same dimensions. UFL conjugates the second operand. For two real
-vectors the result is equivalent to the dot product.
+The inner product is a contraction over all axes of :math:`\mathbf{a}`
+and :math:`\mathbf{b}`, that is the sum of all component-wise products.
+The operands must have exactly the same dimensions. UFL conjugates the
+second operand. For two real vectors the result is equivalent to the dot
+product.
 
 If :math:`\mathbf{A}` and :math:`\mathbf{B}` are rank two tensors and
 :math:`\mathcal{C}` and :math:`\mathcal{D}` are rank 3 tensors
@@ -1171,7 +1176,8 @@ for complex values.
 ``outer``
 ---------
 
-The outer product of two tensors a and b can be written::
+The outer product of two tensors :math:`\mathbf{a}` and :math:`\mathbf{b}`
+can be written::
 
   A = outer(a, b)
 
@@ -1220,7 +1226,7 @@ Note that this operator is only defined for vectors of length three.
 ``det``
 -------
 
-The determinant of a matrix A can be written as
+The determinant of a matrix :math:`\mathbf{A}` can be written as
 
 ::
 
@@ -1229,7 +1235,7 @@ The determinant of a matrix A can be written as
 ``dev``
 -------
 
-The deviatoric part of matrix A can be written as
+The deviatoric part of a matrix :math:`\mathbf{A}` can be written as
 
 ::
 
@@ -1248,7 +1254,7 @@ UFL implements ``dev`` for :math:`d = 2` and :math:`d = 3`.
 ``sym``
 -------
 
-The symmetric part of A can be written as
+The symmetric part of a matrix :math:`\mathbf{A}` can be written as
 
 ::
 
@@ -1263,7 +1269,7 @@ The definition is
 ``skew``
 --------
 
-The skew symmetric part of A can be written as
+The skew symmetric part of a matrix :math:`\mathbf{A}` can be written as
 
 ::
 
@@ -1279,7 +1285,7 @@ The definition is
 ``cofac``
 ---------
 
-The cofactor of a matrix A can be written as
+The cofactor of a matrix :math:`\mathbf{A}` can be written as
 
 ::
 
@@ -1296,7 +1302,7 @@ UFL implements ``cofac`` for square matrices of dimensions 2, 3 and 4.
 ``inv``
 -------
 
-The inverse of matrix A can be written as
+The inverse of a matrix :math:`\mathbf{A}` can be written as
 
 ::
 
@@ -1443,7 +1449,7 @@ In UFL, the following declarations are equivalent::
   dA = div(A)
   dA = A[..., i].dx(i)
 
-for a vector expression v and a tensor expression A.
+for a vector expression ``v`` and a tensor expression ``A``.
 
 Curl and rot
 ------------
@@ -1828,21 +1834,17 @@ values, in particular value shape and free indices.
 Action of a form on a function
 ------------------------------
 
-The action of a bilinear form :math:`a` is defined as
+The action of a form on a coefficient :math:`w` is the duality pairing
+of :math:`w` with the last argument of the form. For a bilinear form
+:math:`a(v, u)` and a linear form :math:`L(v)`,
 
 .. math::
 
-   b(v; w) = a(v, w)
+   \langle a(v, \cdot), w \rangle = a(v, w), \qquad
+   \langle L, w \rangle = L(w).
 
-The action of a linear form :math:`L` is defined as
-
-.. math::
-
-   f(;w) = L(w)
-
-This operation is implemented in UFL simply by replacing the rightmost
-basis function (trial function for `a`, test function for `L`)
-in a ``Form``, and is used like this::
+The action of a bilinear form is therefore a linear form in :math:`v`,
+and the action of a linear form is a functional::
 
   L = action(a, w)
   f = action(L, w)
@@ -1861,16 +1863,18 @@ To give a concrete example, these declarations are equivalent::
   a = inner(grad(u), grad(v))*dx
   L = inner(grad(w), grad(v))*dx
 
-If a is a rank 2 form used to assemble the matrix A, L is a rank 1
-form that can be used to assemble the vector :math:`b = Ax` directly.
+If :math:`a` is a rank 2 form used to assemble the matrix :math:`A`,
+:math:`L` is a rank 1 form that can be used to assemble the vector
+:math:`b = Ax` directly.
 This can be used to define both the form of a matrix and the form of its
 action without code duplication, and for the action of a Jacobi matrix
 computed using derivative.
 
-If L is a rank 1 form used to assemble the vector b, f is a functional
-that can be used to assemble the scalar value :math:`f = b \cdot w`
-directly. This operation is sometimes used in, e.g., error control with L
-being the residual equation and w being the solution to the dual problem.
+If :math:`L` is a rank 1 form used to assemble the vector :math:`b`,
+:math:`f` is a functional that can be used to assemble the scalar value
+:math:`f = b \cdot w` directly. This operation is sometimes used in,
+e.g., error control with :math:`L` being the residual equation and
+:math:`w` being the solution to the dual problem.
 (However, the discrete vector for the assembled residual equation will
 typically be available, so doing the dot product using linear algebra
 would be faster than using this feature.)
