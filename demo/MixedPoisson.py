@@ -37,7 +37,7 @@ from ufl import (
     triangle,
 )
 from ufl.pullback import contravariant_piola, identity_pullback
-from ufl.sobolevspace import HDiv, L2
+from ufl.sobolevspace import L2, HDiv
 
 cell = triangle
 BDM1 = FiniteElement("Brezzi-Douglas-Marini", cell, 1, (2,), contravariant_piola, HDiv)
