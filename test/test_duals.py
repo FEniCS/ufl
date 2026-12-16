@@ -11,8 +11,10 @@ from ufl import (
     Coargument,
     Coefficient,
     Cofunction,
+    Constant,
     FormSum,
     FunctionSpace,
+    Interpolate,
     Matrix,
     Mesh,
     MixedFunctionSpace,
@@ -33,7 +35,7 @@ from ufl.algorithms.ad import expand_derivatives
 from ufl.algorithms.analysis import extract_type
 from ufl.algorithms.restructure_base_form import restructure_base_form
 from ufl.constantvalue import Zero
-from ufl.differentiation import CoefficientDerivative
+from ufl.differentiation import BaseFormDerivative, CoefficientDerivative
 from ufl.domain import extract_domains
 from ufl.duals import is_dual, is_primal
 from ufl.form import Form, ZeroBaseForm
@@ -594,6 +596,31 @@ def test_zero_base_form_mult():
     Zu = Z @ u
     assert Zu == action(Z, u)
     assert action(Zu, u) == ZeroBaseForm(())
+
+
+def test_equals_of_operators_and_zero():
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    V = FunctionSpace(domain, LagrangeElement(triangle, 1))
+    f, g = Coefficient(V), Coefficient(V)
+    assert Interpolate(f, V).equals(Interpolate(f, V))
+    assert not Interpolate(f, V).equals(Interpolate(g, V))
+    v, u = TestFunction(V), TrialFunction(V)
+    assert ZeroBaseForm((v,)).equals(ZeroBaseForm((v,)))
+    assert not ZeroBaseForm((v,)).equals(ZeroBaseForm((v, u)))
+
+
+def test_constant_scales_base_form_derivative():
+    """A constant scales the derivative of a base form from either side."""
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    V = FunctionSpace(domain, LagrangeElement(triangle, 1))
+    f = Coefficient(V)
+    derivative_form = derivative(Cofunction(V.dual()), f)
+    assert isinstance(derivative_form, BaseFormDerivative)
+    k = Constant(domain)
+    for scaled in (k * derivative_form, derivative_form * k):
+        assert isinstance(scaled, FormSum)
+        assert scaled.weights() == [k]
+        assert scaled.components() == [derivative_form]
 
 
 def test_base_form_call():

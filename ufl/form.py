@@ -116,6 +116,11 @@ class BaseForm(metaclass=UFLType):
         self._arguments = None
         self._coefficients = None
 
+    @property
+    def _parent_type(self):
+        """The type whose arithmetic this object follows: ``BaseForm``, or an expression type."""
+        return BaseForm
+
     # --- Accessor interface ---
     def arguments(self):
         """Return all ``Argument`` objects found in form."""
@@ -1002,6 +1007,10 @@ class ZeroBaseForm(BaseForm):
     def __ne__(self, other):
         """Overwrite BaseForm.__neq__ which relies on `equals`."""
         return not self == other
+
+    def equals(self, other):
+        """Check whether the other object is a ZeroBaseForm with equal arguments, or zero."""
+        return self == other
 
     def __eq__(self, other):
         """Check equality."""

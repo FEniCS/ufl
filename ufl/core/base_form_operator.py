@@ -323,6 +323,10 @@ class BaseFormOperator(Operator, BaseForm, Counted):
             return self.empty()
         raise NotImplementedError()
 
+    def equals(self, other):
+        """Check for equality. Unlike for a form, ``==`` is not delayed for an operator."""
+        return self == other
+
     @property
     def _contracts_output(self) -> bool:
         """Whether the dual slot contracts the output, instead of leaving it free."""
