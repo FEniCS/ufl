@@ -105,20 +105,23 @@ for the default rule of degree 4::
 
 UFL passes these options to the form compiler as metadata.
 
+Without an explicit degree, the form compiler can use a degree that UFL
+estimates from the integrand. This estimate can be too large for
+non-polynomial expressions. Where supported, limit it with
+``metadata={"max_quadrature_degree": 8}``.
+
 Integration subdomains
 ~~~~~~~~~~~~~~~~~~~~~~
 
 UFL can infer the mesh from an integrand that refers to a single mesh.
-Supply the mesh explicitly for a literal integrand, for example
-``1*dx(domain=mesh)`` for the volume of the mesh.
+For an integrand without a domain, the mesh must be supplied explicitly,
+for example ``1*dx(domain=mesh)`` for the volume of the mesh.
 
-UFL provides two ways to relate the integration region to the meshes
-in a form. A problem solving environment may support only one of them.
-
-Use ``subdomain_data`` to associate subdomain IDs with mesh entities.
-The problem solving environment determines how to represent and
-interpret these data. In this example, each pair associates an integer
-ID with a set of exterior facets::
+Subdomain IDs can be associated with mesh entities through
+``subdomain_data``. The problem solving environment determines how to
+represent and interpret these data. In this example, each pair
+associates an integer ID with a set of exterior facets, whose format
+depends on the environment::
 
   markers = [(1, facets_1), (2, facets_2)]
   ds_marked = Measure("ds", domain=mesh, subdomain_data=markers)
@@ -132,26 +135,40 @@ The following expressions are equivalent::
   total = v*(ds_marked(1) + ds_marked(2))
 
 The measure constructor also accepts the long name ``"exterior_facet"``
-and a ``subdomain_id`` keyword.
+and a ``subdomain_id`` keyword. For example, this measure is equivalent
+to ``ds_marked(1)``::
 
-When the meshes already encode how they are related, the problem solving
-environment uses this information to match corresponding mesh entities.
-Use ``intersect_measures`` to specify which measure describes the
-integration region on each additional mesh.
+  ds_1 = Measure("exterior_facet", domain=mesh, subdomain_id=1,
+                 subdomain_data=markers)
 
-For example, let ``surface`` be a submesh of the boundary of ``volume``.
-The primary measure ``dx_surface`` integrates over the cells of
-``surface``, each of which corresponds to an exterior facet of
-``volume`` (``ds``). For scalar fields ``p`` on the surface and ``u`` on
-the volume, write::
+Integrals over multiple meshes
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-  dx_surface = Measure("dx", domain=surface,
-                       intersect_measures=(ds(domain=volume),))
-  coupling = p*u*dx_surface
+An integrand can combine functions defined on different meshes. In this
+case, the mesh of the measure must be supplied explicitly. As on a
+single mesh, ``subdomain_data`` can select entities of this mesh.
 
-Select subdomains and set metadata on the primary measure. Each entry
-in ``intersect_measures`` must cover its whole domain and have empty
-metadata and no further intersect measures.
+For example, let ``surface`` be a submesh of the boundary of ``volume``,
+with scalar fields ``p`` on the surface and ``u`` on the volume::
+
+  ds_marked = Measure("ds", domain=volume, subdomain_data=markers)
+  coupling = p*u*ds_marked(1)
+
+This form does not specify how the entities of ``volume`` relate to
+those of ``surface``. Some problem solving environments take a map
+between these entities separately, outside UFL.
+
+Other environments can match the entities when the meshes already encode
+how they are related. The integration region on each additional mesh is
+then specified through ``intersect_measures``. To integrate over the
+cells of ``surface``, one can instead use ``dx(surface)`` as the primary
+measure and ``ds(volume)`` as the intersect measure::
+
+  coupling = p*u*dx(surface, intersect_measures=(ds(volume),))
+
+The subdomain IDs, ``subdomain_data`` and metadata must be set on the
+primary measure. Each entry in ``intersect_measures`` must cover its
+whole domain and have empty metadata and no further intersect measures.
 
 Other integration regions
 -------------------------
@@ -161,10 +178,11 @@ compiler and assembly software.
 
 * ``dP`` integrates over vertices and ``dr`` over ridges (entities of
   codimension two, such as edges in a tetrahedral mesh).
-* On an extruded mesh, ``ds_b``, ``ds_t`` and ``ds_v`` select the bottom,
-  top and vertical exterior facets. Use ``ds_tb`` for ``ds_b + ds_t``.
-  The interior facet measures are ``dS_h`` for horizontal facets and
-  ``dS_v`` for vertical facets.
+* On an extruded mesh, whose cells are represented by
+  :py:class:`TensorProductCell <ufl.TensorProductCell>`, ``ds_b``,
+  ``ds_t`` and ``ds_v`` select the bottom, top and vertical exterior
+  facets. The interior facet measures are ``dS_h`` for horizontal facets
+  and ``dS_v`` for vertical facets.
 
 
 Finite element spaces
@@ -354,9 +372,9 @@ respectively. Their plural forms also split the argument::
 Mixed and dual spaces
 ---------------------
 
-Use ``MixedFunctionSpace`` to form a product space while keeping its
-component spaces separate. For example, given another space
-``Q``, form a block diagonal mass operator::
+A product space can be formed with ``MixedFunctionSpace`` while keeping
+its component spaces separate. For example, given another space ``Q``, a
+block diagonal mass operator can be written as::
 
   Z = MixedFunctionSpace(V, Q)
   v, q = TestFunctions(Z)
@@ -458,7 +476,8 @@ in ``Vstar`` from above, it is equivalent to::
 An ``ExternalOperator`` represents an operator implemented outside UFL,
 acting on its operands and taking values in ``V``::
 
-  N = ExternalOperator(f, g, function_space=V)
+  h = Coefficient(V)
+  N = ExternalOperator(f, h, function_space=V)
 
 The optional multi-index ``derivatives`` counts the derivatives with
 respect to each operand, e.g. ``derivatives=(1, 0)`` denotes the first
@@ -480,19 +499,19 @@ functions and basis functions described above.
 Literals and type conversions
 -----------------------------
 
-UFL converts Python integers, real numbers and complex numbers to
-scalar literals when combining them with expressions. Use ``as_ufl``
-to convert a number explicitly. Conversely, ``float`` and ``complex``
-can evaluate scalar expressions that need no coordinates or coefficient
-values and have no free indices::
+UFL converts Python integers, real numbers and complex numbers to scalar
+literals when combining them with expressions. A number can also be
+converted explicitly with ``as_ufl``. Conversely, ``float`` and
+``complex`` can evaluate scalar expressions that need no coordinates or
+coefficient values and have no free indices::
 
   a = as_ufl(3)
   b = float(a/2)                 # 1.5
   c = complex(a + 2j)            # (3+2j)
 
-Use ``zero()`` for a scalar zero and supply dimensions for a zero
-tensor. For example, ``zero(2, 3)`` and ``zero((2, 3))`` both have
-shape ``(2, 3)``.
+A scalar zero is written as ``zero()``, and a zero tensor is obtained by
+supplying its dimensions. For example, ``zero(2, 3)`` and
+``zero((2, 3))`` both have shape ``(2, 3)``.
 ``Identity(d)`` is the :math:`d\times d` identity matrix, with entries
 :math:`\delta_{ij}`.
 
@@ -518,20 +537,30 @@ All of the following scalar quantities take the mesh as their argument.
 * ``CellVolume`` and ``FacetArea`` give the measures of the current
   cell and facet in their respective dimensions.
 * ``CellDiameter`` is the greatest distance between two points in the
-  cell. For a simplex, ``Circumradius`` is the radius of the sphere
-  through its vertices.
+  cell.
+* ``Circumradius`` is the radius of the sphere through the vertices of
+  an affine simplex. Other cells are not supported.
 * ``MinCellEdgeLength`` and ``MaxCellEdgeLength`` give the shortest and
-  longest cell edge lengths.
+  longest edge lengths of the current cell. ``MinFacetEdgeLength`` and
+  ``MaxFacetEdgeLength`` give those of the current facet.
+
+If the cell is not affine, UFL may leave the other quantities for the
+form compiler to compute.
+
+``FacetNormal``, ``FacetArea``, ``MinFacetEdgeLength`` and
+``MaxFacetEdgeLength`` can only be used in facet integrals, such as
+``ds`` and ``dS``.
 
 Jacobians
 ---------
 
 For a map :math:`x = F(X)` from the reference cell to physical space,
 ``Jacobian(mesh)`` has entries :math:`J_{ij} = \partial x_i/\partial X_j`.
-Use ``JacobianDeterminant(mesh)`` and ``JacobianInverse(mesh)`` for its
-determinant and inverse. For a rectangular Jacobian of full column
-rank, the corresponding measure factor is :math:`\sqrt{\det(J^T J)}`
-and the left inverse is :math:`(J^T J)^{-1}J^T`.
+Its determinant and inverse are given by ``JacobianDeterminant(mesh)``
+and ``JacobianInverse(mesh)``. For a rectangular Jacobian of full column
+rank, these are instead the pseudo-determinant
+:math:`\pm\sqrt{\det(J^T J)}`, with the sign given by the cell
+orientation, and the pseudo-inverse :math:`(J^T J)^{-1}J^T`.
 
 
 Evaluation and substitution
@@ -547,9 +576,9 @@ For a scalar coefficient ``f`` on a two-dimensional mesh::
   fixed = replace(expr, {f: 4.0})
   value = fixed((2.0, 3.0))               # 11.0
 
-``replace`` returns a new symbolic expression that can still be used
-in a form. To evaluate one component of a tensor, supply the component
-indices, for example ``x((2.0, 3.0), component=(1,))``.
+:py:func:`replace <ufl.replace>` returns a new symbolic expression that
+can still be used in a form. To evaluate one component of a tensor,
+supply the component indices, for example ``x((2.0, 3.0), component=(1,))``.
 
 
 Indexing and tensor components
@@ -638,11 +667,11 @@ representation (:math:`v_i`, :math:`A_{ij}`) and back.  This is done using
 ``Index`` objects, the indexing operator (``v[i]``) and the function
 ``as_tensor``.  More details on these follow.
 
-In the following descriptions of UFL operator syntax, i-l and p-s are
-assumed to be predefined indices, and unless otherwise specified the name
-v refers to some vector valued expression, and the name A refers to some
-matrix valued expression.  The name C refers to a tensor expression of
-arbitrary rank.
+In the following descriptions of UFL operator syntax, ``i``-``l`` and
+``p``-``s`` are assumed to be predefined indices, and unless otherwise
+specified the name ``v`` refers to some vector valued expression, and the
+name ``A`` refers to some matrix valued expression.  The name ``C``
+refers to a tensor expression of arbitrary rank.
 
 Defining indices
 ----------------
@@ -694,38 +723,39 @@ powerful tool when used to define forms in tensor notation.
 Taking components of tensors
 ----------------------------
 
-Basic fixed indexing of a vector valued expression v or matrix valued
-expression A:
+Basic fixed indexing of a vector valued expression ``v`` or matrix valued
+expression ``A``:
 
 * ``v[0]``: component access, representing the scalar value of the first
-  component of v
+  component of ``v``
 
 * ``A[0,1]``: component access, representing the scalar value of the
-  first row, second column of A
+  first row, second column of ``A``
 
 
 Basic indexing:
 
 * ``v[i]``: component access, representing the scalar value of some
-  component of v
+  component of ``v``
 * ``A[i,j]``: component access, representing the scalar value of some
-  component i,j of A
+  component ``i,j`` of ``A``
 
 More advanced indexing:
 
 * ``A[i,0]``: component access, representing the scalar value of some
-  component i of the first column of A
+  component ``i`` of the first column of ``A``
 
-* ``A[i,:]``: row access, representing some row i of A, i.e. rank(A[i,:]) == 1
+* ``A[i,:]``: row access, representing some row ``i`` of ``A``, i.e.
+  ``rank(A[i,:]) == 1``
 
-* ``A[:,j]``: column access, representing some column j of A,
-  i.e. rank(A[:,j]) == 1
+* ``A[:,j]``: column access, representing some column ``j`` of ``A``,
+  i.e. ``rank(A[:,j]) == 1``
 
-* ``C[...,0]``: subtensor access, representing the subtensor of A with
-  the last axis fixed, e.g., A[...,0] == A[:,0]
+* ``C[...,0]``: subtensor access, representing the subtensor of ``C`` with
+  the last axis fixed, e.g., ``A[...,0] == A[:,0]``
 
-* ``C[j,...]``: subtensor access, representing the subtensor of A with
-  the first axis fixed, e.g., A[j,...] == A[j,:]
+* ``C[j,...]``: subtensor access, representing the subtensor of ``C`` with
+  the first axis fixed, e.g., ``A[j,...] == A[j,:]``
 
 
 Making tensors from components
@@ -835,32 +865,33 @@ arguments without free indices.
 
 * ``sqrt(f)``: square root, :math:`\sqrt{f}`
 
-* ``exp(f)``: exponential of f
+* ``exp(f)``: exponential of ``f``
 
-* ``ln(f)``: natural logarithm of f
+* ``ln(f)``: natural logarithm of ``f``
 
-* ``cos(f)``: cosine of f
+* ``cos(f)``: cosine of ``f``
 
-* ``sin(f)``: sine of f
+* ``sin(f)``: sine of ``f``
 
-* ``tan(f)``: tangent of f
+* ``tan(f)``: tangent of ``f``
 
-* ``cosh(f)``: hyperbolic cosine of f
+* ``cosh(f)``: hyperbolic cosine of ``f``
 
-* ``sinh(f)``: hyperbolic sine of f
+* ``sinh(f)``: hyperbolic sine of ``f``
 
-* ``tanh(f)``: hyperbolic tangent of f
+* ``tanh(f)``: hyperbolic tangent of ``f``
 
-* ``acos(f)``: inverse cosine of f
+* ``acos(f)``: inverse cosine of ``f``
 
-* ``asin(f)``: inverse sine of f
+* ``asin(f)``: inverse sine of ``f``
 
-* ``atan(f)``: inverse tangent of f
+* ``atan(f)``: inverse tangent of ``f``
 
 * ``atan2(y, x)``: polar angle of :math:`(x, y)` in radians, with the quadrant
   determined by the signs of both arguments.
 
-* ``erf(f)``: error function of f, :math:`{2\over\sqrt{\pi}} \int_0^f \exp(-t^2) \mathop{dt}`
+* ``erf(f)``: error function of ``f``,
+  :math:`{2\over\sqrt{\pi}} \int_0^f \exp(-t^2) \mathop{dt}`
 
 * ``bessel_J(nu, f)``: Bessel function of the first kind, :math:`J_\nu(f)`
 
@@ -902,7 +933,7 @@ vector, ``diag`` builds a diagonal matrix::
 ``transpose``
 -------------
 
-The transpose of a matrix A can be written as::
+The transpose of a matrix :math:`\mathbf{A}` can be written as::
 
   AT = transpose(A)
   AT = A.T
@@ -922,8 +953,8 @@ be used::
 ``tr``
 ------
 
-The trace of a matrix A is the sum of the diagonal entries.  This can
-be written as::
+The trace of a matrix :math:`\mathbf{A}` is the sum of the diagonal
+entries.  This can be written as::
 
   t = tr(A)
   t = A[i,i]
@@ -937,7 +968,8 @@ The definition of the trace is
 ``dot``
 -------
 
-The dot product of two tensors a and b can be written::
+The dot product of two tensors :math:`\mathbf{a}` and :math:`\mathbf{b}`
+can be written::
 
   # General tensors
   f = dot(a, b)
@@ -992,16 +1024,18 @@ An example with a vector and a tensor of rank two
 This is the same as a vector-matrix multiplication.
 
 This generalizes to tensors of arbitrary rank:
-the dot product applies to the last axis of a and the first axis of b.
-The tensor rank of the product is rank(a)+rank(b)-2.
+the dot product applies to the last axis of :math:`\mathbf{a}` and the
+first axis of :math:`\mathbf{b}`. The tensor rank of the product is
+``rank(a) + rank(b) - 2``.
 
 ``inner``
 ---------
 
-The inner product is a contraction over all axes of a and b, that is the
-sum of all component-wise products.  The operands must have exactly the
-same dimensions. UFL conjugates the second operand. For two real
-vectors the result is equivalent to the dot product.
+The inner product is a contraction over all axes of :math:`\mathbf{a}`
+and :math:`\mathbf{b}`, that is the sum of all component-wise products.
+The operands must have exactly the same dimensions. UFL conjugates the
+second operand. For two real vectors the result is equivalent to the dot
+product.
 
 If :math:`\mathbf{A}` and :math:`\mathbf{B}` are rank two tensors and
 :math:`\mathcal{C}` and :math:`\mathcal{D}` are rank 3 tensors
@@ -1034,7 +1068,8 @@ for complex values.
 ``outer``
 ---------
 
-The outer product of two tensors a and b can be written::
+The outer product of two tensors :math:`\mathbf{a}` and :math:`\mathbf{b}`
+can be written::
 
   A = outer(a, b)
 
@@ -1083,7 +1118,7 @@ Note that this operator is only defined for vectors of length three.
 ``det``
 -------
 
-The determinant of a matrix A can be written as
+The determinant of a matrix :math:`\mathbf{A}` can be written as
 
 ::
 
@@ -1092,7 +1127,7 @@ The determinant of a matrix A can be written as
 ``dev``
 -------
 
-The deviatoric part of matrix A can be written as
+The deviatoric part of a matrix :math:`\mathbf{A}` can be written as
 
 ::
 
@@ -1111,7 +1146,7 @@ UFL implements ``dev`` for :math:`d = 2` and :math:`d = 3`.
 ``sym``
 -------
 
-The symmetric part of A can be written as
+The symmetric part of a matrix :math:`\mathbf{A}` can be written as
 
 ::
 
@@ -1126,7 +1161,7 @@ The definition is
 ``skew``
 --------
 
-The skew symmetric part of A can be written as
+The skew symmetric part of a matrix :math:`\mathbf{A}` can be written as
 
 ::
 
@@ -1142,7 +1177,7 @@ The definition is
 ``cofac``
 ---------
 
-The cofactor of a matrix A can be written as
+The cofactor of a matrix :math:`\mathbf{A}` can be written as
 
 ::
 
@@ -1159,7 +1194,7 @@ UFL implements ``cofac`` for square matrices of dimensions 2, 3 and 4.
 ``inv``
 -------
 
-The inverse of matrix A can be written as
+The inverse of a matrix :math:`\mathbf{A}` can be written as
 
 ::
 
@@ -1306,7 +1341,7 @@ In UFL, the following declarations are equivalent::
   dA = div(A)
   dA = A[..., i].dx(i)
 
-for a vector expression v and a tensor expression A.
+for a vector expression ``v`` and a tensor expression ``A``.
 
 Curl and rot
 ------------
@@ -1518,10 +1553,10 @@ Conditions
 * ``lt(a, b)`` is equivalent to ``a < b``
 * ``gt(a, b)`` is equivalent to ``a > b``
 
-Combine symbolic conditions with ``And``, ``Or`` and ``Not``.
-Python's ``and``, ``or`` and ``not`` attempt to evaluate truth values
-immediately. For a real scalar field ``f``, the following conditions
-describe complementary regions::
+Symbolic conditions can be combined with ``And``, ``Or`` and ``Not``.
+Python's ``and``, ``or`` and ``not`` raise an error on UFL conditions.
+For a real scalar field ``f``, the following conditions describe
+complementary regions::
 
   inside = And(ge(f, 0), le(f, 1))
   outside = Or(lt(f, 0), gt(f, 1))
@@ -1560,7 +1595,9 @@ Complex values
 ==============
 
 The form compiler determines whether form arguments, coefficients and
-constants take real or complex values.
+constants take real or complex values. When the form compiler requests
+complex mode, UFL checks that the test function is conjugated and the
+trial function is not.
 
 Complex operators
 -----------------
@@ -1572,10 +1609,11 @@ Complex operators
 Sesquilinearity
 ---------------
 
-``inner(a, b)`` conjugates its second operand, ``outer(a, b)``
-conjugates its first and ``dot(a, b)`` conjugates neither. Conjugating
-the second operand of ``inner`` is the usual convention in mathematics
-but the reverse of the usual convention in physics. A complex
+:py:func:`inner(a, b) <ufl.inner>` conjugates its second operand,
+:py:func:`outer(a, b) <ufl.outer>` conjugates its first and
+:py:func:`dot(a, b) <ufl.dot>` conjugates neither. Conjugating the
+second operand of ``inner`` is the usual convention in mathematics but
+the reverse of the usual convention in physics. A complex
 form must be conjugate-linear in the test function (argument 0)
 and linear in the trial function (argument 1). For scalar fields::
 
@@ -1595,9 +1633,19 @@ For a real perturbation parameter :math:`t`, differentiating
 Similarly, UFL propagates ``real`` and ``imag`` to the direction
 when differentiating. For example, the directional derivative of
 :math:`w\overline w` is :math:`h\overline w + w\overline h`.
-This is only real-linear in :math:`h`. If ``h`` is a trial function,
-the conjugated term violates the complex form convention. One can
-formulate such problems using separate real and imaginary unknowns.
+This is only real-linear in :math:`h`. If ``h`` is a test or trial
+function, the two terms violate the complex form convention.
+
+To differentiate a functional that does not conjugate ``w``, pass the
+conjugated test function as the direction. For example,
+``derivative(w**3*dx, w, conj(v))`` evaluates to
+``3*inner(w**2, v)*dx``.
+
+For ``inner(w, w)*dx``, neither ``v`` nor ``conj(v)`` gives a valid
+complex form. Instead, ``2*inner(w, v)*dx`` can be written by hand. Its
+real part is the derivative in the direction ``v``. Alternatively, one
+can avoid the complex differentiation issue by reformulating the problem
+with separate real and imaginary unknowns.
 
 Complex values and conditionals
 -------------------------------
@@ -1630,8 +1678,9 @@ Form algebra and equations
 --------------------------
 
 ``BaseForm`` is the common interface for integral forms (``Form``)
-and other objects with form arguments. For example, ``Matrix(V, V)``
-represents an assembled operator with row and column spaces ``V``.
+and other objects with form arguments. For example, ``Matrix(V, Q)``
+represents an assembled operator with row space ``V`` and column space
+``Q``.
 UFL can represent a weighted sum of different form objects as a
 ``FormSum``, an application as an ``Action`` and a Hermitian transpose
 as an ``Adjoint``. A ``ZeroBaseForm`` retains the arguments of a
@@ -1678,21 +1727,17 @@ values, in particular value shape and free indices.
 Action of a form on a function
 ------------------------------
 
-The action of a bilinear form :math:`a` is defined as
+The action of a form on a coefficient :math:`w` is the duality pairing
+of :math:`w` with the last argument of the form. For a bilinear form
+:math:`a(v, u)` and a linear form :math:`L(v)`,
 
 .. math::
 
-   b(v; w) = a(v, w)
+   \langle a(v, \cdot), w \rangle = a(v, w), \qquad
+   \langle L, w \rangle = L(w).
 
-The action of a linear form :math:`L` is defined as
-
-.. math::
-
-   f(;w) = L(w)
-
-This operation is implemented in UFL simply by replacing the rightmost
-basis function (trial function for `a`, test function for `L`)
-in a ``Form``, and is used like this::
+The action of a bilinear form is therefore a linear form in :math:`v`,
+and the action of a linear form is a functional::
 
   L = action(a, w)
   f = action(L, w)
@@ -1711,16 +1756,18 @@ To give a concrete example, these declarations are equivalent::
   a = inner(grad(u), grad(v))*dx
   L = inner(grad(w), grad(v))*dx
 
-If a is a rank 2 form used to assemble the matrix A, L is a rank 1
-form that can be used to assemble the vector :math:`b = Ax` directly.
+If :math:`a` is a rank 2 form used to assemble the matrix :math:`A`,
+:math:`L` is a rank 1 form that can be used to assemble the vector
+:math:`b = Ax` directly.
 This can be used to define both the form of a matrix and the form of its
 action without code duplication, and for the action of a Jacobi matrix
 computed using derivative.
 
-If L is a rank 1 form used to assemble the vector b, f is a functional
-that can be used to assemble the scalar value :math:`f = b \cdot w`
-directly. This operation is sometimes used in, e.g., error control with L
-being the residual equation and w being the solution to the dual problem.
+If :math:`L` is a rank 1 form used to assemble the vector :math:`b`,
+:math:`f` is a functional that can be used to assemble the scalar value
+:math:`f = b \cdot w` directly. This operation is sometimes used in,
+e.g., error control with :math:`L` being the residual equation and
+:math:`w` being the solution to the dual problem.
 (However, the discrete vector for the assembled residual equation will
 typically be available, so doing the dot product using linear algebra
 would be faster than using this feature.)
@@ -1796,7 +1843,8 @@ is equivalent to
   L = v*w*dx - k*dot(grad(v), 0.5*grad(w))*dx
 
 
-Use ``system(F)`` to obtain ``(lhs(F), rhs(F))`` in one call::
+Both sides ``(lhs(F), rhs(F))`` can be obtained in one call with
+``system(F)``::
 
   a, L = system(F)
 
