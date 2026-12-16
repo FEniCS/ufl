@@ -7,6 +7,7 @@
 #
 # Modified by Massimiliano Leoni, 2016
 
+import warnings
 from inspect import signature
 
 from ufl.core.ufl_type import registry, ufl_handler_names
@@ -43,12 +44,20 @@ class MultiFunction:
     ``__call__``
     operator via typecode based lookup of the handler function bound to the
     algorithm object. Of course Python's function call overhead still applies.
+
+    .. deprecated:: 2027.1.0
+        Use :class:`ufl.corealg.dag_traverser.DAGTraverser` instead.
     """
 
     _handlers_cache: dict[type, tuple[list[str], bool]] = {}
 
     def __init__(self):
         """Initialise."""
+        warnings.warn(
+            "MultiFunction is deprecated, use ufl.corealg.dag_traverser.DAGTraverser instead.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
         self._update_handlers()
 
         # Create cache for memoized_handler

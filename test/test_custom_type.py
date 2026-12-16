@@ -91,7 +91,9 @@ def test_unregistered_subclass_is_transparent():
     domain = Mesh(LagrangeElement(triangle, 1, (2,)))
     assert PlainConstant._ufl_typecode_ == Constant._ufl_typecode_
     assert PlainConstant._ufl_handler_name_ == "constant"
-    assert ConstantDispatch()(PlainConstant(domain)) == "constant"
+    with pytest.warns(DeprecationWarning, match="MultiFunction is deprecated"):
+        dispatch = ConstantDispatch()
+    assert dispatch(PlainConstant(domain)) == "constant"
 
 
 def test_registered_subclass_dispatch():
@@ -101,7 +103,8 @@ def test_registered_subclass_dispatch():
     assert ParenthesizedConstant._ufl_handler_name_ == "parenthesized_constant"
     assert RenamedConstant._ufl_handler_name_ == "renamed_constant_handler"
 
-    dispatch = ConstantDispatch()
+    with pytest.warns(DeprecationWarning, match="MultiFunction is deprecated"):
+        dispatch = ConstantDispatch()
     assert dispatch(Constant(domain)) == "constant"
     assert dispatch(ParenthesizedConstant(domain)) == "parenthesized"
     assert dispatch(RenamedConstant(domain)) == "renamed"
