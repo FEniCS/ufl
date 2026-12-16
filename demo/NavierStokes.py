@@ -45,4 +45,4 @@ u = TrialFunction(space)
 w = Coefficient(space)
 
 Du = grad(u)
-a = dot(dot(w, Du), v) * dx
+a = dot(dot(Du, w), v) * dx
