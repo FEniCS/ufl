@@ -78,8 +78,8 @@ class Adjoint(BaseForm):
         self._repr = f"Adjoint({self._form!r})"
 
     def ufl_function_spaces(self):
-        """Get the tuple of function spaces of the arguments of the underlying form."""
-        return tuple(argument.ufl_function_space() for argument in self._form.arguments())
+        """Get the tuple of function spaces of the arguments of the adjoint."""
+        return tuple(argument.ufl_function_space() for argument in self.arguments())
 
     def form(self):
         """Return the form."""

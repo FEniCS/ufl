@@ -641,5 +641,5 @@ def test_base_form_function_spaces():
     for form in (A, a):
         assert Action(form, f).ufl_function_spaces() == (V,)
         assert Action(form, Interpolate(f, Q)).ufl_function_spaces() == (V,)
-        assert Adjoint(form).ufl_function_spaces() == (V, Q)
+        assert Adjoint(form).ufl_function_spaces() == (Q, V)
     assert Action(A, Matrix(Q.dual(), V)).ufl_function_spaces() == (V, V)
