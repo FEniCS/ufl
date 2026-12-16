@@ -36,7 +36,7 @@ class LabeledConstant(Constant):
         return self._label
 
 
-def test():
+def test_labeled_constant():
     domain = Mesh(LagrangeElement(triangle, 1, (2,)))
     a = LabeledConstant(domain, label="a")
     b = LabeledConstant(domain, label="b")
@@ -66,7 +66,7 @@ class PlainConstant(Constant):
     """Not registered, so UFL treats it as a Constant."""
 
 
-@ufl_type()
+@ufl_type
 class ParenthesizedConstant(Constant):
     pass
 
