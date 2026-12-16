@@ -7,6 +7,8 @@
 #
 # Modified by Nacime Bouziani, 2021-2022.
 
+from itertools import chain
+
 from ufl import matrix  # noqa 401
 from ufl.algebra import Sum
 from ufl.argument import Argument, Coargument
@@ -14,7 +16,7 @@ from ufl.coefficient import BaseCoefficient, Coefficient
 from ufl.constantvalue import Zero
 from ufl.core.ufl_type import ufl_type
 from ufl.differentiation import CoefficientDerivative
-from ufl.form import BaseForm, ZeroBaseForm, _operand_domains
+from ufl.form import BaseForm, ZeroBaseForm
 
 # --- The Action class represents the action of a numerical object that needs
 #     to be computed at assembly time ---
@@ -119,7 +121,17 @@ class Action(BaseForm):
 
     def _analyze_domains(self):
         """Analyze which domains can be found in Action."""
-        self._domains = _operand_domains(self.ufl_operands)
+        from ufl.domain import extract_domains, join_domains, sort_domains
+
+        # Collect unique domains, an operand can also be an Expr
+        self._domains = sort_domains(
+            join_domains(
+                chain.from_iterable(
+                    e.ufl_domains() if isinstance(e, BaseForm) else extract_domains(e)
+                    for e in self.ufl_operands
+                )
+            )
+        )
 
     def ufl_domains(self):
         """Return all domains found in the base form."""

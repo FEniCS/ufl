@@ -10,7 +10,7 @@
 
 from ufl.argument import Coargument
 from ufl.core.ufl_type import ufl_type
-from ufl.form import BaseForm, ZeroBaseForm, _operand_domains
+from ufl.form import BaseForm, ZeroBaseForm
 
 # --- The Adjoint class represents the adjoint of a numerical object that
 #     needs to be computed at assembly time ---
@@ -94,7 +94,10 @@ class Adjoint(BaseForm):
 
     def _analyze_domains(self):
         """Analyze which domains can be found in Adjoint."""
-        self._domains = _operand_domains(self.ufl_operands)
+        from ufl.domain import join_domains, sort_domains
+
+        # Collect unique domains
+        self._domains = sort_domains(join_domains(self._form.ufl_domains()))
 
     def ufl_domains(self):
         """Return all domains found in the base form."""
