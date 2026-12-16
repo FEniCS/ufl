@@ -71,6 +71,13 @@ def test_directional_space_relations():
     assert H0dx0dy == L2
     assert H1dx1dy == H1
     assert H2dx2dy == H2
+    assert H000 == L2
+    assert H000 != H0dx0dy
+    assert H1dz < H000
+    assert H1dh < H000
+    assert H2dhH1dz < H000
+    assert not H000 <= H1
+    assert not H000 <= HDiv
     assert H1dx1dy <= HDiv
     assert H1dx1dy <= HCurl
     assert H2dx2dy <= H1dx1dy
