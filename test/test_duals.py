@@ -13,6 +13,7 @@ from ufl import (
     Cofunction,
     FormSum,
     FunctionSpace,
+    Interpolate,
     Matrix,
     Mesh,
     MixedFunctionSpace,
@@ -33,7 +34,7 @@ from ufl.algorithms.ad import expand_derivatives
 from ufl.algorithms.analysis import extract_type
 from ufl.algorithms.restructure_base_form import restructure_base_form
 from ufl.constantvalue import Zero
-from ufl.differentiation import CoefficientDerivative
+from ufl.differentiation import BaseFormDerivative, CoefficientDerivative
 from ufl.domain import extract_domains
 from ufl.duals import is_dual, is_primal
 from ufl.form import Form, ZeroBaseForm
@@ -605,3 +606,40 @@ def test_base_form_call():
     f = Coefficient(V)
     c = Cofunction(V.dual())
     assert c(f) == action(c, f)
+
+
+def test_base_form_domains():
+    """The domains of every base form are a sorted tuple."""
+    mesh0, mesh1 = (Mesh(LagrangeElement(triangle, 1, (2,))) for _ in range(2))
+    V0, V1 = (FunctionSpace(mesh, LagrangeElement(triangle, 1)) for mesh in (mesh0, mesh1))
+    A = Matrix(V1, V0)
+    f = Coefficient(V0)
+    c = Cofunction(V0.dual())
+
+    for form in (A, Adjoint(A), Action(A, f), Action(A, f + f), FormSum((A, 1), (A, 2))):
+        assert form.ufl_domains() == (mesh0, mesh1)
+    for form in (c, Coargument(V0.dual(), 0), Interpolate(f, V0), ZeroBaseForm((Argument(V0, 0),))):
+        assert form.ufl_domains() == (mesh0,)
+
+    # The direction of a derivative can bring in another domain
+    for direction, domains in [(Coefficient(V0), (mesh0,)), (Coefficient(V1), (mesh0, mesh1))]:
+        dc = derivative(c, f, direction)
+        assert isinstance(dc, BaseFormDerivative)
+        assert dc.ufl_domains() == domains
+        assert (2 * dc).ufl_domains() == domains
+
+
+def test_base_form_function_spaces():
+    """The function spaces are those of the arguments, whatever the operands are."""
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    V = FunctionSpace(domain, LagrangeElement(triangle, 1))
+    Q = FunctionSpace(domain, LagrangeElement(triangle, 2))
+    a = TrialFunction(Q) * TestFunction(V) * dx
+    f = Coefficient(Q)
+    A = Matrix(V, Q)
+
+    for form in (A, a):
+        assert Action(form, f).ufl_function_spaces() == (V,)
+        assert Action(form, Interpolate(f, Q)).ufl_function_spaces() == (V,)
+        assert Adjoint(form).ufl_function_spaces() == (V, Q)
+    assert Action(A, Matrix(Q.dual(), V)).ufl_function_spaces() == (V, V)

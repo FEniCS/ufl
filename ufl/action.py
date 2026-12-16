@@ -7,8 +7,6 @@
 #
 # Modified by Nacime Bouziani, 2021-2022.
 
-from itertools import chain
-
 from ufl import matrix  # noqa 401
 from ufl.algebra import Sum
 from ufl.argument import Argument, Coargument
@@ -16,7 +14,7 @@ from ufl.coefficient import BaseCoefficient, Coefficient
 from ufl.constantvalue import Zero
 from ufl.core.ufl_type import ufl_type
 from ufl.differentiation import CoefficientDerivative
-from ufl.form import BaseForm, Form, ZeroBaseForm
+from ufl.form import BaseForm, ZeroBaseForm, _operand_domains
 
 # --- The Action class represents the action of a numerical object that needs
 #     to be computed at assembly time ---
@@ -100,11 +98,8 @@ class Action(BaseForm):
         self._initialised = True
 
     def ufl_function_spaces(self):
-        """Get the tuple of function spaces of the underlying form."""
-        if isinstance(self._right, Form):
-            return self._left.ufl_function_spaces()[:-1] + self._right.ufl_function_spaces()[1:]
-        elif isinstance(self._right, Coefficient):
-            return self._left.ufl_function_spaces()[:-1]
+        """Get the tuple of function spaces of the arguments of the action."""
+        return tuple(argument.ufl_function_space() for argument in self.arguments())
 
     def left(self):
         """Get left."""
@@ -124,12 +119,7 @@ class Action(BaseForm):
 
     def _analyze_domains(self):
         """Analyze which domains can be found in Action."""
-        from ufl.domain import join_domains
-
-        # Collect domains
-        self._domains = join_domains(
-            chain.from_iterable(e.ufl_domains() for e in self.ufl_operands)
-        )
+        self._domains = _operand_domains(self.ufl_operands)
 
     def ufl_domains(self):
         """Return all domains found in the base form."""

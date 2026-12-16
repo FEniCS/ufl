@@ -39,6 +39,19 @@ __all_classes__ = ["Form", "BaseForm", "ZeroBaseForm"]
 # --- The Form class, representing a complete variational form or functional ---
 
 
+def _operand_domains(operands):
+    """Return the sorted unique domains of the operands of a base form."""
+    from ufl.domain import extract_domains, join_domains
+
+    return sort_domains(
+        join_domains(
+            chain.from_iterable(
+                e.ufl_domains() if isinstance(e, BaseForm) else extract_domains(e) for e in operands
+            )
+        )
+    )
+
+
 def _sorted_integrals(integrals: typing.Iterable[Integral]) -> tuple[Integral, ...]:
     """Sort integrals for a stable signature computation.
 

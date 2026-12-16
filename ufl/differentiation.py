@@ -20,7 +20,7 @@ from ufl.core.ufl_type import ufl_type
 from ufl.domain import extract_unique_domain, find_geometric_dimension
 from ufl.exprcontainers import ExprList, ExprMapping
 from ufl.exprequals import expr_equals
-from ufl.form import BaseForm
+from ufl.form import BaseForm, _operand_domains
 from ufl.precedence import parstr
 from ufl.utils.counted import Counted
 from ufl.variable import Variable
@@ -102,6 +102,7 @@ class BaseFormDerivative(CoefficientDerivative, BaseForm):
             self, base_form, coefficients, arguments, coefficient_derivatives
         )
         BaseForm.__init__(self)
+        self._domains = None
 
     # The derivative of a BaseForm is a BaseForm, not an Expr.
     __eq__ = BaseForm.__eq__
@@ -113,6 +114,16 @@ class BaseFormDerivative(CoefficientDerivative, BaseForm):
     __neg__ = BaseForm.__neg__
     __mul__ = BaseForm.__mul__
     __rmul__ = BaseForm.__rmul__
+
+    def _analyze_domains(self):
+        """Collect the domains of the corresponding BaseForm and of the derivative direction."""
+        self._domains = _operand_domains(self.ufl_operands)
+
+    def ufl_domains(self):
+        """Return all domains found in the base form."""
+        if self._domains is None:
+            self._analyze_domains()
+        return self._domains
 
     def _analyze_form_arguments(self):
         """Collect the arguments of the corresponding BaseForm."""
