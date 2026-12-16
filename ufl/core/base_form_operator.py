@@ -14,7 +14,6 @@ ExternalOperator or Interpolate.
 # Modified by Nacime Bouziani, 2021-2022
 
 from collections import OrderedDict
-from itertools import chain
 from numbers import Number
 
 from ufl.argument import Argument, Coargument
@@ -22,7 +21,7 @@ from ufl.constantvalue import as_ufl
 from ufl.core.expr import Expr
 from ufl.core.operator import Operator
 from ufl.core.ufl_type import ufl_type
-from ufl.form import BaseForm
+from ufl.form import BaseForm, _operand_domains
 from ufl.functionspace import AbstractFunctionSpace
 from ufl.utils.counted import Counted
 
@@ -208,23 +207,7 @@ class BaseFormOperator(Operator, BaseForm, Counted):
 
     def _analyze_domains(self) -> None:
         """Analyze domains in the operands and the argument slots."""
-        from ufl.domain import extract_domains, join_domains, sort_domains
-
-        def extract(expression):
-            if isinstance(expression, BaseForm):
-                return expression.ufl_domains()
-            return extract_domains(expression)
-
-        expressions = (*self.ufl_operands, *self.argument_slots())
-        self._domains = sort_domains(
-            join_domains(list(chain.from_iterable(extract(e) for e in expressions)))
-        )
-
-    def ufl_domains(self):
-        """Return all domains found in the operands and the argument slots."""
-        if self._domains is None:
-            self._analyze_domains()
-        return self._domains
+        self._domains = _operand_domains((*self.ufl_operands, *self.argument_slots()))
 
     def coefficients(self):
         """Return all BaseCoefficient objects found in base form operator."""
@@ -232,7 +215,7 @@ class BaseFormOperator(Operator, BaseForm, Counted):
             self._analyze_form_arguments()
         return self._coefficients
 
-    def _analyze_form_arguments(self):
+    def _analyze_form_arguments(self) -> None:
         """Analyze which Argument and Coefficient objects can be found in the base form."""
         from ufl.algorithms.analysis import extract_coefficients, extract_type
 
@@ -322,6 +305,10 @@ class BaseFormOperator(Operator, BaseForm, Counted):
         if isinstance(other, Number) and other == 0:  # type: ignore[comparison-overlap]
             return self.empty()
         raise NotImplementedError()
+
+    def equals(self, other: object) -> bool:
+        """Check for equality. Unlike for a form, ``==`` is not delayed for an operator."""
+        return self == other
 
     @property
     def _contracts_output(self) -> bool:

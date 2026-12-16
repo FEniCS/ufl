@@ -1,16 +1,19 @@
 __authors__ = "Cecile Daversin Catty"
 __date__ = "2019-03-26 -- 2019-03-26"
 
+import pytest
 from utils import LagrangeElement
 
 from ufl import (
     Argument,
     Coefficient,
+    Coefficients,
     Constant,
     FunctionSpace,
     Measure,
     Mesh,
     MixedFunctionSpace,
+    TestFunction,
     TestFunctions,
     TrialFunctions,
     action,
@@ -268,3 +271,38 @@ def test_adjoint_mixed_reordered_arguments():
     for i in range(2):
         for j in range(2):
             assert ref_adj[i][j] == blocked_adj[i][j]
+
+
+def test_mixed_function_space_domains():
+    """The domains of a mixed space are a sorted tuple, like those of any other space."""
+    mesh0, mesh1 = (Mesh(LagrangeElement(triangle, 1, (2,))) for _ in range(2))
+    V0, V1 = (FunctionSpace(mesh, LagrangeElement(triangle, 1)) for mesh in (mesh0, mesh1))
+
+    shared = MixedFunctionSpace(V0, V0.dual())
+    assert shared.ufl_domains() == (mesh0,)
+    assert shared.ufl_domain() == mesh0
+    assert Measure("dx", domain=shared).ufl_domain() == mesh0
+
+    different = MixedFunctionSpace(V1, V0)
+    assert different.ufl_domains() == (mesh0, mesh1)
+    with pytest.raises(ValueError, match="multiple domains"):
+        different.ufl_domain()
+
+    free = MixedFunctionSpace(FunctionSpace(None, LagrangeElement(triangle, 0)))
+    assert free.ufl_domains() == ()
+    assert free.ufl_domain() is None
+
+
+def test_functions_in_mixed_function_space():
+    """A single function cannot be in a MixedFunctionSpace, but one per sub space can."""
+    mesh = Mesh(LagrangeElement(triangle, 1, (2,)))
+    V = FunctionSpace(mesh, LagrangeElement(triangle, 1))
+    Q = FunctionSpace(mesh, LagrangeElement(triangle, 2))
+    W = MixedFunctionSpace(V, Q.dual())
+
+    with pytest.raises(ValueError, match="use TestFunctions/TrialFunctions"):
+        TestFunction(W)
+    with pytest.raises(ValueError, match="use Coefficients"):
+        Coefficient(W)
+
+    assert [f.ufl_function_space() for f in Coefficients(W)] == [V, Q.dual()]

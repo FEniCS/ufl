@@ -14,6 +14,7 @@
 from ufl.argument import Argument
 from ufl.core.terminal import FormArgument
 from ufl.core.ufl_type import ufl_type
+from ufl.domain import AbstractDomain
 from ufl.duals import is_dual, is_primal
 from ufl.form import BaseForm
 from ufl.functionspace import BaseFunctionSpace, MixedFunctionSpace
@@ -43,8 +44,7 @@ class BaseCoefficient(Counted):
 
         if not isinstance(function_space, BaseFunctionSpace):
             raise ValueError(
-                "Expecting a FunctionSpace. "
-                "For a MixedFunctionSpace, create a Coefficient on each sub space."
+                "Expecting a FunctionSpace. For a MixedFunctionSpace, use Coefficients."
             )
 
         # Subclasses provide the slots, since BaseCoefficient is a mixin without any.
@@ -58,7 +58,7 @@ class BaseCoefficient(Counted):
         """Return the associated UFL shape."""
         return self._ufl_shape
 
-    def ufl_function_space(self):
+    def ufl_function_space(self) -> BaseFunctionSpace:
         """Get the function space of this coefficient."""
         return self._ufl_function_space
 
@@ -74,7 +74,7 @@ class BaseCoefficient(Counted):
         """Return whether this expression is spatially constant over each cell."""
         return self.ufl_element().is_cellwise_constant()
 
-    def ufl_domains(self):
+    def ufl_domains(self) -> tuple[AbstractDomain, ...]:
         """Return tuple of domains related to this terminal object."""
         return self._ufl_function_space.ufl_domains()
 
@@ -144,7 +144,7 @@ class Cofunction(BaseCoefficient, BaseForm):
         self._hash = None
         self._repr = f"Cofunction({self._ufl_function_space!r}, {self._count!r})"
 
-    def equals(self, other):
+    def equals(self, other: object) -> bool:
         """Check equality."""
         if type(other) is not Cofunction:
             return False
@@ -156,7 +156,7 @@ class Cofunction(BaseCoefficient, BaseForm):
         """Hash."""
         return hash(("Cofunction", hash(self._ufl_function_space), self._count))
 
-    def _analyze_form_arguments(self):
+    def _analyze_form_arguments(self) -> None:
         """Analyze which Argument and Coefficient objects can be found in the form."""
         # Define canonical numbering of arguments and coefficients
         # Cofunctions have one argument in primal space as they map from V to R.
@@ -189,7 +189,11 @@ class Coefficient(FormArgument, BaseCoefficient):
 
         self._repr = f"Coefficient({self._ufl_function_space!r}, {self._count!r})"
 
-    def ufl_domains(self):
+    def ufl_function_space(self) -> BaseFunctionSpace:
+        """Get the function space of this coefficient."""
+        return BaseCoefficient.ufl_function_space(self)
+
+    def ufl_domains(self) -> tuple[AbstractDomain, ...]:
         """Get the UFL domains."""
         return BaseCoefficient.ufl_domains(self)
 
@@ -217,7 +221,7 @@ def Coefficients(function_space):
     if isinstance(function_space, MixedFunctionSpace):
         return [
             Coefficient(fs) if is_primal(fs) else Cofunction(fs)
-            for fs in function_space.num_sub_spaces()
+            for fs in function_space.ufl_sub_spaces()
         ]
     else:
         return split(Coefficient(function_space))

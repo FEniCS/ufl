@@ -18,8 +18,7 @@ from ufl.algebra import Abs, Division, Power, Product, Sum
 from ufl.checks import _is_scaling_constant
 from ufl.conditional import GE, GT, LE, LT
 from ufl.constantvalue import Zero, as_ufl
-from ufl.core.base_form_operator import BaseFormOperator
-from ufl.core.expr import Expr
+from ufl.core.expr import Expr, ufl_err_str
 from ufl.core.multiindex import Index, MultiIndex, indices
 from ufl.differentiation import Grad
 from ufl.exprequals import expr_equals
@@ -186,11 +185,7 @@ def _mul(self, o):
     """Multiply."""
     if not isinstance(o, _valid_types):
         return NotImplemented
-    if (
-        isinstance(o, BaseFormOperator)
-        and o._parent_type is BaseForm
-        and _is_scaling_constant(self)
-    ):
+    if isinstance(o, BaseForm) and o._parent_type is BaseForm and _is_scaling_constant(self):
         # A constant scales an operator that is a form the same from either side.
         return NotImplemented
     o = as_ufl(o)
@@ -348,7 +343,8 @@ def _eval(self, coord, mapping=None, component=()):
     if mapping is None:
         mapping = {}
     index_values: StackDict[Index, int] = StackDict()
-    assert isinstance(f, Expr)
+    if not isinstance(f, Expr):
+        raise ValueError(f"Cannot evaluate a form at a point: {ufl_err_str(f)}.")
     return f.evaluate(coord, mapping, component, index_values)
 
 

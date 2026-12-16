@@ -300,7 +300,8 @@ class RestrictionPropagator(DAGTraverser):
         gd = D.geometric_dimension
         td = D.topological_dimension
 
-        if e.embedded_superdegree <= 1 and e in H1 and gd == td:
+        degree = e.embedded_superdegree
+        if degree is not None and degree <= 1 and e in H1 and gd == td:
             # For meshes with a continuous linear non-manifold
             # coordinate field, the facet normal from side - points in
             # the opposite direction of the one from side +.  We must

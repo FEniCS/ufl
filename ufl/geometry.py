@@ -215,7 +215,12 @@ class SpatialCoordinate(GeometricCellQuantity):
     def evaluate(self, x, mapping, component, index_values, derivatives=()):
         """Return the value of the coordinate."""
         if derivatives:
-            raise NotImplementedError("Evaluation of derivatives of the spatial coordinate.")
+            # These are derivatives with respect to x for Grad, but with respect to the
+            # reference coordinate for ReferenceGrad.
+            raise NotImplementedError(
+                "Cannot evaluate derivatives of SpatialCoordinate. "
+                "Expand the derivatives first, for example with ufl.algorithms.expand_derivatives."
+            )
         if component == ():
             if isinstance(x, tuple | list):
                 return float(x[0])

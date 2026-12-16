@@ -219,7 +219,7 @@ class ScalarValue(ConstantValue):
 
     def evaluate(self, x, mapping, component, index_values, derivatives=()):
         """Evaluate."""
-        return self._value
+        return 0.0 if derivatives else self._value
 
     def __eq__(self, other):
         """Check equalty.
@@ -421,6 +421,8 @@ class Identity(ConstantValue):
 
     def evaluate(self, x, mapping, component, index_values, derivatives=()):
         """Evaluate."""
+        if derivatives:
+            return 0
         a, b = component
         return 1 if a == b else 0
 
@@ -467,7 +469,7 @@ class PermutationSymbol(ConstantValue):
 
     def evaluate(self, x, mapping, component, index_values, derivatives=()):
         """Evaluate."""
-        return self.__eps(component)
+        return 0 if derivatives else self.__eps(component)
 
     def __getitem__(self, key):
         """Get an item."""

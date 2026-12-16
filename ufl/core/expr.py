@@ -184,7 +184,9 @@ class Expr(metaclass=UFLType):
 
     if TYPE_CHECKING:
         # Declared read-only for the type checker only; subclasses provide these
-        # as properties, class attributes or slots, which ufl_type verifies.
+        # as properties, class attributes or slots, which ufl_type verifies when
+        # it creates the class. A default here would defeat that check. A class
+        # that provides slots declares them again, since it assigns to them.
         @property
         def ufl_shape(self) -> tuple[int, ...]:
             """The value shape of the expression."""
@@ -273,6 +275,17 @@ class Expr(metaclass=UFLType):
     def evaluate(self, x, mapping, component, index_values):
         """Evaluate expression at given coordinate with given values for terminals."""
         raise ValueError(f"Symbolic evaluation of {self._ufl_class_.__name__} not available.")
+
+    def _evaluate_derivatives(self, x, mapping, component, index_values, derivatives):
+        """Evaluate derivatives of the expression in the given directions.
+
+        Terminals and the operators that pass the derivatives on to a terminal implement this.
+        ``f(x)`` evaluates any other expression, since it expands the derivatives first.
+        """
+        raise NotImplementedError(
+            f"Cannot evaluate derivatives of {self._ufl_class_.__name__}. "
+            "Expand the derivatives first, for example with ufl.algorithms.expand_derivatives."
+        )
 
     def _ufl_evaluate_scalar_(self):
         if self.ufl_shape or self.ufl_free_indices:

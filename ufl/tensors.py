@@ -129,9 +129,11 @@ class ListTensor(Operator):
         a = self.ufl_operands[component[0]]
         component = component[1:]
         if derivatives:
-            return a.evaluate(x, mapping, component, index_values, derivatives)
+            return a._evaluate_derivatives(x, mapping, component, index_values, derivatives)
         else:
             return a.evaluate(x, mapping, component, index_values)
+
+    _evaluate_derivatives = evaluate
 
     def _simplify_indexed(self, multiindex):
         """Return a simplified Expr used in the constructor of Indexed(self, multiindex)."""
@@ -373,7 +375,6 @@ def as_tensor(expressions, indices=None):
         # Special case for simplification as_tensor(A[ii], ii) -> A
         if isinstance(expressions, Indexed):
             A, ii = expressions.ufl_operands
-            assert isinstance(ii, MultiIndex)
             if indices.indices() == ii.indices():
                 return A
 

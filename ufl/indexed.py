@@ -25,6 +25,7 @@ class Indexed(Operator):
         "ufl_index_dimensions",
     )
     _initialised: bool
+    ufl_operands: tuple[Expr, MultiIndex]
     ufl_free_indices: tuple[int, ...]
     ufl_index_dimensions: tuple[int, ...]
 
@@ -110,10 +111,11 @@ class Indexed(Operator):
         A, ii = self.ufl_operands
         component = ii.evaluate(x, mapping, None, index_values)
         if derivatives:
-            # Only operands whose evaluate() takes derivatives, such as terminals, can be used here.
-            return A.evaluate(x, mapping, component, index_values, derivatives)  # type: ignore[call-arg]
+            return A._evaluate_derivatives(x, mapping, component, index_values, derivatives)
         else:
             return A.evaluate(x, mapping, component, index_values)
+
+    _evaluate_derivatives = evaluate
 
     def __str__(self):
         """Format as a string."""

@@ -200,7 +200,6 @@ def _delta_cancellation(f1, f2, k):
         domain = extract_unique_domain(A)
         if domain is None or domain != extract_unique_domain(B):
             continue
-        ia, ib = tuple(ia), tuple(ib)  # type: ignore[assignment]
         if ia[1] == k and ib[0] == k and ia[0] != k and ib[1] != k:
             # sum_k K[a, k] * J[k, b] = Identity[a, b]
             # This holds for pseudo-inverses on immersed manifolds, as

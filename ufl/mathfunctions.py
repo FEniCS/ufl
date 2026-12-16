@@ -16,7 +16,6 @@ import warnings
 from ufl.checks import is_true_ufl_scalar
 from ufl.constantvalue import (
     ComplexValue,
-    ConstantValue,
     FloatValue,
     IntValue,
     RealValue,
@@ -374,9 +373,7 @@ class Erf(MathFunction):
         """Create a new Erf."""
         if isinstance(argument, RealValue | Zero):
             return FloatValue(math.erf(float(argument)))
-        if isinstance(argument, (ConstantValue)):
-            # math.erf has no complex support, so this raises TypeError for complex constants.
-            return ComplexValue(math.erf(complex(argument)))  # type: ignore[arg-type]
+        # Python has no complex error function, so erf of a complex constant stays symbolic.
         return MathFunction.__new__(cls)
 
     def __init__(self, argument):
@@ -386,7 +383,10 @@ class Erf(MathFunction):
     def evaluate(self, x, mapping, component, index_values):
         """Evaluate."""
         a = self.ufl_operands[0].evaluate(x, mapping, component, index_values)
-        return math.erf(a)
+        try:
+            return math.erf(a)
+        except TypeError:
+            raise ValueError("Evaluation of erf does not support complex numbers.")
 
 
 @ufl_type(is_abstract=True, is_scalar=True, num_ops=2)

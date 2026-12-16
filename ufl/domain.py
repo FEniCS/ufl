@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from ufl.integral import Integral
 
 from ufl.cell import AbstractCell, CellSequence
-from ufl.core.ufl_id import attach_ufl_id
+from ufl.core.ufl_id import UFLIdMixin, attach_ufl_id
 from ufl.core.ufl_type import UFLObject
 from ufl.corealg.traversal import traverse_unique_terminals
 from ufl.sobolevspace import H1
@@ -28,7 +28,7 @@ from ufl.sobolevspace import H1
 __all_classes__ = ["AbstractDomain", "Mesh", "MeshView"]
 
 
-class AbstractDomain:
+class AbstractDomain(UFLObject):
     """Symbolic representation of a geometric domain.
 
     Domain has only a geometric and a topological dimension.
@@ -66,8 +66,12 @@ class AbstractDomain:
         """Return UFL sort key."""
         raise NotImplementedError("_ufl_sort_key_() method not implemented")
 
+    def _ufl_signature_data_(self, renumbering):
+        """Return UFL signature data."""
+        raise NotImplementedError("_ufl_signature_data_() method not implemented")
+
     @property
-    def meshes(self):
+    def meshes(self) -> tuple[Mesh, ...]:
         """Return the component meshes."""
         raise NotImplementedError("meshes() method not implemented")
 
@@ -114,15 +118,8 @@ class AbstractDomain:
 
 
 @attach_ufl_id
-class Mesh(AbstractDomain, UFLObject):
+class Mesh(UFLIdMixin, AbstractDomain):
     """Symbolic representation of a mesh."""
-
-    if TYPE_CHECKING:
-        # Added by the attach_ufl_id decorator; declared for the type checker only.
-        def ufl_id(self) -> int:
-            """Return the unique id of this object."""
-
-        def _init_ufl_id(self, ufl_id: int | None) -> int: ...
 
     def __init__(self, coordinate_element, ufl_id=None, cargo=None):
         """Initialise."""
@@ -151,18 +148,19 @@ class Mesh(AbstractDomain, UFLObject):
         """Return carried object that will not be used by UFL."""
         return self._ufl_cargo
 
-    def ufl_coordinate_element(self):
+    def ufl_coordinate_element(self) -> AbstractFiniteElement:
         """Get the coordinate element."""
         return self._ufl_coordinate_element
 
-    def ufl_cell(self):
+    def ufl_cell(self) -> AbstractCell:
         """Get the cell."""
         return self._ufl_coordinate_element.cell
 
-    def is_piecewise_linear_simplex_domain(self):
+    def is_piecewise_linear_simplex_domain(self) -> bool:
         """Check if the domain is a piecewise linear simplex."""
         ce = self._ufl_coordinate_element
-        return ce.embedded_superdegree <= 1 and ce in H1 and self.ufl_cell().is_simplex
+        degree = ce.embedded_superdegree
+        return degree is not None and degree <= 1 and ce in H1 and self.ufl_cell().is_simplex
 
     def __repr__(self):
         """Representation."""
@@ -189,7 +187,7 @@ class Mesh(AbstractDomain, UFLObject):
         return (self.geometric_dimension, self.topological_dimension, "Mesh", typespecific)
 
     @property
-    def meshes(self):
+    def meshes(self) -> tuple[Mesh, ...]:
         """Return the component meshes."""
         return (self,)
 
@@ -203,7 +201,7 @@ class Mesh(AbstractDomain, UFLObject):
         return True
 
 
-class MeshSequence(AbstractDomain, UFLObject):
+class MeshSequence(AbstractDomain):
     """Symbolic representation of a mixed mesh.
 
     This class represents a collection of meshes that, along with
@@ -244,7 +242,7 @@ class MeshSequence(AbstractDomain, UFLObject):
         AbstractDomain.__init__(self, tdim, gdim)
         self._meshes = tuple(meshes)
 
-    def ufl_cell(self):
+    def ufl_cell(self) -> AbstractCell:
         """Get the cell."""
         return self._ufl_cell
 
@@ -270,7 +268,7 @@ class MeshSequence(AbstractDomain, UFLObject):
         return (self.geometric_dimension, self.topological_dimension, "MeshSequence", typespecific)
 
     @property
-    def meshes(self):
+    def meshes(self) -> tuple[Mesh, ...]:
         """Return the component meshes."""
         return self._meshes
 
@@ -290,15 +288,8 @@ class MeshSequence(AbstractDomain, UFLObject):
 
 
 @attach_ufl_id
-class MeshView(AbstractDomain, UFLObject):
+class MeshView(UFLIdMixin, AbstractDomain):
     """Symbolic representation of a mesh."""
-
-    if TYPE_CHECKING:
-        # Added by the attach_ufl_id decorator; declared for the type checker only.
-        def ufl_id(self) -> int:
-            """Return the unique id of this object."""
-
-        def _init_ufl_id(self, ufl_id: int | None) -> int: ...
 
     def __init__(self, mesh, topological_dimension, ufl_id=None):
         """Initialise."""
@@ -317,11 +308,11 @@ class MeshView(AbstractDomain, UFLObject):
         """Get the mesh."""
         return self._ufl_mesh
 
-    def ufl_cell(self):
+    def ufl_cell(self) -> AbstractCell:
         """Get the cell."""
         return self._ufl_mesh.ufl_cell()
 
-    def is_piecewise_linear_simplex_domain(self):
+    def is_piecewise_linear_simplex_domain(self) -> bool:
         """Check if the domain is a piecewise linear simplex."""
         return self._ufl_mesh.is_piecewise_linear_simplex_domain()
 
@@ -397,7 +388,7 @@ def join_domains(
     # Use hashing to join domains, ignore None
     joined_domains = set(domains) - set((None,))
     if expand_mesh_sequence:
-        unrolled_joined_domains = set()
+        unrolled_joined_domains: set[AbstractDomain] = set()
         for domain in joined_domains:
             unrolled_joined_domains.update(domain.meshes)
         joined_domains = unrolled_joined_domains
@@ -512,6 +503,30 @@ def extract_unique_domain(
         raise ValueError("Found multiple domains, cannot return just one.")
     else:
         return None
+
+
+def require_unique_domain(expr: Expr | Form, expand_mesh_sequence: bool = True) -> AbstractDomain:
+    """Return the single unique domain of an expression that must have one.
+
+    Use this instead of :py:func:`extract_unique_domain` where the result cannot be ``None``.
+
+    Args:
+        expr: UFL-expression or form to extract domain from.
+        expand_mesh_sequence: If True, :py:class:`ufl.MeshSequence` components are expanded.
+
+    Returns:
+        domain.
+
+    Raises:
+        ValueError: If the expression has no domain, or more than one.
+
+    """
+    domain = extract_unique_domain(expr, expand_mesh_sequence=expand_mesh_sequence)
+    if domain is None:
+        from ufl.core.expr import ufl_err_str  # Avoid cyclic import
+
+        raise ValueError(f"Expecting an expression with a domain, not {ufl_err_str(expr)}.")
+    return domain
 
 
 def find_geometric_dimension(expr):

@@ -11,6 +11,8 @@ Terminal the superclass for all types that are terminal nodes in an expression t
 # Modified by Anders Logg, 2008
 # Modified by Massimiliano Leoni, 2016
 
+from __future__ import annotations
+
 import warnings
 from typing import TYPE_CHECKING
 
@@ -87,6 +89,10 @@ class Terminal(Expr):
             f = f[c]
         return f
 
+    def _evaluate_derivatives(self, x, mapping, component, index_values, derivatives):
+        """Evaluate derivatives of the terminal in the given directions."""
+        return self.evaluate(x, mapping, component, index_values, derivatives)
+
     def _ufl_signature_data_(self, renumbering):
         """Default signature data for of terminals just return the repr string."""
         return repr(self)
@@ -113,10 +119,12 @@ class FormArgument(Terminal):
         """Initialise the form argument."""
         Terminal.__init__(self)
 
-    if TYPE_CHECKING:
-        # Provided by BaseArgument and BaseCoefficient; declared for the type checker only.
-        def ufl_function_space(self) -> BaseFunctionSpace:
-            """Return the function space of this form argument."""
+    def ufl_function_space(self) -> BaseFunctionSpace:
+        """Return the function space of this form argument."""
+        raise NotImplementedError(
+            f"Missing implementation of ufl_function_space in {type(self).__name__}."
+        )
 
-        def ufl_element(self) -> AbstractFiniteElement:
-            """Return the finite element of this form argument."""
+    def ufl_element(self) -> AbstractFiniteElement:
+        """Return the finite element of this form argument."""
+        return self.ufl_function_space().ufl_element()

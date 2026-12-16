@@ -1583,7 +1583,6 @@ class GateauxDerivativeRuleset(GenericDerivativeRuleset):
                 # Case: d/dt [w + t v[...]]
                 # Case: d/dt [w[...] + t v[...]]
                 vval, vmulti = v.ufl_operands
-                assert isinstance(vmulti, MultiIndex)
                 vcomp = tuple(vmulti)
             else:
                 raise ValueError("Expecting argument or component of argument.")

@@ -7,8 +7,11 @@
 #
 # Modified by Nacime Bouziani, 2021-2022.
 
+from itertools import chain
+
 from ufl.argument import Argument
 from ufl.core.ufl_type import ufl_type
+from ufl.domain import join_domains, sort_domains
 from ufl.form import BaseForm
 from ufl.functionspace import AbstractFunctionSpace
 from ufl.utils.counted import Counted
@@ -68,7 +71,7 @@ class Matrix(BaseForm, Counted):
         """Get the tuple of function spaces of this coefficient."""
         return self._ufl_function_spaces
 
-    def _analyze_form_arguments(self):
+    def _analyze_form_arguments(self) -> None:
         """Define arguments of a matrix when considered as a form."""
         self._arguments = (
             Argument(self._ufl_function_spaces[0], 0),
@@ -76,18 +79,11 @@ class Matrix(BaseForm, Counted):
         )
         self._coefficients = ()
 
-    def _analyze_domains(self):
+    def _analyze_domains(self) -> None:
         """Analyze which domains can be found in a Matrix."""
-        from ufl.domain import join_domains
-
-        # Collect unique domains
-        self._domains = join_domains([fs.ufl_domain() for fs in self._ufl_function_spaces])
-
-    def ufl_domains(self):
-        """Return all domains found in the base form."""
-        if self._domains is None:
-            self._analyze_domains()
-        return self._domains
+        self._domains = sort_domains(
+            join_domains(chain.from_iterable(fs.ufl_domains() for fs in self._ufl_function_spaces))
+        )
 
     def __str__(self):
         """Format as a string."""
@@ -107,7 +103,7 @@ class Matrix(BaseForm, Counted):
             self._hash = hash(self._repr)
         return self._hash
 
-    def equals(self, other):
+    def equals(self, other: object) -> bool:
         """Compare the concrete type, count and function spaces."""
         if type(other) is not type(self):
             return False

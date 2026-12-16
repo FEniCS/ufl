@@ -8,11 +8,10 @@
 #
 # Modified by Nacime Bouziani, 2021-2022.
 
-from itertools import chain
-
 from ufl.argument import Coargument
 from ufl.core.ufl_type import ufl_type
-from ufl.form import BaseForm, ZeroBaseForm
+from ufl.form import BaseForm, ZeroBaseForm, _operand_domains
+from ufl.functionspace import BaseFunctionSpace
 
 # --- The Adjoint class represents the adjoint of a numerical object that
 #     needs to be computed at assembly time ---
@@ -79,40 +78,26 @@ class Adjoint(BaseForm):
         self._hash = None
         self._repr = f"Adjoint({self._form!r})"
 
-    def ufl_function_spaces(self):
-        """Get the tuple of function spaces of the underlying form."""
-        return self._form.ufl_function_spaces()
+    def ufl_function_spaces(self) -> tuple[BaseFunctionSpace, ...]:
+        """Get the tuple of function spaces of the arguments of the underlying form."""
+        return tuple(argument.ufl_function_space() for argument in self._form.arguments())
 
     def form(self):
         """Return the form."""
         return self._form
 
-    def _analyze_form_arguments(self):
+    def _analyze_form_arguments(self) -> None:
         """The arguments of adjoint are the reverse of the form arguments."""
         reversed_args = self._form.arguments()[::-1]
         # Canonical numbering for arguments that is consistent with other BaseForm objects.
         self._arguments = tuple(arg.reconstruct(number=i) for i, arg in enumerate(reversed_args))
         self._coefficients = self._form.coefficients()
 
-    def _analyze_domains(self):
+    def _analyze_domains(self) -> None:
         """Analyze which domains can be found in Adjoint."""
-        from ufl.domain import extract_domains, join_domains
+        self._domains = _operand_domains(self.ufl_operands)
 
-        # Collect unique domains
-        self._domains = join_domains(
-            chain.from_iterable(
-                e.ufl_domains() if isinstance(e, BaseForm) else extract_domains(e)
-                for e in self.ufl_operands
-            )
-        )
-
-    def ufl_domains(self):
-        """Return all domains found in the base form."""
-        if self._domains is None:
-            self._analyze_domains()
-        return self._domains
-
-    def equals(self, other):
+    def equals(self, other: object) -> bool:
         """Check if two Adjoints are equal."""
         if type(other) is not Adjoint:
             return False

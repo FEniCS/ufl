@@ -17,6 +17,8 @@ objects.
 import operator
 import warnings
 
+import numpy as np
+
 from ufl import sobolevspace
 from ufl.algebra import Conj, Imag, Real
 from ufl.averaging import CellAvg, FacetAvg
@@ -33,10 +35,12 @@ from ufl.conditional import (
     OrCondition,
 )
 from ufl.constantvalue import ComplexValue, RealValue, Zero, as_ufl, zero
+from ufl.core.multiindex import FixedIndex
 from ufl.core.terminal import FormArgument
 from ufl.differentiation import Curl, Div, Grad, NablaDiv, NablaGrad, VariableDerivative
-from ufl.domain import extract_domains, extract_unique_domain
+from ufl.domain import extract_domains, extract_unique_domain, require_unique_domain
 from ufl.form import Form
+from ufl.functionspace import FunctionSpace
 from ufl.geometry import FacetNormal, SpatialCoordinate
 from ufl.indexed import Indexed
 from ufl.mathfunctions import (
@@ -732,6 +736,60 @@ def bessel_K(nu, f):
 # --- Special function for exterior_derivative
 
 
+def _covering_element(domain, element, begin, size):
+    """Return the smallest sub element that covers ``size`` value components from ``begin``."""
+    if FunctionSpace(domain, element).value_size != size:
+        for d, e in zip(domain.iterable_like(element), element.sub_elements):
+            sub_size = FunctionSpace(d, e).value_size
+            if 0 <= begin and begin + size <= sub_size:
+                return _covering_element(d, e, begin, size)
+            begin -= sub_size
+    return element
+
+
+def _extract_piece_element(f):
+    """Return the finite element of a function, or of a piece of a mixed function.
+
+    A piece is a component ``w[i]`` or a tensor of consecutive components of ``w``, as
+    ``split`` returns.
+    """
+    from ufl.core.base_form_operator import BaseFormOperator  # Avoid cyclic import
+
+    error = ValueError(f"Unable to determine element from {f}")
+    if not isinstance(f, Indexed | ListTensor):
+        try:
+            return f.ufl_element()
+        except Exception:
+            raise error
+
+    # Find the function w and the range of its components that make up the piece
+    components = [f[i] for i in np.ndindex(f.ufl_shape)]
+    if not all(isinstance(c, Indexed) for c in components):
+        raise error
+    w, indices = components[0].ufl_operands
+    if not isinstance(w, FormArgument | BaseFormOperator):
+        raise error
+    if len(indices) > 1:
+        raise NotImplementedError("Components of a tensor-valued function are not supported.")
+    if not isinstance(indices[0], FixedIndex):
+        raise error
+    begin, size = int(indices[0]), len(components)
+    for i, c in enumerate(components, begin):
+        if c.ufl_operands[0] != w or c.ufl_operands[1].indices() != (FixedIndex(i),):
+            raise error
+
+    domain = require_unique_domain(w, expand_mesh_sequence=False)
+    element = _covering_element(domain, w.ufl_element(), begin, size)
+    if FunctionSpace(domain, element).value_size != size:
+        # Only a part of the element, so the derivative must act on each component
+        space = element.sobolev_space
+        if space not in (sobolevspace.L2, sobolevspace.H1, sobolevspace.H2) or any(
+            e.sobolev_space != space for e in element.sub_elements
+        ):
+            raise error
+    return element
+
+
 def exterior_derivative(f):
     """Take the exterior derivative of f.
 
@@ -745,48 +803,8 @@ def exterior_derivative(f):
     An integral of this result must use a measure that has a domain,
     such as dx(mesh), or it must be added to other terms before integration.
     """
-    from ufl.core.base_form_operator import BaseFormOperator  # Avoid cyclic import
-
-    # Extract the element from the input f
-    if isinstance(f, Indexed):
-        expression, indices = f.ufl_operands
-        if len(indices) > 1:
-            raise NotImplementedError
-        index = int(indices[0])
-        assert isinstance(expression, FormArgument | BaseFormOperator)
-        element = expression.ufl_element()
-        while index != 0:
-            for e in element.sub_elements:
-                # value_size is not part of AbstractFiniteElement.
-                if e.value_size > index:  # type: ignore[union-attr]
-                    element = e
-                    break
-                index -= e.value_size  # type: ignore[union-attr]
-    elif isinstance(f, ListTensor):
-        f0 = f.ufl_operands[0]
-        f0expr, f0indices = f0.ufl_operands  # FIXME: Assumption on type of f0!!!
-        if len(f0indices) > 1:
-            raise NotImplementedError
-        index = int(f0indices[0])
-        assert isinstance(f0expr, FormArgument | BaseFormOperator)
-        element = f0expr.ufl_element()
-        while index != 0:
-            for e in element.sub_elements:
-                # value_size is not part of AbstractFiniteElement.
-                if e.value_size > index:  # type: ignore[union-attr]
-                    element = e
-                    break
-                index -= e.value_size  # type: ignore[union-attr]
-    else:
-        try:
-            element = f.ufl_element()
-        except Exception:
-            raise ValueError(f"Unable to determine element from {f}")
-
-    domain = extract_unique_domain(f)
-    assert domain is not None
-
-    gdim = domain.geometric_dimension
+    element = _extract_piece_element(f)
+    gdim = require_unique_domain(f).geometric_dimension
     space = element.sobolev_space
 
     if space == sobolevspace.L2:
