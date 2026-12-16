@@ -384,7 +384,7 @@ class Erf(MathFunction):
         """Evaluate."""
         a = self.ufl_operands[0].evaluate(x, mapping, component, index_values)
         if not isinstance(a, numbers.Real):
-            raise ValueError("Evaluation of erf does not support complex numbers.")
+            raise TypeError("Evaluation of erf does not support complex numbers.")
         return math.erf(a)
 
 

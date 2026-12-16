@@ -455,5 +455,5 @@ def test_erf():
     # There is no complex erf in Python, so it stays symbolic and cannot be evaluated.
     e = erf(as_ufl(1 + 1j))
     assert isinstance(e, Erf)
-    with pytest.raises(ValueError, match="complex"):
+    with pytest.raises(TypeError, match="complex"):
         e(())
