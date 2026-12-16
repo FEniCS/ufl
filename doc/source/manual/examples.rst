@@ -13,9 +13,8 @@ The examples presented below can all be found in the subdirectory
 other examples.
 
 UFL does not define concrete finite elements; these are provided by an
-element library (see `Finite element spaces
-<form_language.html#finite-element-spaces>`_). To be self-contained, the
-demos use the minimal element classes ``LagrangeElement``,
+element library (see :ref:`finite-element-spaces`). To be
+self-contained, the demos use the minimal element classes ``LagrangeElement``,
 ``FiniteElement`` and ``MixedElement`` from UFL's test suite
 (``test/utils.py``). Each demo creates a ``Mesh`` from a coordinate
 element and a ``FunctionSpace`` from the mesh and an element.

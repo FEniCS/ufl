@@ -185,6 +185,8 @@ compiler and assembly software.
   and ``dS_v`` for vertical facets.
 
 
+.. _finite-element-spaces:
+
 Finite element spaces
 =====================
 
@@ -249,8 +251,9 @@ the following properties of an element:
 
 * the ``cell`` it is defined on;
 
-* its polynomial degree, given by ``embedded_superdegree`` and
-  ``embedded_subdegree``, which UFL uses to estimate quadrature degrees;
+* its polynomial degree: UFL estimates quadrature degrees from
+  ``embedded_superdegree``, and uses the ``embedded_subdegree`` of a
+  coordinate element to detect curved cells;
 
 * its ``reference_value_shape``, the shape of its values on the
   reference cell;
