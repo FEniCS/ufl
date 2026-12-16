@@ -1508,13 +1508,12 @@ Thus ``nabla_grad(u)`` is ``grad(u).T``. For a scalar the two agree.
 Exterior derivative
 -------------------
 
-``exterior_derivative(f)`` chooses an operation from the Sobolev space
-of the element of ``f``. For ``HCurl`` and ``HDiv`` it returns
-``curl(f)`` and ``div(f)``, respectively. For ``H1`` and ``H2`` it
-returns ``grad(f)``, or ``grad(f)[0]`` if the geometric dimension is
-one. For ``L2`` it returns zero, with the shape of ``f``. This operator
-can only be applied to a field whose element UFL can identify, such as a
-coefficient or an argument.
+``exterior_derivative(f)`` chooses an operation from the Sobolev
+space of the element of ``f``. For ``H1``, ``HCurl`` and ``HDiv``
+it returns ``grad(f)``, ``curl(f)`` and ``div(f)``, respectively.
+In one dimension the ``H1`` case returns ``grad(f)[0]``. For ``L2``
+it returns ``f`` itself. Use this operator on a field whose element
+UFL can identify, such as a coefficient or an argument.
 
 
 Variable derivatives
@@ -1875,9 +1874,9 @@ in a ``Form``, and is used like this::
   L = action(a, w)
   f = action(L, w)
 
-For a coefficient ``w``, ``a @ w`` denotes ``action(a, w)``. Calling an
-integral form with positional arguments replaces *all* its arguments in
-the order given by ``a.arguments()``.
+For a coefficient ``w``, both ``a * w`` and ``a @ w`` denote
+``action(a, w)``. Calling an integral form with positional arguments
+replaces *all* its arguments in the order given by ``a.arguments()``.
 For a bilinear form on a single space, ``a(w, w)`` replaces both
 test and trial functions and produces a functional.
 
