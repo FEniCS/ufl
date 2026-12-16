@@ -2,7 +2,7 @@ __authors__ = "Cecile Daversin Catty"
 __date__ = "2019-03-26 -- 2019-03-26"
 
 import pytest
-from utils import LagrangeElement
+from utils import LagrangeElement, MixedElement
 
 from ufl import (
     Argument,
@@ -11,6 +11,7 @@ from ufl import (
     FunctionSpace,
     Measure,
     Mesh,
+    MeshSequence,
     MixedFunctionSpace,
     TestFunctions,
     TrialFunctions,
@@ -285,3 +286,17 @@ def test_mixed_functionspace_domain():
     assert set(W2.ufl_domains()) == {domain, other_domain}
     with pytest.raises(ValueError, match="multiple domains"):
         W2.ufl_domain()
+
+
+def test_mixed_functionspace_mesh_sequence_domain():
+    mesh0 = Mesh(LagrangeElement(triangle, 1, (2,)))
+    mesh1 = Mesh(LagrangeElement(triangle, 1, (2,)))
+    meshes = MeshSequence([mesh0, mesh1])
+    P1 = LagrangeElement(triangle, 1)
+    V = FunctionSpace(meshes, MixedElement([P1, P1], make_cell_sequence=True))
+    Q = FunctionSpace(mesh0, P1)
+    # A mixed space has the domain of its sub-spaces, and a mesh of the
+    # sequence is part of the sequence
+    for W in [MixedFunctionSpace(V), MixedFunctionSpace(V, Q)]:
+        assert W.ufl_domains() == (meshes,)
+        assert W.ufl_domain() == meshes

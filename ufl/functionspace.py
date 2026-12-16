@@ -312,7 +312,10 @@ class MixedFunctionSpace(AbstractFunctionSpace, UFLObject):
     def ufl_domains(self):
         """Return ufl domains."""
         return sort_domains(
-            join_domains([d for s in self._ufl_function_spaces for d in s.ufl_domains()])
+            join_domains(
+                [d for s in self._ufl_function_spaces for d in s.ufl_domains()],
+                expand_mesh_sequence=False,
+            )
         )
 
     def ufl_domain(self):
