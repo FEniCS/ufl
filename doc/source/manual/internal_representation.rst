@@ -2,12 +2,6 @@
 Internal representation details
 *******************************
 
-..
-    FIXME: This chapter is very much outdated.
-    Most of the concepts are still the same but
-    a lot of the details are different.
-
-
 This chapter explains how UFL forms and expressions are represented
 in detail. Most operations are mirrored by a representation class,
 e.g., ``Sum`` and ``Product``, which are subclasses
@@ -44,56 +38,63 @@ shared data is also immutable, sharing can cause no problems.
 General properties of expressions
 =================================
 
-Any UFL expression has certain properties, defined by functions that
-every ``Expr`` subclass must implement. In the following, ``u``
+Any UFL expression has certain properties, which every ``Expr``
+subclass must provide. In the following, ``u``
 represents an arbitrary UFL expression, i.e. an instance of an
 arbitrary ``Expr`` subclass.
 
-``operands``
-------------
+``ufl_operands``
+----------------
 
-``u.operands()`` returns a tuple with all the operands of u, which should
-all be ``Expr`` instances.
+``u.ufl_operands`` is a tuple with all the operands of ``u``, which
+are all ``Expr`` instances. It is empty if ``u`` is a terminal.
 
-``reconstruct``
----------------
+``_ufl_expr_reconstruct_``
+--------------------------
 
-``u.reconstruct(operands)`` returns a new ``Expr`` instance
-representing the same operation as ``u`` but with other
-operands. Terminal objects may simply return ``self`` since all
-``Expr`` instance are immutable.  An important invariant is that
-``u.reconstruct(u.operands()) == u``.
+For an operator ``u``, ``u._ufl_expr_reconstruct_(*operands)`` returns
+a new ``Expr`` instance representing the same operation as ``u`` but
+with other operands. An important invariant is that
+``u._ufl_expr_reconstruct_(*u.ufl_operands) == u``. Terminals do not
+implement it, see `Terminals`_.
+Some types simplify while reconstructing, e.g. the gradient of an
+expression that is constant on each cell is reconstructed as ``Zero``,
+so the result is not always of the same type as ``u``.
 
-``cell``
---------
+``ufl_shape``
+-------------
 
-``u.cell()`` returns the first ``Cell`` instance found in ``u``. It
-is currently assumed in UFL that no two different cells are used in
-a single form. Not all expression define a cell, in which case this
-returns ``None`` and ``u`` is spatially constant.  Note that this
-property is used in some algorithms.
-
-
-``shape``
----------
-
-``u.shape()`` returns a tuple of integers, which is the tensor shape
+``u.ufl_shape`` is a tuple of integers, which is the tensor shape
 of ``u``.
 
 
-``free_indices``
------------------
+``ufl_free_indices``
+--------------------
 
-``u.free_indices()`` returns a tuple of ``Index`` objects, which
-are the unassigned, free indices of ``u``.
+``u.ufl_free_indices`` is a sorted tuple of integers, which
+identify the unassigned, free indices of ``u``. Each integer is the
+``count()`` of the corresponding ``Index`` object.
 
 
-``index_dimensions``
----------------------
+``ufl_index_dimensions``
+------------------------
 
-``u.index_dimensions()`` returns a ``dict`` mapping from each
-``Index`` instance in ``u.free_indices()`` to the integer dimension
-of the value space each index can range over.
+``u.ufl_index_dimensions`` is a tuple of integers of the same length
+as ``u.ufl_free_indices``, giving the dimension of the value space
+that each free index can range over.
+
+
+Domains
+-------
+
+``extract_domains(u)`` from ``ufl.domain`` returns a tuple with all the
+domains that the terminals of ``u`` are defined on, and
+``extract_unique_domain(u)`` returns the single domain of ``u``. The
+latter returns ``None`` if ``u`` has no domain, as for a literal
+constant, and raises an error if ``u`` is defined on several domains.
+A form may contain integrals over several domains, e.g. a mesh and a
+submesh of it, so algorithms should not assume a single domain unless
+they have checked for one.
 
 
 ``str(u)``
@@ -105,8 +106,10 @@ of the value space each index can range over.
 ``repr(u)``
 -----------
 
-``repr(u)`` returns a Python string representation of ``u``, such
-that ``eval(repr(u)) == u`` holds in Python.
+``repr(u)`` returns a Python string representation of ``u`` that
+shows its type and the data that define it. Whether it can be
+evaluated back to ``u`` depends on the ``repr`` of the elements, which
+the element library provides.
 
 
 ``hash(u)``
@@ -139,12 +142,12 @@ to serve as dictionary keys and set members. Use ``eq(u, v)`` and
 Elements
 ========
 
-All finite element classes have a common base class
-``FiniteElementBase``. The class hierarchy looks like this:
-
-
-TODO: Class figure.
-TODO: Describe all FiniteElementBase subclasses here.
+UFL does not implement any finite elements. Elements are provided
+by other libraries as subclasses of
+:py:class:`AbstractFiniteElement<ufl.AbstractFiniteElement>`, which
+describes the properties of an element that UFL needs, such as its
+cell, value shape, polynomial degree, pullback, Sobolev space and
+sub-elements. See :doc:`form_language` for an overview.
 
 
 Terminals
@@ -152,22 +155,22 @@ Terminals
 
 All ``Terminal`` subclasses have some non-``Expr`` data attached
 to them. ``ScalarValue`` has a Python scalar, ``Coefficient``
-has a ``FiniteElement``, etc.
-
-Therefore, a unified implementation of ``reconstruct`` is
-not possible, but since all ``Expr`` instances are immutable,
-``reconstruct`` for terminals can simply return self. This feature
-and the immutability property is used extensively in algorithms.
+has a ``FunctionSpace`` and a count, etc. Terminals have no operands,
+so there is nothing to reconstruct, and since all ``Expr`` instances
+are immutable, algorithms simply reuse terminals that they do not
+replace. This feature and the immutability property are used
+extensively in algorithms.
 
 Operators
 =========
 
-All instances of ``Operator`` subclasses are fully specified
-by their type plus the tuple of ``Expr`` instances that are
-the operands. Their constructors should take these operands as the
-positional arguments, and only that. This way, a unified implementation
-of ``reconstruct`` is possible, by simply calling the constructor
-with new operands. This feature is used extensively in algorithms.
+Most ``Operator`` subclasses are fully specified
+by their type plus the tuple of operands. Their constructors take
+these operands as the positional arguments, and only that. This way,
+the default ``_ufl_expr_reconstruct_`` of ``Operator`` simply calls
+the constructor with new operands. Operators that carry additional
+data override ``_ufl_expr_reconstruct_``. This feature is used
+extensively in algorithms.
 
 Extending UFL
 =============
@@ -178,8 +181,7 @@ existing ones, that is the easiest route. The reason is that only some
 of the properties of an operator is represented by the ``Expr``
 subclass. Other properties are part of the various algorithms in UFL.
 One example is derivatives, which are defined in the differentiation
-algorithm, and how to render a type to the dot formats. These properties
-could be merged into the class hierarchy, but other properties like how
-to map a UFL type to some ``ffc`` or ``dolfin`` type cannot be part of
-UFL. So before adding a new class, consider that doing so may require
-changes in multiple algorithms and even other projects.
+algorithm. Other properties, like how to generate code for a UFL type,
+belong to form compilers and cannot be part of UFL. So before adding a
+new class, consider that doing so may require changes in multiple
+algorithms and even other projects.

@@ -418,8 +418,4 @@ Relative residuals for each approach for quadratic elements::
 More examples
 =============
 
-Feel free to send additional demo form files for your favourite PDE to
-the UFL mailing list.
-
-..
-    %TODO: Modify rest of FFC example forms to UFL syntax and add here.
+Contributions of further demos to ``demo/`` are welcome.
