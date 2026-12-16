@@ -7,8 +7,6 @@
 #
 # Modified by Massimiliano Leoni, 2016.
 
-import itertools
-
 from ufl.constantvalue import Zero, as_ufl
 from ufl.core.expr import Expr
 from ufl.core.multiindex import FixedIndex, Index, MultiIndex, indices
@@ -524,12 +522,6 @@ def unwrap_list_tensor(lt):
             components.append(((s,), subs[s]))
     else:
         for s, sub in enumerate(subs):
-            if isinstance(sub, Zero):
-                # A whole block of zeros, e.g. from a variation in a single
-                # component of a tensor-valued coefficient.
-                for c in itertools.product(*(range(n) for n in sub.ufl_shape)):
-                    components.append(((s,) + c, Zero()))
-            else:
-                for c, v in unwrap_list_tensor(sub):
-                    components.append(((s,) + c, v))
+            for c, v in unwrap_list_tensor(sub):
+                components.append(((s,) + c, v))
     return components
