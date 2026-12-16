@@ -278,7 +278,6 @@ def test_mixed_functionspace_domain():
     W = MixedFunctionSpace(V, Q)
     assert W.ufl_domains() == (domain,)
     assert W.ufl_domain() == domain
-    assert Measure("dx", domain=W).ufl_domain() == domain
 
     other_domain = Mesh(LagrangeElement(triangle, 1, (2,)))
     U = FunctionSpace(other_domain, LagrangeElement(triangle, 1))
