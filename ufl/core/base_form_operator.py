@@ -105,9 +105,6 @@ class BaseFormOperator(Operator, BaseForm, Counted):
 
     ufl_operands: tuple[Expr, ...]
 
-    # Slots are disabled here (no __slots__) because they cause trouble
-    # in the PyDOLFIN multiple inheritance pattern.
-
     def __init__(self, *operands, function_space, derivatives=None, argument_slots=()):
         """Initialise.
 
