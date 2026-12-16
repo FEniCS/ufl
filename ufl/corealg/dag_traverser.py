@@ -15,6 +15,7 @@ VisitedCacheKey = tuple[Expr | BaseForm, tuple[tuple[str, Any], ...]]
 """Key of a ``visited_cache``: the node and the keyword arguments it was processed with."""
 
 _R = TypeVar("_R")
+_N = TypeVar("_N", Expr, BaseForm)
 
 
 class DAGTraverser:
@@ -117,6 +118,27 @@ class DAGTraverser:
             return o
         else:
             return o._ufl_expr_reconstruct_(*new_ufl_operands)
+
+    @staticmethod
+    def reconstruct_if_changed(o: _N, *ops: Expr | BaseForm) -> _N:
+        """Reuse ``o`` if its operands are ``ops``, otherwise reconstruct it from ``ops``.
+
+        Unlike `reuse_if_untouched`, this does not process the operands itself, so it
+        serves traversers that process operands with their own arguments, or whose results
+        are not expressions.
+
+        Args:
+            o: Node whose operands have been processed.
+            *ops: The processed operands, one per operand of ``o``.
+
+        Returns:
+            ``o`` if every processed operand is the original one, otherwise ``o``
+            reconstructed from ``ops``.
+
+        """
+        if all(a is b for a, b in zip(o.ufl_operands, ops, strict=True)):
+            return o
+        return o._ufl_expr_reconstruct_(*ops)
 
     @staticmethod
     def postorder(method: Callable[..., _R]) -> Callable[..., _R]:
