@@ -21,28 +21,19 @@ from collections import defaultdict
 from itertools import chain
 from typing import TYPE_CHECKING, Any
 
+import ufl
 from ufl.checks import _is_scaling_constant, is_scalar_constant_expression
 from ufl.constant import Constant
 from ufl.constantvalue import Zero
 from ufl.core.expr import Expr, ufl_err_str
 from ufl.core.terminal import FormArgument
 from ufl.core.ufl_type import UFLType, ufl_type
-from ufl.domain import extract_unique_domain, sort_domains
+from ufl.domain import AbstractDomain, extract_unique_domain, sort_domains
 from ufl.equation import Equation
+from ufl.geometry import GeometricQuantity
 from ufl.integral import Integral
 from ufl.utils.counted import Counted
 from ufl.utils.sorting import sorted_by_count
-
-if TYPE_CHECKING:
-    from ufl.argument import BaseArgument
-    from ufl.coefficient import BaseCoefficient, Coefficient
-    from ufl.constant import Constant
-    from ufl.core.base_form_operator import BaseFormOperator
-    from ufl.domain import AbstractDomain
-    from ufl.geometry import GeometricQuantity
-
-if typing.TYPE_CHECKING:
-    from ufl.classes import AbstractDomain
 
 # Export list for ufl.classes
 __all_classes__ = ["Form", "BaseForm", "ZeroBaseForm"]
@@ -122,8 +113,8 @@ class BaseForm(metaclass=UFLType):
         "ufl_domains",
     )
 
-    _arguments: tuple[BaseArgument, ...] | None
-    _coefficients: tuple[BaseCoefficient, ...] | None
+    _arguments: tuple[ufl.argument.BaseArgument, ...] | None
+    _coefficients: tuple[ufl.coefficient.BaseCoefficient, ...] | None
     _geometric_quantities: tuple[GeometricQuantity, ...] | None
 
     if TYPE_CHECKING:
@@ -344,10 +335,10 @@ class Form(BaseForm):
     _integration_domains: tuple[AbstractDomain, ...] | None
     _domain_numbering: dict[AbstractDomain, int] | None
     _subdomain_data: dict[AbstractDomain, dict[str, list[Any]]] | None
-    _coefficient_numbering: dict[Coefficient, int] | None
+    _coefficient_numbering: dict[ufl.coefficient.Coefficient, int] | None
     _constant_numbering: dict[Constant, int] | None
     _terminal_numbering: dict[Expr, int] | None
-    _base_form_operators: tuple[BaseFormOperator, ...] | None
+    _base_form_operators: tuple[ufl.core.base_form_operator.BaseFormOperator, ...] | None
     _hash: int | None
     _signature: str | None
 
@@ -976,7 +967,7 @@ class ZeroBaseForm(BaseForm):
         "form",
         "ufl_operands",
     )
-    _arguments: tuple[BaseArgument, ...]
+    _arguments: tuple[ufl.argument.BaseArgument, ...]
 
     def __init__(self, arguments):
         """Initialise."""
