@@ -17,6 +17,8 @@ objects.
 import operator
 import warnings
 
+import numpy as np
+
 from ufl import sobolevspace
 from ufl.algebra import Conj, Imag, Real
 from ufl.averaging import CellAvg, FacetAvg
@@ -33,6 +35,7 @@ from ufl.conditional import (
     OrCondition,
 )
 from ufl.constantvalue import ComplexValue, RealValue, Zero, as_ufl, zero
+from ufl.core.multiindex import FixedIndex
 from ufl.differentiation import Curl, Div, Grad, NablaDiv, NablaGrad, VariableDerivative
 from ufl.domain import extract_domains, extract_unique_domain
 from ufl.form import Form
@@ -74,6 +77,7 @@ from ufl.tensoralgebra import (
     Transposed,
 )
 from ufl.tensors import ListTensor, as_matrix, as_tensor, as_vector
+from ufl.utils.sequences import product
 from ufl.variable import Variable
 
 # --- Basic operators ---
@@ -731,6 +735,43 @@ def bessel_K(nu, f):
 # --- Special function for exterior_derivative
 
 
+def _extract_piece_element(f):
+    """Return the element of a piece of a function.
+
+    A piece is a component ``w[i]``, or a tensor of consecutive components of ``w`` as
+    returned by ``split``.
+    """
+    from ufl.algorithms.analysis import extract_component_element_and_domain
+
+    error = ValueError(f"Unable to determine element from {f}")
+    components = [f[i] for i in np.ndindex(f.ufl_shape)]
+    if not all(isinstance(c, Indexed) for c in components):
+        raise error
+    w, indices = components[0].ufl_operands
+    if not hasattr(w, "ufl_element"):
+        raise error
+    if len(indices) > 1:
+        raise NotImplementedError("Components of a tensor-valued function are not supported.")
+    if not isinstance(indices[0], FixedIndex):
+        raise error
+    begin, size = int(indices[0]), len(components)
+    for i, c in enumerate(components, begin):
+        if c.ufl_operands[0] != w or c.ufl_operands[1].indices() != (FixedIndex(i),):
+            raise error
+
+    element, domain = extract_component_element_and_domain(
+        w.ufl_element(), extract_unique_domain(w, expand_mesh_sequence=False), begin, size
+    )
+    if product(element.pullback.physical_value_shape(element, domain)) != size:
+        # Only a part of the element: the derivative must act on each component separately.
+        space = element.sobolev_space
+        if space not in (sobolevspace.L2, sobolevspace.H1, sobolevspace.H2) or any(
+            e.sobolev_space != space for e in element.sub_elements
+        ):
+            raise error
+    return element
+
+
 def exterior_derivative(f):
     """Take the exterior derivative of f.
 
@@ -745,31 +786,8 @@ def exterior_derivative(f):
     such as dx(mesh), or it must be added to other terms before integration.
     """
     # Extract the element from the input f
-    if isinstance(f, Indexed):
-        expression, indices = f.ufl_operands
-        if len(indices) > 1:
-            raise NotImplementedError
-        index = int(indices[0])
-        element = expression.ufl_element()
-        while index != 0:
-            for e in element.sub_elements:
-                if e.value_size > index:
-                    element = e
-                    break
-                index -= e.value_size
-    elif isinstance(f, ListTensor):
-        f0 = f.ufl_operands[0]
-        f0expr, f0indices = f0.ufl_operands  # FIXME: Assumption on type of f0!!!
-        if len(f0indices) > 1:
-            raise NotImplementedError
-        index = int(f0indices[0])
-        element = f0expr.ufl_element()
-        while index != 0:
-            for e in element.sub_elements:
-                if e.value_size > index:
-                    element = e
-                    break
-                index -= e.value_size
+    if isinstance(f, Indexed | ListTensor):
+        element = _extract_piece_element(f)
     else:
         try:
             element = f.ufl_element()
