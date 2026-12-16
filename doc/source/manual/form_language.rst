@@ -1702,9 +1702,10 @@ Complex values
 ==============
 
 The form compiler determines whether form arguments, coefficients and
-constants take real or complex values. When the form compiler requests
-complex mode, UFL checks that the test function is conjugated and the
-trial function is not.
+constants take real or complex values. The complex-valued finite element
+spaces supported by UFL have a real basis but complex coefficients. When
+the form compiler requests complex mode, UFL checks that the test
+function is conjugated and the trial function is not.
 
 Complex operators
 -----------------
