@@ -278,15 +278,19 @@ def test_exterior_derivative_component():
         assert exterior_derivative(u[k]) == grad(u[k])
     piece = as_vector([u[1], u[2]])
     assert exterior_derivative(piece) == grad(piece)
+    tensor = Coefficient(FunctionSpace(mesh, LagrangeElement(triangle, 1, (2, 2))))
+    assert exterior_derivative(tensor[0, 1]) == grad(tensor[0, 1])
 
     rt = FiniteElement("RT", triangle, 1, (2,), contravariant_piola, HDiv)
     dg = FiniteElement("DG", triangle, 0, (), identity_pullback, L2)
     w = Coefficient(FunctionSpace(mesh, MixedElement([rt, dg])))
+    nested = Coefficient(FunctionSpace(mesh, MixedElement([MixedElement([dg, rt]), dg])))
     for piece in (
         w[0],
         w[1],
         as_vector([w[1], w[2]]),
         as_vector([w[1], w[0]]),
+        as_vector([nested[2], nested[3]]),
         as_vector([u[0], w[1]]),
         as_vector([2 * w[0], w[1]]),
         (u + u)[0],

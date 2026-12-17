@@ -35,10 +35,10 @@ from ufl.conditional import (
     OrCondition,
 )
 from ufl.constantvalue import ComplexValue, RealValue, Zero, as_ufl, zero
-from ufl.core.multiindex import FixedIndex
 from ufl.differentiation import Curl, Div, Grad, NablaDiv, NablaGrad, VariableDerivative
 from ufl.domain import extract_domains, extract_unique_domain
 from ufl.form import Form
+from ufl.functionspace import FunctionSpace
 from ufl.geometry import FacetNormal, SpatialCoordinate
 from ufl.indexed import Indexed
 from ufl.mathfunctions import (
@@ -77,7 +77,6 @@ from ufl.tensoralgebra import (
     Transposed,
 )
 from ufl.tensors import ListTensor, as_matrix, as_tensor, as_vector
-from ufl.utils.sequences import product
 from ufl.variable import Variable
 
 # --- Basic operators ---
@@ -736,39 +735,24 @@ def bessel_K(nu, f):
 
 
 def _extract_piece_element(f):
-    """Return the element of a piece of a function.
+    """Return the smallest element holding a component ``w[i]`` or a piece of ``split(w)``."""
+    from ufl.algorithms.analysis import extract_component_element_and_domain, extract_sub_elements
 
-    A piece is a component ``w[i]``, or a tensor of consecutive components of ``w`` as
-    returned by ``split``.
-    """
-    from ufl.algorithms.analysis import extract_component_element_and_domain
-
-    error = ValueError(f"Unable to determine element from {f}")
-    components = [f[i] for i in np.ndindex(f.ufl_shape)]
-    if not all(isinstance(c, Indexed) for c in components):
-        raise error
-    w, indices = components[0].ufl_operands
-    if not hasattr(w, "ufl_element"):
-        raise error
-    if len(indices) > 1:
-        raise NotImplementedError("Components of a tensor-valued function are not supported.")
-    if not isinstance(indices[0], FixedIndex):
-        raise error
-    begin, size = int(indices[0]), len(components)
-    for i, c in enumerate(components, begin):
-        if c.ufl_operands[0] != w or c.ufl_operands[1].indices() != (FixedIndex(i),):
-            raise error
+    piece = [f[i] for i in np.ndindex(f.ufl_shape)]
+    w = piece[0].ufl_operands[0]
+    components = [w[i] for i in np.ndindex(w.ufl_shape)]
+    begin, size = components.index(piece[0]), len(piece)
+    if piece != components[begin : begin + size]:
+        raise ValueError("Components are not consecutive.")
 
     element, domain = extract_component_element_and_domain(
         w.ufl_element(), extract_unique_domain(w, expand_mesh_sequence=False), begin, size
     )
-    if product(element.pullback.physical_value_shape(element, domain)) != size:
-        # Only a part of the element: the derivative must act on each component separately.
-        space = element.sobolev_space
-        if space not in (sobolevspace.L2, sobolevspace.H1, sobolevspace.H2) or any(
-            e.sobolev_space != space for e in element.sub_elements
-        ):
-            raise error
+    # Zero and grad act on each component separately, curl and div need the whole element.
+    spaces = {e.sobolev_space for e in extract_sub_elements((element,))}
+    partial = FunctionSpace(domain, element).value_size != size
+    if partial and spaces not in ({sobolevspace.L2}, {sobolevspace.H1}, {sobolevspace.H2}):
+        raise ValueError("Exterior derivative does not act on a part of the element.")
     return element
 
 
@@ -786,13 +770,13 @@ def exterior_derivative(f):
     such as dx(mesh), or it must be added to other terms before integration.
     """
     # Extract the element from the input f
-    if isinstance(f, Indexed | ListTensor):
-        element = _extract_piece_element(f)
-    else:
-        try:
+    try:
+        if isinstance(f, Indexed | ListTensor):
+            element = _extract_piece_element(f)
+        else:
             element = f.ufl_element()
-        except Exception:
-            raise ValueError(f"Unable to determine element from {f}")
+    except Exception as e:
+        raise ValueError(f"Unable to determine element from {f}") from e
 
     domain = extract_unique_domain(f)
 
