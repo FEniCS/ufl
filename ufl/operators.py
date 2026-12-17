@@ -734,19 +734,22 @@ def bessel_K(nu, f):
 # --- Special function for exterior_derivative
 
 
-def _smallest_factor(components):
-    """Return the smallest factor of a function space that holds consecutive components.
+def _smallest_factor(f):
+    """Return the smallest factor of a function space that holds ``f``.
 
-    For ``w`` in ``V = V_1 x ... x V_n``, the factors ``V_i`` are the spaces of the sub-elements.
+    ``f`` consists of consecutive components of a function ``w`` in ``V = V_1 x ... x V_n``.
+    The factors are the spaces ``V_i`` of the sub-elements, their own factors, and ``V`` itself.
     """
     from ufl.algorithms.analysis import extract_component_element_and_domain, extract_type
 
-    (w,) = extract_type(components[0], FormArgument)
-    V = w.ufl_function_space()
+    (w,) = extract_type(f, FormArgument)
+    f_components = [f[i] for i in np.ndindex(f.ufl_shape)]
     w_components = [w[i] for i in np.ndindex(w.ufl_shape)]
-    begin, size = w_components.index(components[0]), len(components)
-    if w_components[begin : begin + size] != components:
-        raise ValueError(f"Expecting consecutive components of {w}.")
+    begin, size = w_components.index(f_components[0]), len(f_components)
+    if w_components[begin : begin + size] != f_components:
+        raise ValueError(f"Expecting consecutive components of {w}, not {f}.")
+
+    V = w.ufl_function_space()
     element, domain = extract_component_element_and_domain(
         V.ufl_element(), V.ufl_domain(), begin, size
     )
@@ -758,12 +761,12 @@ def _sobolev_space(f):
     components = [f[i] for i in np.ndindex(f.ufl_shape)]
 
     # 0-forms (H1, H2) and n-forms (L2) are scalar: each component of f is a form of its own
-    spaces = {_smallest_factor([c]).ufl_element().sobolev_space for c in components}
+    spaces = {_smallest_factor(c).ufl_element().sobolev_space for c in components}
     if spaces == {sobolevspace.L2} or spaces <= {sobolevspace.H1, sobolevspace.H2}:
         return spaces.pop()
 
     # All other forms are vector-valued: f has to be a whole factor
-    V = _smallest_factor(components)
+    V = _smallest_factor(f)
     if V.value_size != len(components):
         raise ValueError(f"Expecting all components of a function in {V}.")
     return V.ufl_element().sobolev_space
