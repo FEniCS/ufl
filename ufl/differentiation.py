@@ -6,8 +6,6 @@
 #
 # SPDX-License-Identifier:    LGPL-3.0-or-later
 
-from numbers import Number
-
 from ufl.argument import Argument, Coargument
 from ufl.checks import is_cellwise_constant
 from ufl.coefficient import Coefficient
@@ -220,8 +218,6 @@ class BaseFormOperatorDerivative(BaseFormOperator, BaseFormDerivative):
 
     def __eq__(self, other):
         """Check for equality using the derivative operands."""
-        if isinstance(other, Number):
-            return BaseFormOperator.__eq__(self, other)
         if type(other) is not type(self):
             return False
         return self is other or self.ufl_operands == other.ufl_operands
