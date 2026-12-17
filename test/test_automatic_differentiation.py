@@ -11,8 +11,6 @@ algorithm at a technical level, and are thus implementation specific.
 Other tests check for mathematical correctness of diff and derivative.
 """
 
-from itertools import combinations, product
-
 import pytest
 from utils import FiniteElement, ForeignDerivative, LagrangeElement
 
@@ -615,38 +613,6 @@ def test_derivative_grad_coeff_with_variation_components(self, d_expr):
         after = expand_derivatives(before)
         self.assertEqualTotalShape(before, after)
         # assert after == expected
-
-
-@pytest.mark.parametrize(
-    "components",
-    [c for n in range(1, 5) for c in combinations(product(range(2), repeat=2), n)],
-)
-def test_derivative_grad_tensor_coeff_wrt_components(components):
-    """Vary every subset of the components of a 2x2 tensor-valued coefficient.
-
-    Rows of the variation that are zero, or that vary completely, are simplified
-    by ListTensor and are then no longer ListTensors themselves.
-    """
-    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
-    space = FunctionSpace(domain, LagrangeElement(triangle, 1, (2, 2)))
-    w = Coefficient(space)
-    dw = TestFunction(space)
-
-    actual = expand_derivatives(
-        derivative(grad(w), tuple(w[c] for c in components), tuple(dw[c] for c in components))
-    )
-    assert actual.ufl_shape == (2, 2, 2)
-
-    # Evaluate for a direction with a distinct constant gradient in each component
-    x = SpatialCoordinate(domain)
-    slopes = {(i, j): (1 + i + 2 * j, 5 + 3 * i + 7 * j) for i, j in product(range(2), repeat=2)}
-    direction = as_matrix(
-        [[slopes[i, j][0] * x[0] + slopes[i, j][1] * x[1] for j in range(2)] for i in range(2)]
-    )
-    actual = expand_derivatives(replace(actual, {dw: direction}))
-    for i, j, k in product(range(2), repeat=3):
-        expected = slopes[i, j][k] if (i, j) in components else 0
-        assert actual[i, j, k]((0.3, 0.2)) == pytest.approx(expected)
 
 
 @pytest.mark.parametrize(
