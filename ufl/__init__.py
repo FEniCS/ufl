@@ -214,9 +214,8 @@ A very brief overview of the language contents follows:
 
 * Integral measures::
 
-    -dx, ds, dS, dP, dl
-    -dc, dC, dO, dI, dX
-    -ds_b, ds_t, ds_tb, ds_v, dS_h, dS_v
+    -dx, ds, dS, dP, dr
+    -ds_b, ds_t, ds_v, dS_h, dS_v
 
 * Form transformations::
 
@@ -311,10 +310,6 @@ from ufl.integral_domain import DSIntegralDomain, DsIntegralDomain, DxIntegralDo
 from ufl.matrix import Matrix
 from ufl.measure import Measure, custom_integral_types, integral_types, register_integral_type
 from ufl.objects import (
-    dC,
-    dc,
-    dI,
-    dO,
     dP,
     dr,
     dS,
@@ -322,10 +317,8 @@ from ufl.objects import (
     ds_b,
     dS_h,
     ds_t,
-    ds_tb,
     dS_v,
     ds_v,
-    dX,
     dx,
     facet,
     hexahedron,
@@ -567,15 +560,10 @@ __all__ = [
     "cross",
     "curl",
     "custom_integral_types",
-    "dC",
-    "dI",
-    "dO",
     "dP",
     "dS",
     "dS_h",
     "dS_v",
-    "dX",
-    "dc",
     "derivative",
     "det",
     "dev",
@@ -590,7 +578,6 @@ __all__ = [
     "ds",
     "ds_b",
     "ds_t",
-    "ds_tb",
     "ds_v",
     "dx",
     "e",
