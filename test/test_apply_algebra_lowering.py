@@ -121,26 +121,31 @@ def test_inverse1(A1):
     assert inverse_expr(A1) == renumber_indices(expected)
 
 
-def xtest_inverse2(A2):
+@pytest.mark.xfail(reason="Expected expression not yet written", strict=True)
+def test_inverse2(A2):
     expected = "TODO"
     assert inverse_expr(A2) == renumber_indices(expected)
 
 
-def xtest_inverse3(A3):
+@pytest.mark.xfail(reason="Expected expression not yet written", strict=True)
+def test_inverse3(A3):
     expected = "TODO"
     assert inverse_expr(A3) == renumber_indices(expected)
 
 
-def xtest_pseudo_inverse21(A21):
+@pytest.mark.xfail(reason="Expected expression not yet written", strict=True)
+def test_pseudo_inverse21(A21):
     expected = "TODO"
     assert renumber_indices(inverse_expr(A21)) == renumber_indices(expected)
 
 
-def xtest_pseudo_inverse31(A31):
+@pytest.mark.xfail(reason="Expected expression not yet written", strict=True)
+def test_pseudo_inverse31(A31):
     expected = "TODO"
     assert renumber_indices(inverse_expr(A31)) == renumber_indices(expected)
 
 
-def xtest_pseudo_inverse32(A32):
+@pytest.mark.xfail(reason="Expected expression not yet written", strict=True)
+def test_pseudo_inverse32(A32):
     expected = "TODO"
     assert renumber_indices(inverse_expr(A32)) == renumber_indices(expected)

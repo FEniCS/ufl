@@ -351,14 +351,13 @@ def _test_no_derivatives_no_change(self, collection):
 
 
 def _test_no_derivatives_but_still_changed(self, collection):
-    # Planning to fix these:
+    # expand_derivatives applies algebra lowering first, so compound
+    # expressions change even when there is nothing to differentiate.
     for expr in collection:
         before = expr
         after = expand_derivatives(before)
-        # print '\n', str(before), '\n', str(after), '\n'
         self.assertEqualTotalShape(before, after)
-        # assert before == after # Without expand_compounds
-        self.assertNotEqual(before, after)  # With expand_compounds
+        self.assertNotEqual(before, after)
 
 
 def test_only_terminals_no_change(self, d_expr):
@@ -371,9 +370,8 @@ def test_no_derivatives_no_change(self, d_expr):
     _test_no_derivatives_no_change(self, ex.noncompounds)
 
 
-def xtest_compounds_no_derivatives_no_change(
-    self, d_expr
-):  # This test fails with expand_compounds enabled
+@pytest.mark.xfail
+def test_compounds_no_derivatives_no_change(self, d_expr):
     _d, ex = d_expr
     _test_no_derivatives_no_change(self, ex.compounds)
 
