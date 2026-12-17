@@ -17,7 +17,7 @@ from typing import Any
 import ufl
 from ufl.checks import is_python_scalar, is_scalar_constant_expression
 from ufl.core.expr import Expr
-from ufl.domain import Mesh, sort_domains
+from ufl.domain import AbstractDomain, Mesh, sort_domains
 from ufl.protocols import id_or_none
 
 # Export list for ufl.classes
@@ -27,7 +27,7 @@ __all_classes__ = ["Integral"]
 SubdomainId = numbers.Integral | str | tuple[numbers.Integral | str, ...]
 
 
-def subdomain_id_key(sid: SubdomainId) -> tuple:
+def subdomain_id_key(sid: SubdomainId) -> tuple[Any, ...]:
     """Order integer and named subdomains, including mixed tuples."""
     if isinstance(sid, tuple):
         return tuple(subdomain_id_key(i) for i in sid)
@@ -53,9 +53,9 @@ class Integral:
         self,
         integrand: Expr,
         integral_type: str,
-        domain,
+        domain: AbstractDomain,
         subdomain_id: SubdomainId,
-        metadata: dict,
+        metadata: dict[str, Any],
         subdomain_data: Any,
         extra_domain_integral_type_map: dict[Mesh, str] | None = None,
     ):

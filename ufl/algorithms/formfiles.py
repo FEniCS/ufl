@@ -110,9 +110,6 @@ def interpret_ufl_namespace(namespace):
         if name in reserved_names:
             # Store objects with reserved names
             ufd.reserved_objects[name] = value
-            # FIXME: Remove after FFC is updated to use reserved_objects:
-            ufd.object_names[name] = value
-            ufd.object_by_name[name] = value
         elif isinstance(
             value, AbstractFiniteElement | Coefficient | Constant | Argument | Form | Expr
         ):

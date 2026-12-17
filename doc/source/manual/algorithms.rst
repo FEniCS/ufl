@@ -28,12 +28,18 @@ Expressions can be formatted in various ways for inspection, which is
 particularly useful for debugging.  We use the following as an example
 form for the formatting sections below::
 
-  element = FiniteElement("CG", triangle, 1)
-  v = TestFunction(element)
-  u = TrialFunction(element)
-  c = Coefficient(element)
-  f = Coefficient(element)
+  mesh = Mesh(coordinate_element)
+  V = FunctionSpace(mesh, element)
+  v = TestFunction(V)
+  u = TrialFunction(V)
+  c = Coefficient(V)
+  f = Coefficient(V)
   a = c*u*v*dx + f*v*ds
+
+The outputs shown in this chapter were produced with
+``coordinate_element`` and ``element`` set to the vector- and
+scalar-valued degree 1 Lagrange elements on triangles from UFL's test
+suite, which the demos in :doc:`examples` use.
 
 
 str
@@ -41,17 +47,19 @@ str
 Compact, human readable pretty printing.  Useful in interactive Python
 sessions.  Example output of ``str(a)``::
 
-  { v_0 * v_1 * w_0 } * dx(<Mesh #-1 with coordinates parameterized by <Lagrange vector element of degree 1 on a triangle: 2 x <CG1 on a triangle>>>[everywhere], {})
-  +  { v_0 * w_1 } * ds(<Mesh #-1 with coordinates parameterized by <Lagrange vector element of degree 1 on a triangle: 2 x <CG1 on a triangle>>>[everywhere], {})
+  v_0 * v_1 * w_0 * dx(<Mesh #0>[everywhere], {}, {})
+    +  v_0 * w_1 * ds(<Mesh #0>[everywhere], {}, {})
 
 repr
 ----
-Accurate description of an expression, with the property that
-``eval(repr(a)) == a``.  Useful to see which representation types
-occur in an expression, especially if ``str(a)`` is ambiguous.
+Accurate description of an expression.  Useful to see which
+representation types occur in an expression, especially if ``str(a)``
+is ambiguous.
+The elements appear as their own ``repr``, which is provided by the
+element library.
 Example output of ``repr(a)``::
 
-  Form([Integral(Product(Argument(FunctionSpace(Mesh(VectorElement('Lagrange', triangle, 1, dim=2), -1), FiniteElement('Lagrange', triangle, 1)), 0, None), Product(Argument(FunctionSpace(Mesh(VectorElement('Lagrange', triangle, 1, dim=2), -1), FiniteElement('Lagrange', triangle, 1)), 1, None), Coefficient(FunctionSpace(Mesh(VectorElement('Lagrange', triangle, 1, dim=2), -1), FiniteElement('Lagrange', triangle, 1)), 0))), 'cell', Mesh(VectorElement('Lagrange', triangle, 1, dim=2), -1), 'everywhere', {}, None), Integral(Product(Argument(FunctionSpace(Mesh(VectorElement('Lagrange', triangle, 1, dim=2), -1), FiniteElement('Lagrange', triangle, 1)), 0, None), Coefficient(FunctionSpace(Mesh(VectorElement('Lagrange', triangle, 1, dim=2), -1), FiniteElement('Lagrange', triangle, 1)), 1)), 'exterior_facet', Mesh(VectorElement('Lagrange', triangle, 1, dim=2), -1), 'everywhere', {}, None)])
+  Form([Integral(Product(Argument(FunctionSpace(Mesh(utils.FiniteElement("Lagrange", triangle, 1, (2,), IdentityPullback(), H1), 0), utils.FiniteElement("Lagrange", triangle, 1, (), IdentityPullback(), H1)), 0, None), Product(Argument(FunctionSpace(Mesh(utils.FiniteElement("Lagrange", triangle, 1, (2,), IdentityPullback(), H1), 0), utils.FiniteElement("Lagrange", triangle, 1, (), IdentityPullback(), H1)), 1, None), Coefficient(FunctionSpace(Mesh(utils.FiniteElement("Lagrange", triangle, 1, (2,), IdentityPullback(), H1), 0), utils.FiniteElement("Lagrange", triangle, 1, (), IdentityPullback(), H1)), 0))), 'cell', Mesh(utils.FiniteElement("Lagrange", triangle, 1, (2,), IdentityPullback(), H1), 0), 'everywhere', {}, None, extra_domain_integral_type_map={}), Integral(Product(Argument(FunctionSpace(Mesh(utils.FiniteElement("Lagrange", triangle, 1, (2,), IdentityPullback(), H1), 0), utils.FiniteElement("Lagrange", triangle, 1, (), IdentityPullback(), H1)), 0, None), Coefficient(FunctionSpace(Mesh(utils.FiniteElement("Lagrange", triangle, 1, (2,), IdentityPullback(), H1), 0), utils.FiniteElement("Lagrange", triangle, 1, (), IdentityPullback(), H1)), 1)), 'exterior_facet', Mesh(utils.FiniteElement("Lagrange", triangle, 1, (2,), IdentityPullback(), H1), 0), 'everywhere', {}, None, extra_domain_integral_type_map={})])
 
 
 Tree formatting
@@ -62,28 +70,28 @@ an expression in interactive Python sessions.  Example output of
 ``tree_format(a)``::
 
   Form:
-    Integral:
-      integral type: cell
-      subdomain id: everywhere
-      integrand:
-        Product
-        (
-          Argument(FunctionSpace(Mesh(VectorElement('Lagrange', triangle, 1, dim=2), -1), FiniteElement('Lagrange', triangle, 1)), 0, None)
-          Product
-          (
-            Argument(FunctionSpace(Mesh(VectorElement('Lagrange', triangle, 1, dim=2), -1), FiniteElement('Lagrange', triangle, 1)), 1, None)
-            Coefficient(FunctionSpace(Mesh(VectorElement('Lagrange', triangle, 1, dim=2), -1), FiniteElement('Lagrange', triangle, 1)), 0)
-          )
-        )
-  Integral:
-    integral type: exterior_facet
-    subdomain id: everywhere
-    integrand:
-      Product
-      (
-        Argument(FunctionSpace(Mesh(VectorElement('Lagrange', triangle, 1, dim=2), -1), FiniteElement('Lagrange', triangle, 1)), 0, None)
-        Coefficient(FunctionSpace(Mesh(VectorElement('Lagrange', triangle, 1, dim=2), -1), FiniteElement('Lagrange', triangle, 1)), 1)
-      )
+      Integral:
+          integral type: cell
+          subdomain id: everywhere
+          integrand:
+              Product
+              (
+                  Argument(FunctionSpace(Mesh(utils.FiniteElement("Lagrange", triangle, 1, (2,), IdentityPullback(), H1), 0), utils.FiniteElement("Lagrange", triangle, 1, (), IdentityPullback(), H1)), 0, None)
+                  Product
+                  (
+                      Argument(FunctionSpace(Mesh(utils.FiniteElement("Lagrange", triangle, 1, (2,), IdentityPullback(), H1), 0), utils.FiniteElement("Lagrange", triangle, 1, (), IdentityPullback(), H1)), 1, None)
+                      Coefficient(FunctionSpace(Mesh(utils.FiniteElement("Lagrange", triangle, 1, (2,), IdentityPullback(), H1), 0), utils.FiniteElement("Lagrange", triangle, 1, (), IdentityPullback(), H1)), 0)
+                  )
+              )
+      Integral:
+          integral type: exterior_facet
+          subdomain id: everywhere
+          integrand:
+              Product
+              (
+                  Argument(FunctionSpace(Mesh(utils.FiniteElement("Lagrange", triangle, 1, (2,), IdentityPullback(), H1), 0), utils.FiniteElement("Lagrange", triangle, 1, (), IdentityPullback(), H1)), 0, None)
+                  Coefficient(FunctionSpace(Mesh(utils.FiniteElement("Lagrange", triangle, 1, (2,), IdentityPullback(), H1), 0), utils.FiniteElement("Lagrange", triangle, 1, (), IdentityPullback(), H1)), 1)
+              )
 
 
 Inspecting and manipulating the expression tree
@@ -96,55 +104,32 @@ Traversing expressions
 ----------------------
 
 ``iter_expressions``
-^^^^^^^^^^^^^^^^^^^^^
+^^^^^^^^^^^^^^^^^^^^
 
-Example usage::
+``iter_expressions`` handles a ``Form``, an ``Integral`` or an ``Expr``
+the same way, returning the integrand expressions of a form or
+integral, or the expression itself. Example usage::
+
+  from ufl.algorithms.traversal import iter_expressions
 
   for e in iter_expressions(a):
-      print str(e)
+      print(e)
 
 outputs::
 
   v_0 * v_1 * w_0
   v_0 * w_1
 
-..
-    ``post_traversal``
-    ^^^^^^^^^^^^^^^^^^^
+Traversing the nodes of an expression
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-..
-    TODO: traversal.py
-
-..
-    ``pre_traversal``
-    ^^^^^^^^^^^^^^^^^^
-
-..
-    TODO: traversal.py
-
-
-..
-    ``walk``
-    ^^^^^^^^
-
-..
-    TODO: traversal.py
-
-
-..
-    ``traverse_terminals``
-    ^^^^^^^^^^^^^^^^^^^^^^^
-
-..
-    TODO: traversal.py
-
-
-..
-    Extracting information
-    ----------------------
-
-..
-    TODO: analysis.py
+The submodule ``ufl.corealg.traversal`` provides generators over the
+nodes of a single expression. ``pre_traversal`` yields each node before
+its operands, and ``post_traversal`` yields each node after its
+operands. These visit a subexpression each time it occurs as an operand,
+while ``unique_pre_traversal`` and ``unique_post_traversal`` visit each
+distinct subexpression only once. ``traverse_unique_terminals`` yields
+each distinct terminal of an expression once.
 
 
 Transforming expressions
@@ -156,68 +141,69 @@ to modify expressions, either to apply mathematical transformations or
 to change their representation. Usually, different expression node types
 need different treatment.
 
-To assist in such algorithms, UFL provides the ``Transformer``
-class. This implements a variant of the Visitor pattern to enable easy
-definition of transformation rules for the types you wish to handle.
+To assist in such algorithms, UFL provides the ``DAGTraverser`` class
+in ``ufl.corealg.dag_traverser``. Calling a ``DAGTraverser`` on an
+expression calls its ``process`` method on the expression.
+``process`` is a ``functools.singledispatchmethod``, so you register a
+handler for each type you wish to handle, and the handler registered
+for the closest base class of a node is used.
 
-Shown here is maybe the simplest transformer possible::
+Shown here is maybe the simplest traverser possible::
 
-  class Printer(Transformer):
-      def __init__(self):
-          Transformer.__init__(self)
+  from functools import singledispatchmethod
 
-      def expr(self, o, *operands):
-          print "Visiting", str(o), "with operands:"
-          print ", ".join(map(str,operands))
+  from ufl.classes import Expr, Terminal
+  from ufl.corealg.dag_traverser import DAGTraverser
+
+  class Printer(DAGTraverser):
+      @singledispatchmethod
+      def process(self, o):
+          return super().process(o)
+
+      @process.register(Expr)
+      @DAGTraverser.postorder
+      def _(self, o, *operands):
+          print("Visiting", o, "with operands:")
+          print(", ".join(map(str, operands)))
           return o
 
-  element = FiniteElement("CG", triangle, 1)
-  v = TestFunction(element)
-  u = TrialFunction(element)
-  a = u*v
+      @process.register(Terminal)
+      def _(self, o):
+          return o
 
   p = Printer()
-  p.visit(a)
+  p(u*v)
 
-The call to ``visit`` will traverse ``a`` and call
-``Printer.expr`` on all expression nodes in post--order, with the
-argument ``operands`` holding the return values from visits to the
-operands of ``o``. The output is::
+The call ``p(u*v)`` will traverse ``u*v`` and call the ``Expr``
+handler on all nodes that are not terminals in post-order. The
+``DAGTraverser.postorder`` decorator processes the operands of ``o``
+first and passes the results to the handler as ``operands``. The
+``Terminal`` handler returns the terminal itself without printing
+anything. The output is::
 
   Visiting v_0 * v_1 with operands:
   v_0, v_1
 
-:math:`(v^0_h)(v^1_h)`
+Here is a simple example of a transformation::
 
-Implementing ``expr`` above provides a default handler for any
-expression node type. For each subclass of ``Expr`` you can
-define a handler function to override the default by using the name
-of the type in underscore notation, e.g. ``vector_constant``
-for ``VectorConstant``.  The constructor of ``Transformer``
-and implementation of ``Transformer.visit`` handles the mapping
-from type to handler function automatically.
+  from ufl.classes import FloatValue
 
-Here is a simple example to show how to override default behaviour::
+  class CoefficientReplacer(DAGTraverser):
+      @singledispatchmethod
+      def process(self, o):
+          return super().process(o)
 
-  from ufl.classes import *
-  class CoefficientReplacer(Transformer):
-      def __init__(self):
-          Transformer.__init__(self)
+      @process.register(Expr)
+      def _(self, o):
+          return self.reuse_if_untouched(o)
 
-      expr = Transformer.reuse_if_possible
-      terminal = Transformer.always_reuse
-
-      def coefficient(self, o):
+      @process.register(Coefficient)
+      def _(self, o):
           return FloatValue(3.14)
 
-  element = FiniteElement("CG", triangle, 1)
-  v = TestFunction(element)
-  f = Coefficient(element)
-  a = f*v
-
   r = CoefficientReplacer()
-  b = r.visit(a)
-  print b
+  b = r(f*v)
+  print(b)
 
 which outputs
 
@@ -226,56 +212,55 @@ which outputs
   3.14 * v_0
 
 The output of this code is the transformed expression ``b ==
-3.14*v``.  This code also demonstrates how to reuse existing handlers.
-The handler ``Transformer.reuse_if_possible`` will return the
-input object if the operands have not changed, and otherwise reconstruct
-a new instance of the same type but with the new transformed operands.
-The handler ``Transformer.always_reuse`` always reuses the instance
-without recursing into its children, usually applied to terminals.
-To set these defaults with less code, inherit ``ReuseTransformer``
-instead of ``Transformer``. This ensures that the parts of the
-expression tree that are not changed by the transformation algorithms
-will always reuse the same instances.
+3.14*v``.  The method ``reuse_if_untouched`` processes the operands
+and returns the input object if the operands have not changed, and
+otherwise reconstructs a new instance of the same type but with the
+new processed operands. Terminals have no operands, so they are
+reused. This ensures that the parts of the expression tree that are
+not changed by the transformation will always reuse the same
+instances.
 
-We have already mentioned the difference between pre--traversal
-and post--traversal, and some times you need to combine the
-two. ``Transformer`` makes this easy by checking the number of
-arguments to your handler functions to see if they take transformed
-operands as input or not.  If a handler function does not take more
-than a single argument in addition to self, its children are not visited
-automatically, and the handler function must call ``visit`` on its
-operands itself.
+A handler without the ``DAGTraverser.postorder`` decorator receives
+only the node, and its operands are not processed automatically. Such
+a handler can process its operands itself by calling the traverser on
+them, or not process them at all, as the ``Coefficient`` handler above.
+Here is an example of a handler that processes its operands itself::
 
-Here is an example of mixing pre- and post-traversal::
+  from ufl.classes import Sum
 
-  class Traverser(ReuseTransformer):
-      def __init__(self):
-          ReuseTransformer.__init__(self)
+  class Traverser(DAGTraverser):
+      @singledispatchmethod
+      def process(self, o):
+          return super().process(o)
 
-      def sum(self, o):
-          operands = o.operands()
-          newoperands = []
-          for e in operands:
-              newoperands.append( self.visit(e) )
-          return sum(newoperands)
+      @process.register(Expr)
+      def _(self, o):
+          return self.reuse_if_untouched(o)
 
-  element = FiniteElement("CG", triangle, 1)
-  f = Coefficient(element)
-  g = Coefficient(element)
-  h = Coefficient(element)
-  a = f+g+h
+      @process.register(Sum)
+      def _(self, o):
+          return sum(self(e) for e in o.ufl_operands)
 
+  g = Coefficient(V)
+  h = Coefficient(V)
   r = Traverser()
-  b = r.visit(a)
-  print b
+  b = r(f + g + h)
+  print(b)
 
-This code inherits the ``ReuseTransformer`` as explained above,
-so the default behaviour is to recurse into children first and then call
-``Transformer.reuse_if_possible`` to reuse or reconstruct each
-expression node.  Since ``sum`` only takes ``self`` and the
-expression node instance ``o`` as arguments, its children are not
-visited automatically, and ``sum`` explicitly calls ``self.visit``
-to do this.
+which outputs
+
+::
+
+  w_3 + w_1 + w_2
+
+The operands of a ``Sum`` are stored in a canonical order, which is
+why the terms are not printed in the order they were added.
+
+A ``DAGTraverser`` caches the result for each node it processes, so a
+subexpression that occurs several times in an expression is only
+processed once, see `Expression DAGs`_. Keyword arguments given in the
+call are passed on to ``process``, and results are cached separately
+for each set of keyword arguments.
 
 
 Automatic differentiation implementation
@@ -334,8 +319,8 @@ which in UFL can be represented as
 
 .. math::
 
-   w &= \mathtt{Coefficient(element)}, \\
-   v &= \mathtt{Argument(element)}, \\
+   w &= \mathtt{Coefficient(V)}, \\
+   v &= \mathtt{Argument(V, 0)}, \\
    \frac{dw}{d w_j} &= v,
 
 since :math:`w` represents the sum and :math:`v` represents any and all
@@ -345,68 +330,20 @@ Other operators have well defined derivatives, and by repeatedly applying
 the chain rule we can differentiate the integrand automatically.
 
 
-..
-    TODO: More details about AD algorithms for developers.
-
-
-..
-    Forward mode
-    ------------
-
-..
-    TODO: forward_ad.py
-
-
-..
-    Reverse mode
-    ------------
-
-..
-    TODO: reverse_ad.py
-
-..
-    Mixed derivatives
-    -----------------
-
-..
-    TODO: ad.py
-
-
-Computational graphs
-====================
+Expression DAGs
+===============
 
 This section is for form compiler developers and is probably of no
 interest to end-users.
-
-An expression tree can be seen as a directed acyclic graph (DAG).
-To aid in the implementation of form compilers, UFL includes tools to
-build a linearized [#]_ computational graph from the abstract expression tree.
-
-A graph can be partitioned into subgraphs based on dependencies of
-subexpressions, such that a quadrature based compiler can easily place
-subexpressions inside the right sets of loops.
-
-.. [#] Linearized as in a linear datastructure,
-   do not confuse this with automatic differentiation.
-
-..
-    TODO: Finish and test this before writing about it :)
-    The vertices of a graph can be reordered to improve the efficiency
-    of the generated code, an operation usually called operation scheduling.
-
-The computational graph
------------------------
-..
-    TODO: finish graph.py:
 
 Consider the expression
 
 .. math::
 
-  f = (a + b) * (c + d)
+  e = (a + b) * (c + d)
 
 where a, b, c, d are arbitrary scalar expressions.
-The *expression tree* for f looks like this::
+The *expression tree* for e looks like this::
 
    a   b   c   d
    \   /   \   /
@@ -414,7 +351,7 @@ The *expression tree* for f looks like this::
       \     /
          *
 
-In UFL f is represented like this expression tree.  If a, b, c, d are all
+In UFL e is represented like this expression tree.  If a, b, c, d are all
 distinct Coefficient instances, the UFL representation will look like this::
 
   Coefficient Coefficient Coefficient Coefficient
@@ -427,7 +364,7 @@ If we instead have the expression
 
 .. math::
 
-  f = (a + b) * (a - b)
+  e = (a + b) * (a - b)
 
 the tree will in fact look like this, with the functions a and b only
 represented once::
@@ -441,65 +378,25 @@ represented once::
      |------- Sum -------|
 
 The expression tree is a directed acyclic graph (DAG) where the vertices
-are Expr instances and each edge represents a direct dependency between
+are ``Expr`` instances and each edge represents a direct dependency between
 two vertices, i.e. that one vertex is among the operands of another.
-A graph can also be represented in a linearized data structure, consisting
-of an array of vertices and an array of edges. This representation is
-convenient for many algorithms. An example to illustrate this graph
-representation follows::
+Since a vertex may be shared by several others, an algorithm that
+visits every occurrence of a subexpression may do the same work many
+times. ``unique_post_traversal`` visits each vertex once, after all the
+vertices it depends on::
 
-  G = V, E
-  V = [a, b, a+b, c, d, c+d, (a+b)*(c+d)]
-  E = [(6,2), (6,5), (5,3), (5,4), (2,0), (2,1)]
+  from ufl.corealg.traversal import unique_post_traversal
 
-In the following, this representation of an expression will be called
-the *computational graph*.  To construct this graph from a UFL
-expression, simply do
+  e = (f + g)*(f - g)
+  for node in unique_post_traversal(e):
+      print(type(node).__name__, node)
 
-::
+outputs::
 
-  G = Graph(expression)
-  V, E = G
-
-The Graph class can build some useful data structures for use in
-algorithms::
-
-  Vin  = G.Vin()  # Vin[i]  = list of vertex indices j such that there is an edge from V[j] to V[i]
-  Vout = G.Vout() # Vout[i] = list of vertex indices j such that there is an edge from V[i] to V[j]
-  Ein  = G.Ein()  # Ein[i]  = list of edge indices j such that E[j] is an edge to V[i], e.g. E[j][1] == i
-  Eout = G.Eout() # Eout[i] = list of edge indices j such that E[j] is an edge from V[i], e.g. E[j][0] == i
-
-The ordering of the vertices in the graph can in principle be arbitrary,
-but here they are ordered such that
-
-.. math::
-
-   v_i \prec v_j, \quad \forall j > i,
-
-where :math:`a \prec b` means that :math:`a` does not depend on :math:`b`
-directly or indirectly.
-
-Another property of the computational graph built by UFL is that no
-identical expression is assigned to more than one vertex. This is
-achieved efficiently by inserting expressions in a dict (a hash map)
-during graph building.
-
-In principle, correct code can be generated for an expression from its
-computational graph simply by iterating over the vertices and generating
-code for each one separately. However, we can do better than that.
-
-
-Partitioning the graph
-----------------------
-
-To help generate better code efficiently, we can partition vertices by
-their dependencies, which allows us to, e.g., place expressions outside
-the quadrature loop if they don't depend (directly or indirectly) on
-the spatial coordinates. This is done simply by
-
-..
-    TODO
-
-::
-
-  P = partition(G)
+  Coefficient w_1
+  Coefficient w_2
+  Sum w_1 + w_2
+  IntValue -1
+  Product -1 * w_2
+  Sum w_1 + -1 * w_2
+  Product (w_1 + w_2) * (w_1 + -1 * w_2)

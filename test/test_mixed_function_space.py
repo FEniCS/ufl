@@ -1,15 +1,19 @@
 __authors__ = "Cecile Daversin Catty"
 __date__ = "2019-03-26 -- 2019-03-26"
 
-from utils import LagrangeElement
+import pytest
+from utils import LagrangeElement, MixedElement
 
 from ufl import (
     Argument,
     Coefficient,
+    Coefficients,
+    Cofunction,
     Constant,
     FunctionSpace,
     Measure,
     Mesh,
+    MeshSequence,
     MixedFunctionSpace,
     TestFunctions,
     TrialFunctions,
@@ -268,3 +272,44 @@ def test_adjoint_mixed_reordered_arguments():
     for i in range(2):
         for j in range(2):
             assert ref_adj[i][j] == blocked_adj[i][j]
+
+
+def test_mixed_functionspace_domain():
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    V = FunctionSpace(domain, LagrangeElement(triangle, 2))
+    Q = FunctionSpace(domain, LagrangeElement(triangle, 1))
+    W = MixedFunctionSpace(V, Q)
+    assert W.ufl_domains() == (domain,)
+    assert W.ufl_domain() == domain
+
+    other_domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    U = FunctionSpace(other_domain, LagrangeElement(triangle, 1))
+    W2 = MixedFunctionSpace(V, U)
+    assert set(W2.ufl_domains()) == {domain, other_domain}
+    with pytest.raises(ValueError, match="multiple domains"):
+        W2.ufl_domain()
+
+
+def test_mixed_functionspace_mesh_sequence_domain():
+    mesh0 = Mesh(LagrangeElement(triangle, 1, (2,)))
+    mesh1 = Mesh(LagrangeElement(triangle, 1, (2,)))
+    meshes = MeshSequence([mesh0, mesh1])
+    P1 = LagrangeElement(triangle, 1)
+    V = FunctionSpace(meshes, MixedElement([P1, P1], make_cell_sequence=True))
+    Q = FunctionSpace(mesh0, P1)
+    # A mixed space has the domain of its sub-spaces, and a mesh of the
+    # sequence is part of the sequence
+    for W in [MixedFunctionSpace(V), MixedFunctionSpace(V, Q)]:
+        assert W.ufl_domains() == (meshes,)
+        assert W.ufl_domain() == meshes
+
+
+def test_coefficients_mixed_function_space():
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    V = FunctionSpace(domain, LagrangeElement(triangle, 1))
+    Q = FunctionSpace(domain, LagrangeElement(triangle, 2))
+    f, c = Coefficients(MixedFunctionSpace(V, Q.dual()))
+    assert isinstance(f, Coefficient)
+    assert f.ufl_function_space() == V
+    assert isinstance(c, Cofunction)
+    assert c.ufl_function_space() == Q.dual()

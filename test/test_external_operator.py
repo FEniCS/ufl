@@ -554,15 +554,6 @@ def test_extractions(domain_2d, V1):
     assert F.base_form_operators() == (e, e2)
 
 
-def get_external_operators(form_base):
-    if isinstance(form_base, ExternalOperator):
-        return (form_base,)
-    elif isinstance(form_base, BaseForm):
-        return form_base.base_form_operators()
-    else:
-        raise ValueError("Expecting BaseForm argument!")
-
-
 def test_adjoint_action_jacobian(V1, V2, V3):
     u = Coefficient(V1)
     m = Coefficient(V2)

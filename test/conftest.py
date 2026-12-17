@@ -57,10 +57,6 @@ def testspath():
     return os.path.abspath(os.path.dirname(__file__))
 
 
-def filespath():
-    return os.path.abspath(os.path.join(testspath(), "../demo"))
-
-
 _all_cells = [ufl.interval, ufl.triangle, ufl.tetrahedron]
 
 

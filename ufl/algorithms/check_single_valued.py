@@ -130,7 +130,7 @@ class SingleValuedChecker(DAGTraverser):
 
     @process.register(ufl.classes.Operator)
     @DAGTraverser.postorder
-    def _(self, o: ufl.classes.Operator, *operands) -> None:
+    def _(self, o: ufl.classes.Operator, *operands: ufl.classes.Expr) -> None:
         return None
 
     @process.register(ufl.classes.Terminal)
@@ -165,7 +165,7 @@ class SingleValuedChecker(DAGTraverser):
 
     @process.register(ufl.classes.CoordinateDerivative)
     @DAGTraverser.postorder
-    def _(self, o: ufl.classes.CoordinateDerivative, *operands) -> None:
+    def _(self, o: ufl.classes.CoordinateDerivative, *operands: ufl.classes.Expr) -> None:
         return None
 
     @process.register(ufl.classes.SpatialCoordinate)

@@ -9,6 +9,8 @@
 # Modified by Massimiliano Leoni, 2016
 # Modified by Cecile Daversin-Catty, 2018
 
+from collections.abc import Sequence
+
 import numpy as np
 
 from ufl.action import Action
@@ -27,8 +29,9 @@ from ufl.algorithms import (
 )
 from ufl.argument import Argument
 from ufl.cell import Cell
+from ufl.checks import is_true_ufl_scalar
 from ufl.coefficient import Coefficient, Cofunction
-from ufl.constantvalue import as_ufl, is_true_ufl_scalar
+from ufl.constantvalue import as_ufl
 from ufl.core.base_form_operator import BaseFormOperator
 from ufl.core.expr import Expr, ufl_err_str
 from ufl.core.multiindex import FixedIndex, MultiIndex
@@ -80,7 +83,7 @@ class _MixedElement(AbstractFiniteElement):
         """Return a hash."""
         return hash(f"{self!r}")
 
-    def __eq__(self, other) -> bool:
+    def __eq__(self, other: object) -> bool:
         """Check if this element is equal to another element."""
         return type(self) is type(other) and repr(self) == repr(other)
 
@@ -115,14 +118,14 @@ class _MixedElement(AbstractFiniteElement):
         return (sum(e.reference_value_size for e in self._sub_elements),)
 
     @property
-    def sub_elements(self) -> list:
+    def sub_elements(self) -> Sequence[AbstractFiniteElement]:
         """Return list of sub-elements."""
         return self._sub_elements
 
 
 def extract_blocks(
     form: Form, i: int | None = None, j: int | None = None, replace_argument: bool = True
-):
+) -> Form | tuple[Form | None, ...] | tuple[tuple[Form | None, ...], ...]:
     """Extract blocks.
 
     Given a linear or bilinear form on a mixed space,
