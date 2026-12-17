@@ -22,7 +22,14 @@ from ufl.algorithms.analysis import extract_component_element_and_domain
 from ufl.algorithms.apply_algebra_lowering import apply_algebra_lowering
 from ufl.algorithms.apply_derivatives import apply_derivatives
 from ufl.corealg.dag_traverser import DAGTraverser
-from ufl.domain import AbstractDomain, Mesh, MeshSequence, extract_domains, extract_unique_domain
+from ufl.domain import (
+    AbstractDomain,
+    AbstractGeometricDomain,
+    Mesh,
+    MeshSequence,
+    extract_domains,
+    extract_unique_domain,
+)
 from ufl.sobolevspace import H1
 from ufl.utils.indexflattening import flatten_multiindex, shape_to_strides
 from ufl.utils.sequences import product
@@ -102,6 +109,8 @@ class SingleValuedChecker(DAGTraverser):
             single_valued: Whether ``o`` is single-valued on ``domain``.
             domain: The domain of ``o``, or None if it has none.
         """
+        if not isinstance(domain, AbstractGeometricDomain):
+            domain = None
         if isinstance(domain, MeshSequence):
             # Only a coefficient or argument on a mesh sequence, or a fixed
             # component of one, is judged by its components on their own
@@ -229,7 +238,7 @@ class SingleValuedChecker(DAGTraverser):
 
 def check_single_valued(
     expression: ufl.classes.Expr,
-    integration_domain: AbstractDomain,
+    integration_domain: AbstractGeometricDomain,
     entity_dim: int,
     complete_domains: Iterable[AbstractDomain] = (),
 ) -> None:

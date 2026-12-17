@@ -208,7 +208,7 @@ class BaseFormOperator(Operator, BaseForm, Counted):
 
     def _analyze_domains(self) -> None:
         """Analyze domains in the operands and the argument slots."""
-        from ufl.domain import extract_domains, join_domains, sort_domains
+        from ufl.domain import extract_domains, join_geometric_domains, sort_domains
 
         def extract(expression):
             if isinstance(expression, BaseForm):
@@ -217,7 +217,7 @@ class BaseFormOperator(Operator, BaseForm, Counted):
 
         expressions = (*self.ufl_operands, *self.argument_slots())
         self._domains = sort_domains(
-            join_domains(list(chain.from_iterable(extract(e) for e in expressions)))
+            join_geometric_domains(list(chain.from_iterable(extract(e) for e in expressions)))
         )
 
     def ufl_domains(self):
