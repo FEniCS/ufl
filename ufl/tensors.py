@@ -7,8 +7,6 @@
 #
 # Modified by Massimiliano Leoni, 2016.
 
-import itertools
-
 from ufl.constantvalue import Zero, as_ufl
 from ufl.core.expr import Expr
 from ufl.core.multiindex import FixedIndex, Index, MultiIndex, indices
@@ -16,6 +14,7 @@ from ufl.core.operator import Operator
 from ufl.core.ufl_type import ufl_type
 from ufl.index_combination_utils import remove_indices
 from ufl.indexed import Indexed
+from ufl.permutation import compute_indices
 
 # --- Classes representing tensors of UFL expressions ---
 
@@ -516,20 +515,4 @@ def unit_indexed_tensor(shape, component):
 
 def unwrap_list_tensor(lt):
     """Unwrap a list tensor."""
-    components = []
-    sh = lt.ufl_shape
-    subs = lt.ufl_operands
-    if len(sh) == 1:
-        for s in range(sh[0]):
-            components.append(((s,), subs[s]))
-    else:
-        for s, sub in enumerate(subs):
-            if isinstance(sub, ListTensor):
-                for c, v in unwrap_list_tensor(sub):
-                    components.append(((s,) + c, v))
-            else:
-                # The ListTensor constructor may have simplified this row,
-                # e.g. to a Zero or to a slice of another tensor.
-                for c in itertools.product(*(range(n) for n in sub.ufl_shape)):
-                    components.append(((s,) + c, sub[c]))
-    return components
+    return [(c, lt[c]) for c in compute_indices(lt.ufl_shape)]
