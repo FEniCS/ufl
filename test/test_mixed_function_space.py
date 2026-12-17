@@ -8,6 +8,7 @@ from ufl import (
     Argument,
     Coefficient,
     Coefficients,
+    Cofunction,
     Constant,
     FunctionSpace,
     Measure,
@@ -329,3 +330,14 @@ def test_functions_in_mixed_function_space():
         Coefficient(W)
 
     assert [f.ufl_function_space() for f in Coefficients(W)] == [V, Q.dual()]
+
+
+def test_coefficients_mixed_function_space():
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    V = FunctionSpace(domain, LagrangeElement(triangle, 1))
+    Q = FunctionSpace(domain, LagrangeElement(triangle, 2))
+    f, c = Coefficients(MixedFunctionSpace(V, Q.dual()))
+    assert isinstance(f, Coefficient)
+    assert f.ufl_function_space() == V
+    assert isinstance(c, Cofunction)
+    assert c.ufl_function_space() == Q.dual()
