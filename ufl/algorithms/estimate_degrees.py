@@ -80,7 +80,7 @@ class SumDegreeEstimator(DAGTraverser):
     # --- Default rule for operators without a specific handler
 
     @singledispatchmethod
-    def process(self, o: ufl.classes.Expr):
+    def process(self, o: ufl.classes.Expr) -> int | tuple[int, ...] | None:
         """Process ``o``."""
         return super().process(o)
 

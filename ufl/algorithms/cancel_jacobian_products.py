@@ -57,8 +57,8 @@ from ufl.classes import (
     Product,
 )
 from ufl.constantvalue import ScalarValue, Zero, as_ufl
-from ufl.core.multiindex import FixedIndex, MultiIndex
-from ufl.corealg.dag_traverser import DAGTraverser
+from ufl.core.multiindex import FixedIndex, IndexBase, MultiIndex
+from ufl.corealg.dag_traverser import DAGTraverser, VisitedCacheKey
 from ufl.domain import extract_unique_domain
 from ufl.form import BaseForm
 
@@ -93,12 +93,12 @@ class IndexSumSimplifier(DAGTraverser):
     def __init__(
         self,
         compress: bool | None = True,
-        visited_cache: dict[tuple, Expr | BaseForm] | None = None,
+        visited_cache: dict[VisitedCacheKey, Expr | BaseForm] | None = None,
         result_cache: dict[Expr | BaseForm, Expr | BaseForm] | None = None,
     ) -> None:
         """Initialise."""
         super().__init__(compress=compress, visited_cache=visited_cache, result_cache=result_cache)
-        self._rules: dict[tuple, IndexReplacer] = {}
+        self._rules: dict[tuple[IndexBase, IndexBase], IndexReplacer] = {}
 
     @singledispatchmethod
     def process(self, o: Expr | BaseForm) -> Expr | BaseForm:

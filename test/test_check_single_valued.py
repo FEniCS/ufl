@@ -173,7 +173,7 @@ def test_invalid_input():
     domain = Mesh(LagrangeElement(tetrahedron, 1, (3,)))
     u = Coefficient(FunctionSpace(domain, LagrangeElement(tetrahedron, 1)))
     with pytest.raises(TypeError, match="Expected an expression"):
-        check_single_valued(u * dx, domain, 1)  # type: ignore[arg-type]
+        check_single_valued(u * dx, domain, 1)
     for entity_dim in [-1, 4]:
         with pytest.raises(ValueError, match="not in"):
             check_single_valued(u, domain, entity_dim)

@@ -14,8 +14,8 @@ from ufl.algorithms.check_restrictions import check_restrictions
 # UFL algorithms
 from ufl.algorithms.traversal import iter_expressions
 from ufl.argument import Argument
+from ufl.checks import is_true_ufl_scalar
 from ufl.coefficient import Coefficient
-from ufl.constantvalue import is_true_ufl_scalar
 
 # UFL classes
 from ufl.core.expr import ufl_err_str

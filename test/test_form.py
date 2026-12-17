@@ -165,6 +165,20 @@ def test_form_integrals(mass, boundary_load):
     assert len(boundary_load.integrals_by_type("exterior_facet")) == 1
 
 
+def test_form_integrals_by_domain():
+    cell = triangle
+    domain1 = Mesh(LagrangeElement(cell, 1, (2,)))
+    domain2 = Mesh(LagrangeElement(cell, 1, (2,)))
+    a = 1 * dx(domain1)
+    b = 2 * dx(domain2)
+    form = a + b
+
+    assert form.integrals_by_domain(domain1) == a.integrals()
+    assert form.integrals_by_domain(domain2) == b.integrals()
+    assert isinstance(form.integrals_by_domain(domain1), tuple)
+    assert form.integrals_by_domain(Mesh(LagrangeElement(cell, 1, (2,)))) == ()
+
+
 def test_form_call():
     element = LagrangeElement(triangle, 1)
     domain = Mesh(LagrangeElement(triangle, 1, (2,)))
