@@ -2,6 +2,7 @@
 
 from functools import singledispatchmethod
 from itertools import chain
+from typing import Any
 
 from ufl.classes import (
     Argument,
@@ -46,6 +47,10 @@ class ArityMismatch(BaseException):
     pass
 
 
+_Arity = tuple[tuple[Argument, bool], ...]
+"""The ``(argument, is_conjugated)`` pairs an expression depends on."""
+
+
 def _afmt(atuple: tuple[Argument, bool]) -> str:
     """Return a string representation of an arity tuple."""
     arg, conj = atuple
@@ -71,8 +76,8 @@ class ArityChecker(DAGTraverser):
         """Apply to an expression node."""
         return super().process(o, **kwargs)
 
-    @process.register(Expr)
-    def nonlinear_operator(self, o, **kwargs):
+    @process.register
+    def nonlinear_operator(self, o: Expr, **kwargs: Any) -> _Arity:
         """Apply to a nonlinear operator."""
         # Do not traverse children here. Traverse only the terminals under
         # this node to retain the cutoff behaviour of the old MultiFunction.
@@ -84,19 +89,19 @@ class ArityChecker(DAGTraverser):
                 )
         return self._et
 
-    @process.register(Terminal)
-    def terminal(self, o, **kwargs):
+    @process.register
+    def terminal(self, o: Terminal, **kwargs: Any) -> _Arity:
         """Apply to terminal."""
         return self._et
 
-    @process.register(Argument)
-    def argument(self, o, **kwargs):
+    @process.register
+    def argument(self, o: Argument, **kwargs: Any) -> _Arity:
         """Apply to argument."""
         return ((o, False),)
 
-    @process.register(Sum)
+    @process.register
     @DAGTraverser.postorder
-    def sum(self, o, a, b, **kwargs):
+    def sum(self, o: Sum, a: _Arity, b: _Arity, **kwargs: Any) -> _Arity:
         """Apply to sum."""
         if a != b:
             raise ArityMismatch(
@@ -105,17 +110,17 @@ class ArityChecker(DAGTraverser):
             )
         return a
 
-    @process.register(Division)
+    @process.register
     @DAGTraverser.postorder
-    def division(self, o, a, b, **kwargs):
+    def division(self, o: Division, a: _Arity, b: _Arity, **kwargs: Any) -> _Arity:
         """Apply to division."""
         if b:
             raise ArityMismatch(f"Cannot divide by form argument {b}.")
         return a
 
-    @process.register(Product)
+    @process.register
     @DAGTraverser.postorder
-    def product(self, o, a, b, **kwargs):
+    def product(self, o: Product, a: _Arity, b: _Arity, **kwargs: Any) -> _Arity:
         """Apply to product."""
         return self._product(o, a, b)
 
@@ -148,47 +153,52 @@ class ArityChecker(DAGTraverser):
             return b
 
     # inner, outer and dot all behave as product but for conjugates
-    @process.register(Inner)
+    @process.register
     @DAGTraverser.postorder
-    def inner(self, o, a, b, **kwargs):
+    def inner(self, o: Inner, a: _Arity, b: _Arity, **kwargs: Any) -> _Arity:
         """Apply to inner."""
         return self._product(o, a, self._conjugate(b))
 
-    @process.register(Dot)
+    @process.register
     @DAGTraverser.postorder
-    def dot(self, o, a, b, **kwargs):
+    def dot(self, o: Dot, a: _Arity, b: _Arity, **kwargs: Any) -> _Arity:
         """Apply to dot."""
         return self._product(o, a, self._conjugate(b))
 
-    @process.register(Outer)
+    @process.register
     @DAGTraverser.postorder
-    def outer(self, o, a, b, **kwargs):
+    def outer(self, o: Outer, a: _Arity, b: _Arity, **kwargs: Any) -> _Arity:
         """Apply to outer."""
         return self._product(o, self._conjugate(a), b)
 
-    @process.register(PositiveRestricted)
-    @process.register(NegativeRestricted)
-    @process.register(CellAvg)
-    @process.register(FacetAvg)
-    @process.register(Grad)
-    @process.register(ReferenceGrad)
-    @process.register(NablaGrad)
-    @process.register(Div)
-    @process.register(ReferenceDiv)
-    @process.register(NablaDiv)
-    @process.register(Curl)
-    @process.register(ReferenceCurl)
-    @process.register(ReferenceValue)
-    @process.register(Interpolate)
+    @process.register
     @DAGTraverser.postorder
-    def linear_operator(self, o, a, **kwargs):
+    def linear_operator(
+        self,
+        o: PositiveRestricted
+        | NegativeRestricted
+        | CellAvg
+        | FacetAvg
+        | Grad
+        | ReferenceGrad
+        | NablaGrad
+        | Div
+        | ReferenceDiv
+        | NablaDiv
+        | Curl
+        | ReferenceCurl
+        | ReferenceValue
+        | Interpolate,
+        a: _Arity,
+        **kwargs: Any,
+    ) -> _Arity:
         """Apply to linear_operator."""
         return a
 
     # Conj, is a sesquilinear operator
-    @process.register(Conj)
+    @process.register
     @DAGTraverser.postorder
-    def conj(self, o, a, **kwargs):
+    def conj(self, o: Conj, a: _Arity, **kwargs: Any) -> _Arity:
         """Apply to conj."""
         return self._conjugate(a)
 
@@ -199,16 +209,16 @@ class ArityChecker(DAGTraverser):
 
     # Does it make sense to have a Variable(Argument)? I see no
     # problem.
-    @process.register(Variable)
+    @process.register
     @DAGTraverser.postorder
-    def variable(self, o, f, a, **kwargs):
+    def variable(self, o: Variable, f: _Arity, a: _Arity, **kwargs: Any) -> _Arity:
         """Apply to variable."""
         return f
 
     # Conditional is linear on each side of the condition
-    @process.register(Conditional)
+    @process.register
     @DAGTraverser.postorder
-    def conditional(self, o, c, a, b, **kwargs):
+    def conditional(self, o: Conditional, c: _Arity, a: _Arity, b: _Arity, **kwargs: Any) -> _Arity:
         """Apply to conditional."""
         if c:
             raise ArityMismatch("Condition cannot depend on form arguments.")
@@ -229,17 +239,17 @@ class ArityChecker(DAGTraverser):
                 f"{tuple(map(_afmt, a))} vs {tuple(map(_afmt, b))}."
             )
 
-    @process.register(Indexed)
-    @process.register(IndexSum)
-    @process.register(ComponentTensor)
+    @process.register
     @DAGTraverser.postorder
-    def linear_indexed_type(self, o, a, i, **kwargs):
+    def linear_indexed_type(
+        self, o: Indexed | IndexSum | ComponentTensor, a: _Arity, i: _Arity, **kwargs: Any
+    ) -> _Arity:
         """Apply to linear_indexed_type."""
         return a
 
-    @process.register(ListTensor)
+    @process.register
     @DAGTraverser.postorder
-    def list_tensor(self, o, *ops, **kwargs):
+    def list_tensor(self, o: ListTensor, *ops: _Arity, **kwargs: Any) -> _Arity:
         """Apply to list_tensor."""
         args = set(chain(*ops))
         if args:

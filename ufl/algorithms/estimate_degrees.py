@@ -26,6 +26,9 @@ from ufl.form import Form
 from ufl.integral import Integral
 from ufl.utils.indexflattening import flatten_multiindex, shape_to_strides
 
+_Degree = int | tuple[int, ...] | None
+"""A polynomial degree, one per direction on tensor product cells, or None without a degree."""
+
 
 class SumDegreeEstimator(DAGTraverser):
     """Sum degree estimator.
@@ -80,13 +83,13 @@ class SumDegreeEstimator(DAGTraverser):
     # --- Default rule for operators without a specific handler
 
     @singledispatchmethod
-    def process(self, o: ufl.classes.Expr) -> int | tuple[int, ...] | None:
+    def process(self, o: ufl.classes.Expr) -> _Degree:
         """Process ``o``."""
         return super().process(o)
 
-    @process.register(ufl.classes.Expr)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, *ops):
+    def _(self, o: ufl.classes.Expr, *ops: _Degree) -> _Degree:
         """Apply to expr.
 
         For most operators we take the max degree of its operands.
@@ -98,13 +101,12 @@ class SumDegreeEstimator(DAGTraverser):
     # --- process and therefore are not decorated with ``postorder``
 
     # Constant values and constants are constant.
-    @process.register(ufl.classes.ConstantValue)
-    @process.register(ufl.classes.Constant)
-    def _(self, o):
+    @process.register
+    def _(self, o: ufl.classes.ConstantValue | ufl.classes.Constant) -> int:
         return 0
 
-    @process.register(ufl.classes.GeometricQuantity)
-    def _(self, o):
+    @process.register
+    def _(self, o: ufl.classes.GeometricQuantity) -> _Degree:
         """Apply to geometric_quantity.
 
         Some geometric quantities are cellwise constant. Others are
@@ -114,26 +116,30 @@ class SumDegreeEstimator(DAGTraverser):
             return 0
         else:
             # As a heuristic, just returning domain degree to bump up degree somewhat
-            return extract_unique_domain(o).ufl_coordinate_element().embedded_superdegree
+            domain = extract_unique_domain(o)
+            assert domain is not None
+            return domain.ufl_coordinate_element().embedded_superdegree
 
-    @process.register(ufl.classes.SpatialCoordinate)
-    def _(self, o):
+    @process.register
+    def _(self, o: ufl.classes.SpatialCoordinate) -> _Degree:
         """Apply to spatial_coordinate.
 
         A coordinate provides additional degrees depending on coordinate field of domain.
         """
-        return extract_unique_domain(o).ufl_coordinate_element().embedded_superdegree
+        domain = extract_unique_domain(o)
+        assert domain is not None
+        return domain.ufl_coordinate_element().embedded_superdegree
 
-    @process.register(ufl.classes.CellCoordinate)
-    def _(self, o):
+    @process.register
+    def _(self, o: ufl.classes.CellCoordinate) -> int:
         """Apply to cell_coordinate.
 
         A coordinate provides one additional degree.
         """
         return 1
 
-    @process.register(Argument)
-    def _(self, o):
+    @process.register
+    def _(self, o: Argument) -> _Degree:
         """Apply to argument.
 
         A form argument provides a degree depending on the element,
@@ -144,8 +150,8 @@ class SumDegreeEstimator(DAGTraverser):
         # degree when the specific component is known.
         return o.ufl_element().embedded_superdegree
 
-    @process.register(Coefficient)
-    def _(self, o):
+    @process.register
+    def _(self, o: Coefficient) -> _Degree:
         """Apply to coefficient.
 
         A form argument provides a degree depending on the element,
@@ -160,16 +166,15 @@ class SumDegreeEstimator(DAGTraverser):
         return d
 
     # Utility types with no degree concept
-    @process.register(ufl.classes.MultiIndex)
-    @process.register(ufl.classes.Label)
-    def _(self, o):
+    @process.register
+    def _(self, o: ufl.classes.MultiIndex | ufl.classes.Label) -> None:
         return None
 
     # --- Operators
 
-    @process.register(ufl.classes.Interpolate)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, *ops):
+    def _(self, o: ufl.classes.Interpolate, *ops: _Degree) -> _Degree:
         """Apply to interpolate.
 
         An interpolated field has the polynomial degree of its target element.
@@ -182,29 +187,36 @@ class SumDegreeEstimator(DAGTraverser):
         return d
 
     # Fall-through types: the degree of the single operand is unchanged.
-    @process.register(ufl.classes.ReferenceValue)
-    @process.register(ufl.classes.Transposed)
-    @process.register(ufl.classes.PositiveRestricted)
-    @process.register(ufl.classes.NegativeRestricted)
-    @process.register(ufl.classes.Conj)
-    @process.register(ufl.classes.Real)
-    @process.register(ufl.classes.Imag)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, a):
+    def _(
+        self,
+        o: ufl.classes.ReferenceValue
+        | ufl.classes.Transposed
+        | ufl.classes.PositiveRestricted
+        | ufl.classes.NegativeRestricted
+        | ufl.classes.Conj
+        | ufl.classes.Real
+        | ufl.classes.Imag,
+        a: _Degree,
+    ) -> _Degree:
         return a
 
     # Indexing and similar types: the degree of the first operand is
     # unchanged, the index carries no degree.
-    @process.register(ufl.classes.Variable)
-    @process.register(ufl.classes.IndexSum)
-    @process.register(ufl.classes.ComponentTensor)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, a, ii):
+    def _(
+        self,
+        o: ufl.classes.Variable | ufl.classes.IndexSum | ufl.classes.ComponentTensor,
+        a: _Degree,
+        ii: _Degree,
+    ) -> _Degree:
         return a
 
-    @process.register(ufl.classes.Indexed)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, A, ii):
+    def _(self, o: ufl.classes.Indexed, A: _Degree, ii: _Degree) -> _Degree:
         """Apply to indexed.
 
         A fixed-index component of a mixed-element Argument or
@@ -232,39 +244,46 @@ class SumDegreeEstimator(DAGTraverser):
         return A
 
     # A sum takes the max degree of its operands, and so does a list tensor:
-    @process.register(ufl.classes.Sum)
-    @process.register(ufl.classes.ListTensor)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, *ops):
+    def _(self, o: ufl.classes.Sum | ufl.classes.ListTensor, *ops: _Degree) -> _Degree:
         return self._max_degrees(o, *ops)
 
     # A product accumulates the degrees of its operands:
-    @process.register(ufl.classes.Product)
-    # Handling these types although they should not occur... please
-    # apply preprocessing before using this algorithm:
-    @process.register(ufl.classes.Inner)
-    @process.register(ufl.classes.Dot)
-    @process.register(ufl.classes.Outer)
-    @process.register(ufl.classes.Cross)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, *ops):
+    def _(
+        self,
+        o: ufl.classes.Product
+        # Handling these types although they should not occur... please
+        # apply preprocessing before using this algorithm:
+        | ufl.classes.Inner
+        | ufl.classes.Dot
+        | ufl.classes.Outer
+        | ufl.classes.Cross,
+        *ops: _Degree,
+    ) -> _Degree:
         return self._add_degrees(o, *ops)
 
     # TODO: Need a new algorithm which considers direction of
     # derivatives of form arguments A spatial derivative reduces the
     # degree with one
-    @process.register(ufl.classes.Grad)
-    @process.register(ufl.classes.ReferenceGrad)
-    # Handling these types although they should not occur... please
-    # apply preprocessing before using this algorithm:
-    @process.register(ufl.classes.NablaGrad)
-    @process.register(ufl.classes.Div)
-    @process.register(ufl.classes.ReferenceDiv)
-    @process.register(ufl.classes.NablaDiv)
-    @process.register(ufl.classes.Curl)
-    @process.register(ufl.classes.ReferenceCurl)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, f):
+    def _(
+        self,
+        o: ufl.classes.Grad
+        | ufl.classes.ReferenceGrad
+        # Handling these types although they should not occur... please
+        # apply preprocessing before using this algorithm:
+        | ufl.classes.NablaGrad
+        | ufl.classes.Div
+        | ufl.classes.ReferenceDiv
+        | ufl.classes.NablaDiv
+        | ufl.classes.Curl
+        | ufl.classes.ReferenceCurl,
+        f: _Degree,
+    ) -> _Degree:
         return self._reduce_degree(o, f)
 
     # Explicitly not handling these types, please apply preprocessing
@@ -272,25 +291,25 @@ class SumDegreeEstimator(DAGTraverser):
     # (Trace, Determinant, Cofactor, Inverse, Deviatoric, Skew, Sym) and
     # the derivatives (VariableDerivative and the CompoundDerivative
     # types not handled above).
-    @process.register(ufl.classes.CompoundTensorOperator)
-    @process.register(ufl.classes.Derivative)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, *ops):
+    def _(
+        self, o: ufl.classes.CompoundTensorOperator | ufl.classes.Derivative, *ops: _Degree
+    ) -> _Degree:
         return self._not_handled(o, *ops)
 
-    @process.register(ufl.classes.CellAvg)
-    @process.register(ufl.classes.FacetAvg)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, a):
+    def _(self, o: ufl.classes.CellAvg | ufl.classes.FacetAvg, a: _Degree) -> int:
         """Apply to cell_avg and facet_avg.
 
         Cell and facet averages of a function are always cellwise constant.
         """
         return 0
 
-    @process.register(ufl.classes.Abs)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, a):
+    def _(self, o: ufl.classes.Abs, a: _Degree) -> _Degree:
         """Apply to abs.
 
         This is a heuristic, correct if there is no.
@@ -300,18 +319,18 @@ class SumDegreeEstimator(DAGTraverser):
         else:
             return a
 
-    @process.register(ufl.classes.Division)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, *ops):
+    def _(self, o: ufl.classes.Division, *ops: _Degree) -> _Degree:
         """Apply to division.
 
         Using the sum here is a heuristic. Consider e.g. (x+1)/(x-1).
         """
         return self._add_degrees(o, *ops)
 
-    @process.register(ufl.classes.Power)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, a, b):
+    def _(self, o: ufl.classes.Power, a: _Degree, b: _Degree) -> _Degree:
         """Apply to power.
 
         If b is a positive integer: degree(a**b) == degree(a)*b
@@ -322,6 +341,7 @@ class SumDegreeEstimator(DAGTraverser):
         if isinstance(g, IntValue):
             gi = g.value()
             if gi >= 0:
+                assert a is not None
                 if isinstance(a, int):
                     return a * gi
                 else:
@@ -331,9 +351,9 @@ class SumDegreeEstimator(DAGTraverser):
         # negative integer, Coefficient, etc.
         return self._add_degrees(o, a, 2)
 
-    @process.register(ufl.classes.Atan2)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, a, b):
+    def _(self, o: ufl.classes.Atan2, a: _Degree, b: _Degree) -> _Degree:
         """Apply to atan2.
 
         Using the heuristic:
@@ -347,9 +367,9 @@ class SumDegreeEstimator(DAGTraverser):
         else:
             return self._max_degrees(o, a, b)
 
-    @process.register(ufl.classes.MathFunction)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, a):
+    def _(self, o: ufl.classes.MathFunction, a: _Degree) -> _Degree:
         """Apply to math_function.
 
         Using the heuristic:
@@ -363,9 +383,9 @@ class SumDegreeEstimator(DAGTraverser):
         else:
             return a
 
-    @process.register(ufl.classes.BesselFunction)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, nu, x):
+    def _(self, o: ufl.classes.BesselFunction, nu: _Degree, x: _Degree) -> _Degree:
         """Apply to bessel_function.
 
         Using the heuristic
@@ -379,14 +399,14 @@ class SumDegreeEstimator(DAGTraverser):
         else:
             return x
 
-    @process.register(ufl.classes.Condition)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, *ops):
+    def _(self, o: ufl.classes.Condition, *ops: _Degree) -> None:
         return None
 
-    @process.register(ufl.classes.Conditional)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, c, t, f):
+    def _(self, o: ufl.classes.Conditional, c: _Degree, t: _Degree, f: _Degree) -> _Degree:
         """Apply to conditional.
 
         Degree of condition does not influence degree of values which conditional takes. So
@@ -396,19 +416,25 @@ class SumDegreeEstimator(DAGTraverser):
         """
         return self._max_degrees(o, t, f)
 
-    @process.register(ufl.classes.MinValue)
-    @process.register(ufl.classes.MaxValue)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, a, r):
+    def _(self, o: ufl.classes.MinValue | ufl.classes.MaxValue, a: _Degree, r: _Degree) -> _Degree:
         """Apply to min_value and max_value.
 
         Same as conditional.
         """
         return self._max_degrees(o, a, r)
 
-    @process.register(ufl.classes.CoordinateDerivative)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, integrand_degree, b, direction_degree, d):
+    def _(
+        self,
+        o: ufl.classes.CoordinateDerivative,
+        integrand_degree: _Degree,
+        b: _Degree,
+        direction_degree: _Degree,
+        d: _Degree,
+    ) -> _Degree:
         """Apply to coordinate_derivative.
 
         We use the heuristic that a shape derivative in direction V
@@ -417,10 +443,9 @@ class SumDegreeEstimator(DAGTraverser):
         """
         return self._add_degrees(o, integrand_degree, direction_degree)
 
-    @process.register(ufl.classes.ExprList)
-    @process.register(ufl.classes.ExprMapping)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, *ops):
+    def _(self, o: ufl.classes.ExprList | ufl.classes.ExprMapping, *ops: _Degree) -> _Degree:
         return self._max_degrees(o, *ops)
 
 

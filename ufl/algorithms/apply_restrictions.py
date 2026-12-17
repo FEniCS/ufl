@@ -64,7 +64,7 @@ class RestrictionPropagator(DAGTraverser):
         """Process an expression."""
         return super().process(o)
 
-    @process.register(ufl.classes.Operator)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.Operator, *operands: ufl.classes.Expr) -> ufl.classes.Expr:
         """Reconstruct an operator if restriction propagation changed an operand."""
@@ -72,7 +72,7 @@ class RestrictionPropagator(DAGTraverser):
             return o
         return o._ufl_expr_reconstruct_(*operands)
 
-    @process.register(ufl.classes.Restricted)
+    @process.register
     def _(self, o: ufl.classes.Restricted) -> ufl.classes.Expr:
         """When hitting a restricted quantity, visit child with a separate restriction algorithm."""
         # Assure that we have only two levels here, inside or outside
@@ -204,11 +204,11 @@ class RestrictionPropagator(DAGTraverser):
     # propagating Grad inside the Restricted nodes.
     # Considering all grads to be discontinuous, may
     # want something else for facet functions in future.
-    @process.register(ufl.classes.Grad)
+    @process.register
     def _(self, o: ufl.classes.Grad) -> ufl.classes.Expr:
         return self._require_restriction(o)
 
-    @process.register(ufl.classes.Variable)
+    @process.register
     @DAGTraverser.postorder
     def _(
         self, o: ufl.classes.Variable, op: ufl.classes.Expr, label: ufl.classes.Label
@@ -216,7 +216,7 @@ class RestrictionPropagator(DAGTraverser):
         """Strip variable."""
         return op
 
-    @process.register(ufl.classes.ReferenceValue)
+    @process.register
     def _(self, o: ufl.classes.ReferenceValue) -> ufl.classes.Expr:
         """Reference value of something follows same restriction rule as the underlying object."""
         (f,) = o.ufl_operands
@@ -231,45 +231,54 @@ class RestrictionPropagator(DAGTraverser):
     # --- Rules for terminals
 
     # Require handlers to be specified for all terminals
-    @process.register(ufl.classes.Terminal)
+    @process.register
     def _(self, o: ufl.classes.Terminal) -> ufl.classes.Expr:
         return self._missing_rule(o)
 
     # These types are independent of restrictions.
-    @process.register(ufl.classes.MultiIndex)
-    @process.register(ufl.classes.Label)
-    @process.register(ufl.classes.ConstantValue)
-    @process.register(ufl.classes.Constant)
-    @process.register(ufl.classes.FacetCoordinate)
-    @process.register(ufl.classes.QuadratureWeight)
-    @process.register(ufl.classes.ReferenceCellVolume)
-    @process.register(ufl.classes.ReferenceFacetVolume)
-    def _(self, o):
+    @process.register
+    def _(
+        self,
+        o: ufl.classes.MultiIndex
+        | ufl.classes.Label
+        | ufl.classes.ConstantValue
+        | ufl.classes.Constant
+        | ufl.classes.FacetCoordinate
+        | ufl.classes.QuadratureWeight
+        | ufl.classes.ReferenceCellVolume
+        | ufl.classes.ReferenceFacetVolume,
+    ) -> ufl.classes.Expr:
         return self._ignore_restriction(o)
 
     # Even arguments with continuous elements such as Lagrange must be
     # restricted to associate with the right part of the element
     # matrix
-    @process.register(ufl.classes.Argument)
-    @process.register(ufl.classes.GeometricCellQuantity)
-    @process.register(ufl.classes.GeometricFacetQuantity)
-    def _(self, o):
+    @process.register
+    def _(
+        self,
+        o: ufl.classes.Argument
+        | ufl.classes.GeometricCellQuantity
+        | ufl.classes.GeometricFacetQuantity,
+    ) -> ufl.classes.Expr:
         return self._require_restriction(o)
 
     # These quantities are the same from either side but must be computed
     # from one side to get the cell (or facet) data.
-    @process.register(ufl.classes.SpatialCoordinate)
-    @process.register(ufl.classes.FacetJacobian)
-    @process.register(ufl.classes.FacetJacobianDeterminant)
-    @process.register(ufl.classes.FacetJacobianInverse)
-    @process.register(ufl.classes.FacetArea)
-    @process.register(ufl.classes.MinFacetEdgeLength)
-    @process.register(ufl.classes.MaxFacetEdgeLength)
-    @process.register(ufl.classes.FacetOrigin)
-    def _(self, o):
+    @process.register
+    def _(
+        self,
+        o: ufl.classes.SpatialCoordinate
+        | ufl.classes.FacetJacobian
+        | ufl.classes.FacetJacobianDeterminant
+        | ufl.classes.FacetJacobianInverse
+        | ufl.classes.FacetArea
+        | ufl.classes.MinFacetEdgeLength
+        | ufl.classes.MaxFacetEdgeLength
+        | ufl.classes.FacetOrigin,
+    ) -> ufl.classes.Expr:
         return self._default_restricted(o)
 
-    @process.register(ufl.classes.Interpolate)
+    @process.register
     def _(self, o: ufl.classes.Interpolate) -> ufl.classes.Expr:
         """Restrict an interpolated finite element field."""
         if o.target_space.ufl_element() in H1:
@@ -277,7 +286,7 @@ class RestrictionPropagator(DAGTraverser):
         else:
             return self._require_restriction(o)
 
-    @process.register(ufl.classes.Coefficient)
+    @process.register
     def _(self, o: ufl.classes.Coefficient) -> ufl.classes.Expr:
         """Restrict a coefficient.
 
@@ -291,7 +300,7 @@ class RestrictionPropagator(DAGTraverser):
         else:
             return self._require_restriction(o)
 
-    @process.register(ufl.classes.FacetNormal)
+    @process.register
     def _(self, o: ufl.classes.FacetNormal) -> ufl.classes.Expr:
         """Restrict a facet_normal."""
         D = cast(Mesh, extract_unique_domain(o))

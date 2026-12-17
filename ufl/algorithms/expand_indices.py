@@ -93,12 +93,12 @@ class IndexExpander(DAGTraverser):
         """Expand the indices of ``o``."""
         return super().process(o, component=component, index_values=index_values)
 
-    @process.register(Expr)
+    @process.register
     def _(self, o: Expr, *, component: Component, index_values: IndexValues) -> Expr:
         """Expand the operands of an operator with the same component."""
         return self._expand_operands(o, component, index_values)
 
-    @process.register(Terminal)
+    @process.register
     def _(self, o: Terminal, *, component: Component, index_values: IndexValues) -> Expr:
         """Index a terminal by the component."""
         if o.ufl_shape:
@@ -107,8 +107,7 @@ class IndexExpander(DAGTraverser):
             return o[component]
         return o
 
-    @process.register(Argument)
-    @process.register(Coefficient)
+    @process.register
     def _(
         self, o: Argument | Coefficient, *, component: Component, index_values: IndexValues
     ) -> Expr:
@@ -127,19 +126,19 @@ class IndexExpander(DAGTraverser):
                 raise ValueError("Component size mismatch after symmetry mapping.")
         return o[component]
 
-    @process.register(Zero)
+    @process.register
     def _(self, o: Zero, *, component: Component, index_values: IndexValues) -> Expr:
         """Return a scalar zero."""
         self._check_fully_indexed(o, component, index_values)
         return Zero()
 
-    @process.register(ScalarValue)
+    @process.register
     def _(self, o: ScalarValue, *, component: Component, index_values: IndexValues) -> Expr:
         """Return the scalar value without free indices."""
         self._check_fully_indexed(o, component, index_values)
         return o._ufl_class_(o.value())
 
-    @process.register(Conditional)
+    @process.register
     def _(self, o: Conditional, *, component: Component, index_values: IndexValues) -> Expr:
         """Expand a conditional, whose condition is scalar."""
         c, t, f = o.ufl_operands
@@ -152,7 +151,7 @@ class IndexExpander(DAGTraverser):
             self._expand(f, component, index_values),
         )
 
-    @process.register(Division)
+    @process.register
     def _(self, o: Division, *, component: Component, index_values: IndexValues) -> Expr:
         """Expand a scalar division."""
         a, b = o.ufl_operands
@@ -164,7 +163,7 @@ class IndexExpander(DAGTraverser):
             raise ValueError("Not expecting division by tensor.")
         return self._expand_operands(o, component, index_values)
 
-    @process.register(IndexSum)
+    @process.register
     def _(self, o: IndexSum, *, component: Component, index_values: IndexValues) -> Expr:
         """Sum the summand over the values of the summation index."""
         summand, (index,) = o.ufl_operands
@@ -174,14 +173,14 @@ class IndexExpander(DAGTraverser):
         ]
         return sum(terms[1:], terms[0])
 
-    @process.register(Indexed)
+    @process.register
     def _(self, o: Indexed, *, component: Component, index_values: IndexValues) -> Expr:
         """Expand the indexed expression with the component of the multi-index."""
         A, ii = o.ufl_operands
         assert isinstance(ii, MultiIndex)
         return self._expand(A, self._multi_index_values(ii, index_values), index_values)
 
-    @process.register(ComponentTensor)
+    @process.register
     def _(self, o: ComponentTensor, *, component: Component, index_values: IndexValues) -> Expr:
         """Expand the scalar expression with indices equal to the component."""
         expression, indices = o.ufl_operands
@@ -192,13 +191,13 @@ class IndexExpander(DAGTraverser):
         assigned = tuple((i.count(), v) for i, v in zip(indices, component))
         return self._expand(expression, (), (*index_values, *assigned))
 
-    @process.register(ListTensor)
+    @process.register
     def _(self, o: ListTensor, *, component: Component, index_values: IndexValues) -> Expr:
         """Expand the subtensor picked by the first component."""
         c0, *c1 = component
         return self._expand(o.ufl_operands[c0], tuple(c1), index_values)
 
-    @process.register(Grad)
+    @process.register
     def _(self, o: Grad, *, component: Component, index_values: IndexValues) -> Expr:
         """Index a derivative of a terminal by the component."""
         (f,) = o.ufl_operands
@@ -207,7 +206,7 @@ class IndexExpander(DAGTraverser):
         # No need to visit child as long as it is on the form [Grad]([Grad](terminal))
         return o[component]
 
-    @process.register(Variable)
+    @process.register
     def _(self, o: Variable, *, component: Component, index_values: IndexValues) -> Expr:
         """Expand the expression of a variable.
 

@@ -67,21 +67,22 @@ class GeometryLoweringApplier(DAGTraverser):
         """Process ``o``."""
         return super().process(o)
 
-    @process.register(ufl.classes.Expr)
+    @process.register
     def _(self, o: ufl.classes.Expr) -> ufl.classes.Expr:
         return self.reuse_if_untouched(o)
 
-    @process.register(ufl.classes.Terminal)
+    @process.register
     def _(self, t: ufl.classes.Terminal) -> ufl.classes.Terminal:
         """Apply to terminal."""
         return t
 
-    @process.register(ufl.classes.Jacobian)
-    def _(self, o):
+    @process.register
+    def _(self, o: ufl.classes.Jacobian) -> ufl.classes.Expr:
         """Apply to jacobian."""
         if self._preserve_types[o._ufl_typecode_]:
             return o
         domain = extract_unique_domain(o)
+        assert domain is not None
         if not domain.ufl_coordinate_element().pullback.is_identity:
             raise ValueError("Piola mapped coordinates are not implemented.")
         # Note: No longer supporting domain.coordinates(), always
@@ -99,8 +100,8 @@ class GeometryLoweringApplier(DAGTraverser):
         # the ufl layer (which is nice to avoid).
         return o
 
-    @process.register(ufl.classes.JacobianInverse)
-    def _(self, o):
+    @process.register
+    def _(self, o: ufl.classes.JacobianInverse) -> ufl.classes.Expr:
         """Apply to jacobian_inverse."""
         if self._preserve_types[o._ufl_typecode_]:
             return o
@@ -112,13 +113,14 @@ class GeometryLoweringApplier(DAGTraverser):
         K = inverse_expr(J)
         return K
 
-    @process.register(ufl.classes.JacobianDeterminant)
-    def _(self, o):
+    @process.register
+    def _(self, o: ufl.classes.JacobianDeterminant) -> ufl.classes.Expr:
         """Apply to jacobian_determinant."""
         if self._preserve_types[o._ufl_typecode_]:
             return o
 
         domain = extract_unique_domain(o)
+        assert domain is not None
         J = self(Jacobian(domain))
         detJ = determinant_expr(J)
 
@@ -130,8 +132,8 @@ class GeometryLoweringApplier(DAGTraverser):
             detJ = co * detJ
         return detJ
 
-    @process.register(ufl.classes.FacetJacobian)
-    def _(self, o):
+    @process.register
+    def _(self, o: ufl.classes.FacetJacobian) -> ufl.classes.Expr:
         """Apply to facet_jacobian."""
         if self._preserve_types[o._ufl_typecode_]:
             return o
@@ -142,8 +144,8 @@ class GeometryLoweringApplier(DAGTraverser):
         i, j, k = indices(3)
         return as_tensor(J[i, k] * RFJ[k, j], (i, j))
 
-    @process.register(ufl.classes.FacetJacobianInverse)
-    def _(self, o):
+    @process.register
+    def _(self, o: ufl.classes.FacetJacobianInverse) -> ufl.classes.Expr:
         """Apply to facet_jacobian_inverse."""
         if self._preserve_types[o._ufl_typecode_]:
             return o
@@ -154,8 +156,8 @@ class GeometryLoweringApplier(DAGTraverser):
         # preserve_types[JacobianDeterminant] with minor refactoring:
         return inverse_expr(FJ)
 
-    @process.register(ufl.classes.FacetJacobianDeterminant)
-    def _(self, o):
+    @process.register
+    def _(self, o: ufl.classes.FacetJacobianDeterminant) -> ufl.classes.Expr:
         """Apply to facet_jacobian_determinant."""
         if self._preserve_types[o._ufl_typecode_]:
             return o
@@ -173,8 +175,8 @@ class GeometryLoweringApplier(DAGTraverser):
 
         return detFJ
 
-    @process.register(ufl.classes.RidgeJacobian)
-    def _(self, o):
+    @process.register
+    def _(self, o: ufl.classes.RidgeJacobian) -> ufl.classes.Expr:
         """Apply to ridge_jacobian."""
         if self._preserve_types[o._ufl_typecode_]:
             return o
@@ -185,8 +187,8 @@ class GeometryLoweringApplier(DAGTraverser):
         i, j, k = indices(3)
         return as_tensor(J[i, k] * REJ[k, j], (i, j))
 
-    @process.register(ufl.classes.RidgeJacobianInverse)
-    def _(self, o):
+    @process.register
+    def _(self, o: ufl.classes.RidgeJacobianInverse) -> ufl.classes.Expr:
         """Apply to edge_jacobian_inverse."""
         if self._preserve_types[o._ufl_typecode_]:
             return o
@@ -195,8 +197,8 @@ class GeometryLoweringApplier(DAGTraverser):
         EJ = self(RidgeJacobian(domain))
         return inverse_expr(EJ)
 
-    @process.register(ufl.classes.RidgeJacobianDeterminant)
-    def _(self, o):
+    @process.register
+    def _(self, o: ufl.classes.RidgeJacobianDeterminant) -> ufl.classes.Expr:
         """Apply to edge_jacobian_determinant."""
         if self._preserve_types[o._ufl_typecode_]:
             return o
@@ -206,22 +208,24 @@ class GeometryLoweringApplier(DAGTraverser):
         detEJ = determinant_expr(EJ)
         return detEJ
 
-    @process.register(ufl.classes.SpatialCoordinate)
-    def _(self, o):
+    @process.register
+    def _(self, o: ufl.classes.SpatialCoordinate) -> ufl.classes.Expr:
         """Apply to spatial_coordinate.
 
         Fall through to coordinate field of domain if it exists.
         """
         if self._preserve_types[o._ufl_typecode_]:
             return o
-        if not extract_unique_domain(o).ufl_coordinate_element().pullback.is_identity:
+        domain = extract_unique_domain(o)
+        assert domain is not None
+        if not domain.ufl_coordinate_element().pullback.is_identity:
             raise ValueError("Piola mapped coordinates are not implemented.")
         # No longer supporting domain.coordinates(), always preserving
         # SpatialCoordinate object.
         return o
 
-    @process.register(ufl.classes.CellCoordinate)
-    def _(self, o):
+    @process.register
+    def _(self, o: ufl.classes.CellCoordinate) -> ufl.classes.Expr:
         """Apply to cell_coordinate.
 
         Compute from physical coordinates if they are known, using the appropriate mappings.
@@ -237,13 +241,14 @@ class GeometryLoweringApplier(DAGTraverser):
         X = as_tensor(K[i, j] * (x[j] - x0[j]), (i,))
         return X
 
-    @process.register(ufl.classes.CellVolume)
-    def _(self, o):
+    @process.register
+    def _(self, o: ufl.classes.CellVolume) -> ufl.classes.Expr:
         """Apply to cell_volume."""
         if self._preserve_types[o._ufl_typecode_]:
             return o
 
         domain = extract_unique_domain(o)
+        assert domain is not None
         if not domain.is_piecewise_linear_simplex_domain():
             # Don't lower for non-affine cells, instead leave it to
             # form compiler
@@ -254,13 +259,14 @@ class GeometryLoweringApplier(DAGTraverser):
         r0 = ReferenceCellVolume(domain)
         return abs(r * r0)
 
-    @process.register(ufl.classes.FacetArea)
-    def _(self, o):
+    @process.register
+    def _(self, o: ufl.classes.FacetArea) -> ufl.classes.Expr:
         """Apply to facet_area."""
         if self._preserve_types[o._ufl_typecode_]:
             return o
 
         domain = extract_unique_domain(o)
+        assert domain is not None
         tdim = domain.topological_dimension
         if not domain.is_piecewise_linear_simplex_domain():
             # Don't lower for non-affine cells, instead leave it to
@@ -276,13 +282,14 @@ class GeometryLoweringApplier(DAGTraverser):
         r0 = ReferenceFacetVolume(domain)
         return abs(r * r0)
 
-    @process.register(ufl.classes.Circumradius)
-    def _(self, o):
+    @process.register
+    def _(self, o: ufl.classes.Circumradius) -> ufl.classes.Expr:
         """Apply to circumradius."""
         if self._preserve_types[o._ufl_typecode_]:
             return o
 
         domain = extract_unique_domain(o)
+        assert domain is not None
 
         if not domain.is_piecewise_linear_simplex_domain():
             raise ValueError("Circumradius only makes sense for affine simplex cells")
@@ -317,13 +324,15 @@ class GeometryLoweringApplier(DAGTraverser):
             triangle_area = sqrt(s * (s - la) * (s - lb) * (s - lc))
             return triangle_area / (6.0 * cellvolume)
 
-    @process.register(ufl.classes.MaxCellEdgeLength)
-    def _(self, o):
+        raise ValueError(f"Circumradius is not implemented for cell {cellname}.")
+
+    @process.register
+    def _(self, o: ufl.classes.MaxCellEdgeLength) -> ufl.classes.Expr:
         """Apply to max_cell_edge_length."""
         return self._reduce_cell_edge_length(o, max_value)
 
-    @process.register(ufl.classes.MinCellEdgeLength)
-    def _(self, o):
+    @process.register
+    def _(self, o: ufl.classes.MinCellEdgeLength) -> ufl.classes.Expr:
         """Apply to min_cell_edge_length."""
         return self._reduce_cell_edge_length(o, min_value)
 
@@ -351,13 +360,14 @@ class GeometryLoweringApplier(DAGTraverser):
             elen2 = [real(edges[e, j] * conj(edges[e, j])) for e in range(num_edges)]
             return real(sqrt(reduce(reduction_op, elen2)))
 
-    @process.register(ufl.classes.CellDiameter)
-    def _(self, o):
+    @process.register
+    def _(self, o: ufl.classes.CellDiameter) -> ufl.classes.Expr:
         """Apply to cell_diameter."""
         if self._preserve_types[o._ufl_typecode_]:
             return o
 
         domain = extract_unique_domain(o)
+        assert domain is not None
 
         if domain.ufl_coordinate_element().embedded_subdegree > 1:
             # Don't lower bendy cells, instead leave it to form compiler
@@ -370,19 +380,19 @@ class GeometryLoweringApplier(DAGTraverser):
 
         else:
             # Q1 cells, maximal distance between any two vertices
-            verts = CellVertices(domain)
-            verts = [verts[v, ...] for v in range(verts.ufl_shape[0])]
+            cell_vertices = CellVertices(domain)
+            verts = [cell_vertices[v, ...] for v in range(cell_vertices.ufl_shape[0])]
             j = Index()
             elen2 = (real((v0 - v1)[j] * conj((v0 - v1)[j])) for v0, v1 in combinations(verts, 2))
             return real(sqrt(reduce(max_value, elen2)))
 
-    @process.register(ufl.classes.MaxFacetEdgeLength)
-    def _(self, o):
+    @process.register
+    def _(self, o: ufl.classes.MaxFacetEdgeLength) -> ufl.classes.Expr:
         """Apply to max_facet_edge_length."""
         return self._reduce_facet_edge_length(o, max_value)
 
-    @process.register(ufl.classes.MinFacetEdgeLength)
-    def _(self, o):
+    @process.register
+    def _(self, o: ufl.classes.MinFacetEdgeLength) -> ufl.classes.Expr:
         """Apply to min_facet_edge_length."""
         return self._reduce_facet_edge_length(o, min_value)
 
@@ -409,13 +419,14 @@ class GeometryLoweringApplier(DAGTraverser):
             elen2 = [real(edges[e, j] * conj(edges[e, j])) for e in range(num_edges)]
             return real(sqrt(reduce(reduction_op, elen2)))
 
-    @process.register(ufl.classes.CellNormal)
-    def _(self, o):
+    @process.register
+    def _(self, o: ufl.classes.CellNormal) -> ufl.classes.Expr:
         """Apply to cell_normal."""
         if self._preserve_types[o._ufl_typecode_]:
             return o
 
         domain = extract_unique_domain(o)
+        assert domain is not None
         gdim = domain.geometric_dimension
         tdim = domain.topological_dimension
 
@@ -442,13 +453,14 @@ class GeometryLoweringApplier(DAGTraverser):
         else:
             raise ValueError(f"Cell normal undefined for tdim {tdim}, gdim {gdim}")
 
-    @process.register(ufl.classes.FacetNormal)
-    def _(self, o):
+    @process.register
+    def _(self, o: ufl.classes.FacetNormal) -> ufl.classes.Expr:
         """Apply to facet_normal."""
         if self._preserve_types[o._ufl_typecode_]:
             return o
 
         domain = extract_unique_domain(o)
+        assert domain is not None
         tdim = domain.topological_dimension
 
         if tdim == 1:
