@@ -410,12 +410,14 @@ def test_reference_value_derivative(V1, V2):
     assert reference_value in {g.ufl_operands[0] for g in reference_grads}
 
 
+@pytest.mark.parametrize("use_mesh_sequence", [False, True])
 @pytest.mark.parametrize("make_operand", [Coefficient, TestFunction])
-def test_reference_value_derivative_from_mixed_space(domain_2d, make_operand):
+def test_reference_value_derivative_from_mixed_space(domain_2d, make_operand, use_mesh_sequence):
     vector_element = LagrangeElement(triangle, 2, (2,))
     scalar_element = LagrangeElement(triangle, 1, ())
     mixed_element = MixedElement([vector_element, scalar_element], make_cell_sequence=True)
-    source = FunctionSpace(domain_2d, mixed_element)
+    mixed_domain = MeshSequence((domain_2d, domain_2d)) if use_mesh_sequence else domain_2d
+    source = FunctionSpace(mixed_domain, mixed_element)
     target = FunctionSpace(domain_2d, LagrangeElement(triangle, 1, (2, 2)))
     u, _ = split(make_operand(source))
     interpolation = Interpolate(grad(u), target)
@@ -429,18 +431,19 @@ def test_reference_value_derivative_from_mixed_space(domain_2d, make_operand):
     assert extract_unique_domain(interpolation, expand_mesh_sequence=False) == domain_2d
 
 
-def test_reference_value_derivative_into_mixed_space(domain_2d):
+@pytest.mark.parametrize("use_mesh_sequence", [False, True])
+def test_reference_value_derivative_into_mixed_space(domain_2d, use_mesh_sequence):
     vector_element = LagrangeElement(triangle, 2, (2,))
     scalar_element = LagrangeElement(triangle, 1, ())
     mixed_element = MixedElement([scalar_element, scalar_element], make_cell_sequence=True)
     source = FunctionSpace(domain_2d, vector_element)
-    target = FunctionSpace(domain_2d, mixed_element)
+    mixed_domain = MeshSequence((domain_2d, domain_2d)) if use_mesh_sequence else domain_2d
+    target = FunctionSpace(mixed_domain, mixed_element)
     interpolation = Interpolate(TestFunction(source), target)
 
     reference_value = ReferenceValue(interpolation)
     expression = apply_derivatives(grad(reference_value))
     assert reference_value in {g.ufl_operands[0] for g in extract_type(expression, ReferenceGrad)}
-    mixed_domain = MeshSequence((domain_2d, domain_2d))
     assert extract_unique_domain(interpolation, expand_mesh_sequence=False) == mixed_domain
 
 

@@ -11,9 +11,9 @@
 
 import numpy as np
 
-from ufl.cell import CellSequence
+from ufl.cell import AbstractCell, CellSequence
 from ufl.core.ufl_type import UFLObject
-from ufl.domain import Mesh, MeshSequence, join_domains, sort_domains
+from ufl.domain import Mesh, join_domains, sort_domains
 from ufl.duals import is_dual, is_primal
 from ufl.utils.sequences import product
 
@@ -37,6 +37,15 @@ class AbstractFunctionSpace:
         )
 
 
+def _consists_of_cell(cell: AbstractCell, component: AbstractCell) -> bool:
+    """Check whether `cell` is `component` or a (nested) `CellSequence` of only `component`."""
+    if cell == component:
+        return True
+    return isinstance(cell, CellSequence) and all(
+        _consists_of_cell(c, component) for c in cell.cells
+    )
+
+
 class BaseFunctionSpace(AbstractFunctionSpace, UFLObject):
     """Base function space."""
 
@@ -44,14 +53,13 @@ class BaseFunctionSpace(AbstractFunctionSpace, UFLObject):
         """Initialise.
 
         Args:
-            domain: The domain. If `element` is defined on a `CellSequence`, a
-                single `Mesh` stands for a `MeshSequence` that repeats the mesh
-                for each sub-element.
+            domain: The domain. A single `Mesh` can be used with an `element` that
+                is defined on a `CellSequence` if each of its cells is the cell of
+                the mesh. All sub-elements are then defined on this mesh, and it
+                remains the domain of the space.
             element: The finite element.
             label: Label to distinguish spaces with the same domain and element.
         """
-        if isinstance(domain, Mesh) and isinstance(element.cell, CellSequence):
-            domain = MeshSequence(tuple(domain.iterable_like(element)))
         if domain is None:
             # DOLFIN hack
             # TODO: Is anything expected from element.cell in this case?
@@ -64,7 +72,11 @@ class BaseFunctionSpace(AbstractFunctionSpace, UFLObject):
                     "Expected non-abstract domain for initalization of function space."
                 )
             else:
-                if element.cell != domain_cell:
+                if isinstance(domain, Mesh):
+                    cells_match = _consists_of_cell(element.cell, domain_cell)
+                else:
+                    cells_match = element.cell == domain_cell
+                if not cells_match:
                     raise ValueError("Non-matching cell of finite element and domain.")
             if not domain.can_make_function_space(element):
                 raise ValueError(f"Mismatching domain ({domain}) and element ({element}).")
