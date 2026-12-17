@@ -140,13 +140,9 @@ class BaseForm(metaclass=UFLType):
             self._analyze_form_arguments()
         return self._geometric_quantities
 
-    if typing.TYPE_CHECKING:
-        # Every concrete BaseForm provides this, see `_ufl_required_methods_`. Declared for
-        # type checkers only: a runtime definition here would shadow the implementation
-        # that Coargument inherits from BaseArgument, which comes after BaseForm in its MRO.
-        def ufl_domains(self) -> tuple[AbstractDomain, ...]:
-            """Return all domains found in the base form."""
-            ...
+    def ufl_domains(self) -> tuple[AbstractDomain, ...]:
+        """Return all domains found in the base form."""
+        raise NotImplementedError
 
     def ufl_domain(self):
         """Return the single geometric integration domain occuring in the base form.
