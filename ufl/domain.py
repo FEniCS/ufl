@@ -143,7 +143,8 @@ class Mesh(AbstractDomain, UFLObject):
     def is_piecewise_linear_simplex_domain(self):
         """Check if the domain is a piecewise linear simplex."""
         ce = self._ufl_coordinate_element
-        return ce.embedded_superdegree <= 1 and ce in H1 and self.ufl_cell().is_simplex
+        degree = ce.embedded_superdegree
+        return degree is not None and degree <= 1 and ce in H1 and self.ufl_cell().is_simplex
 
     def __repr__(self):
         """Representation."""
