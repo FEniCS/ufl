@@ -765,6 +765,10 @@ class FormSum(BaseForm):
             if bool(w == 1):
                 return a
 
+        # A weighted sum of expressions, such as Coefficients, is an expression.
+        if not any(isinstance(component, BaseForm) for component, _ in args):
+            return sum(w * component for component, w in args)
+
         return super().__new__(cls)
 
     def __init__(self, *components):
