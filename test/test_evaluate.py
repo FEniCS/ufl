@@ -13,8 +13,11 @@ from ufl import (
     Coefficient,
     FunctionSpace,
     Identity,
+    Interpolate,
     Mesh,
+    PermutationSymbol,
     SpatialCoordinate,
+    TestFunction,
     as_matrix,
     as_vector,
     cos,
@@ -22,8 +25,10 @@ from ufl import (
     det,
     dev,
     dot,
+    dx,
     erf,
     exp,
+    grad,
     i,
     indices,
     inner,
@@ -40,7 +45,9 @@ from ufl import (
     triangle,
 )
 from ufl.constantvalue import ConstantValue, as_ufl
+from ufl.differentiation import Grad
 from ufl.mathfunctions import Erf
+from ufl.utils.stacks import StackDict
 
 
 class CustomConstant(ConstantValue):
@@ -470,3 +477,45 @@ def test_erf_complex_without_scipy(monkeypatch):
 
     with pytest.raises(ImportError, match="scipy"):
         erf(as_ufl(1 + 1j))(())
+
+
+def test_derivatives_of_operators():
+    """Derivatives are expanded before evaluation, as only terminals can evaluate them."""
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    f = Coefficient(FunctionSpace(domain, LagrangeElement(triangle, 1)))
+    x = SpatialCoordinate(domain)
+
+    def eval_f(x, derivatives=()):
+        return {(): x[0] * x[1], (0,): x[1], (1,): x[0]}.get(derivatives, 1.0)
+
+    mapping = {f: eval_f}
+    point = (3.0, 7.0)
+    assert grad(f * f)[0](point, mapping) == pytest.approx(2 * 21 * 7)
+    assert grad(grad(f))[0, 1](point, mapping) == pytest.approx(1)
+    assert grad(x[0] ** 2)[0](point) == pytest.approx(6)
+
+    # Without the expansion
+    assert Grad(f).evaluate(point, mapping, (1,), StackDict()) == pytest.approx(3)
+    assert Grad(as_vector([f, f])).evaluate(point, mapping, (1, 0), StackDict()) == 7
+    for expression in (f * f, as_vector([f * f, f])[0], x[0]):
+        with pytest.raises(NotImplementedError, match="Expand the derivatives first"):
+            Grad(expression).evaluate(point, mapping, (0,), StackDict())
+
+
+def test_derivatives_of_constants_vanish():
+    for constant, component in [
+        (as_ufl(3), ()),
+        (as_ufl(2.5), ()),
+        (Identity(2), (0, 0)),
+        (PermutationSymbol(2), (0, 1)),
+    ]:
+        assert constant.evaluate((), {}, component, StackDict()) != 0
+        assert constant.evaluate((), {}, component, StackDict(), derivatives=(0,)) == 0
+
+
+def test_evaluate_form():
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    V = FunctionSpace(domain, LagrangeElement(triangle, 1))
+    f = Coefficient(V)
+    with pytest.raises(ValueError):
+        Interpolate(f, f * TestFunction(V) * dx)((0.0, 0.0))

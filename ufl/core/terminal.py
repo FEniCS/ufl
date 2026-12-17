@@ -11,10 +11,17 @@ Terminal the superclass for all types that are terminal nodes in an expression t
 # Modified by Anders Logg, 2008
 # Modified by Massimiliano Leoni, 2016
 
+from __future__ import annotations
+
 import warnings
+from typing import TYPE_CHECKING
 
 from ufl.core.expr import Expr
 from ufl.core.ufl_type import ufl_type
+
+if TYPE_CHECKING:
+    from ufl.finiteelement import AbstractFiniteElement
+    from ufl.functionspace import BaseFunctionSpace
 
 
 @ufl_type(is_abstract=True, is_terminal=True)
@@ -31,8 +38,10 @@ class Terminal(Expr):
         Expr.__init__(self)
 
     ufl_operands = ()
-    ufl_free_indices = ()
-    ufl_index_dimensions = ()
+    if not TYPE_CHECKING:
+        # Declared as read-only properties on Expr for the type checker.
+        ufl_free_indices = ()
+        ufl_index_dimensions = ()
 
     def ufl_domains(self):
         """Return tuple of domains related to this terminal object."""
@@ -80,6 +89,10 @@ class Terminal(Expr):
             f = f[c]
         return f
 
+    def _evaluate_derivatives(self, x, mapping, component, index_values, derivatives):
+        """Evaluate derivatives of the terminal in the given directions."""
+        return self.evaluate(x, mapping, component, index_values, derivatives)
+
     def _ufl_signature_data_(self, renumbering):
         """Default signature data for of terminals just return the repr string."""
         return repr(self)
@@ -105,3 +118,13 @@ class FormArgument(Terminal):
     def __init__(self):
         """Initialise the form argument."""
         Terminal.__init__(self)
+
+    def ufl_function_space(self) -> BaseFunctionSpace:
+        """Return the function space of this form argument."""
+        raise NotImplementedError(
+            f"Missing implementation of ufl_function_space in {type(self).__name__}."
+        )
+
+    def ufl_element(self) -> AbstractFiniteElement:
+        """Return the finite element of this form argument."""
+        return self.ufl_function_space().ufl_element()

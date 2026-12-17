@@ -21,7 +21,7 @@ from ufl.coefficient import Coefficient
 from ufl.constantvalue import IntValue
 from ufl.core.multiindex import FixedIndex
 from ufl.corealg.dag_traverser import DAGTraverser
-from ufl.domain import extract_domains, extract_unique_domain
+from ufl.domain import extract_domains, extract_unique_domain, require_unique_domain
 from ufl.form import Form
 from ufl.integral import Integral
 from ufl.utils.indexflattening import flatten_multiindex, shape_to_strides
@@ -114,7 +114,8 @@ class SumDegreeEstimator(DAGTraverser):
             return 0
         else:
             # As a heuristic, just returning domain degree to bump up degree somewhat
-            return extract_unique_domain(o).ufl_coordinate_element().embedded_superdegree
+            domain = require_unique_domain(o)
+            return domain.ufl_coordinate_element().embedded_superdegree
 
     @process.register(ufl.classes.SpatialCoordinate)
     def _(self, o):
@@ -122,7 +123,8 @@ class SumDegreeEstimator(DAGTraverser):
 
         A coordinate provides additional degrees depending on coordinate field of domain.
         """
-        return extract_unique_domain(o).ufl_coordinate_element().embedded_superdegree
+        domain = require_unique_domain(o)
+        return domain.ufl_coordinate_element().embedded_superdegree
 
     @process.register(ufl.classes.CellCoordinate)
     def _(self, o):

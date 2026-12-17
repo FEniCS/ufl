@@ -8,9 +8,11 @@
 # Modified by Anders Logg, 2008
 # Modified by Pablo Brubeck, 2025
 
+from collections.abc import Iterable
+
 import numpy as np
 
-from ufl.domain import extract_unique_domain
+from ufl.domain import require_unique_domain
 from ufl.functionspace import FunctionSpace
 from ufl.indexed import Indexed
 from ufl.permutation import compute_indices
@@ -65,7 +67,7 @@ def split(v):
             "Don't know how to split tensor valued mixed functions without flattened index space."
         )
 
-    domain = extract_unique_domain(v, expand_mesh_sequence=False)
+    domain = require_unique_domain(v, expand_mesh_sequence=False)
 
     # Compute value size and set default range end
     value_size = v.ufl_function_space().value_size
@@ -94,7 +96,7 @@ def split(v):
     # Deal with symmetry
     if isinstance(element.pullback, SymmetricPullback):
         symmetry = element.pullback._symmetry
-        indices = (comp for idx, comp in sorted(symmetry.items()))
+        indices: Iterable[int] = (comp for idx, comp in sorted(symmetry.items()))
     else:
         indices = range(len(element.sub_elements))
 

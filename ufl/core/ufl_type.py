@@ -416,6 +416,9 @@ class UFLType(type):
     # Set the handler name for UFLType
     _ufl_handler_name_ = "ufl_type"
 
+    # The typecode, assigned by the ufl_type decorator.
+    _ufl_typecode_: int
+
     # A global array of all Expr and BaseForm subclasses, indexed by typecode
     _ufl_all_classes_: list["UFLType"] = []
 

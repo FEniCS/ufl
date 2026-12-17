@@ -5,7 +5,7 @@ from collections.abc import Callable
 import pytest
 import utils  # noqa: F401
 from mockobjects import MockMesh
-from utils import FiniteElement, LagrangeElement
+from utils import FiniteElement, LagrangeElement, MixedElement
 
 import ufl  # noqa: F401
 from ufl import (
@@ -23,10 +23,12 @@ from ufl import (
     dS,
     ds,
     dx,
+    exterior_derivative,
     hexahedron,
     inner,
     interval,
     quadrilateral,
+    split,
     tetrahedron,
     triangle,
 )
@@ -35,7 +37,14 @@ from ufl.algorithms import compute_form_data, extract_arguments, extract_coeffic
 from ufl.algorithms.apply_restrictions import apply_restrictions
 from ufl.checks import is_scalar_constant_expression
 from ufl.core.expr import Expr
-from ufl.domain import extract_domains
+from ufl.differentiation import ReferenceGrad
+from ufl.domain import (
+    AbstractDomain,
+    MeshSequence,
+    extract_domains,
+    extract_unique_domain,
+    require_unique_domain,
+)
 from ufl.form import FormSum, ZeroBaseForm
 from ufl.pullback import (
     IdentityPullback,  # noqa: F401
@@ -483,6 +492,49 @@ def test_extract_domains_nested_base_form():
     assert set(extract_coefficients(fs)) == {f, g, h}
 
 
+def test_require_unique_domain():
+    mesh0, mesh1 = (Mesh(LagrangeElement(triangle, 1, (2,))) for _ in range(2))
+    element = LagrangeElement(triangle, 1)
+    f0, f1, free = (Coefficient(FunctionSpace(mesh, element)) for mesh in (mesh0, mesh1, None))
+
+    assert require_unique_domain(f0) == mesh0
+    assert extract_unique_domain(free) is None
+    with pytest.raises(ValueError, match="with a domain"):
+        require_unique_domain(free)
+    with pytest.raises(ValueError, match="multiple domains"):
+        require_unique_domain(f0 * f1)
+
+
+def test_domain_is_required():
+    """Functions that need a domain say so, when an expression has none."""
+    element = LagrangeElement(triangle, 1)
+    f = Coefficient(FunctionSpace(None, element))
+    w = Coefficient(FunctionSpace(None, MixedElement([element, element])))
+    for function, argument in [(exterior_derivative, f), (ReferenceGrad, f), (split, w)]:
+        with pytest.raises(ValueError, match="with a domain"):
+            function(argument)
+
+
+def test_default_methods_of_domain():
+    """A domain type without a method raises an error that names the missing method."""
+    mesh = Mesh(LagrangeElement(triangle, 1, (2,)))
+    sequence = MeshSequence([mesh, mesh])
+    with pytest.raises(NotImplementedError, match="ufl_coordinate_element"):
+        sequence.ufl_coordinate_element()
+    with pytest.raises(NotImplementedError, match="is_piecewise_linear_simplex_domain"):
+        sequence.is_piecewise_linear_simplex_domain()
+    with pytest.raises(TypeError, match="abstract"):
+        AbstractDomain(2, 2)
+
+
+def test_ufl_id():
+    element = LagrangeElement(triangle, 1, (2,))
+    first, second = Mesh(element), Mesh(element)
+    assert second.ufl_id() > first.ufl_id()
+    assert Mesh(element, ufl_id=second.ufl_id() + 10).ufl_id() == second.ufl_id() + 10
+    assert Mesh(element).ufl_id() == second.ufl_id() + 11
+
+
 def test_no_embedded_superdegree():
     """An element outside of every Lagrange space has the embedded superdegree None."""
 
@@ -501,3 +553,12 @@ def test_no_embedded_superdegree():
     assert not n.is_cellwise_constant()
     # Not rewritten to -n("+"), as for an affine mesh
     assert apply_restrictions(n("-")) == n("-")
+
+
+def test_function_space_names():
+    """The primal and the dual space have different hash and signature data."""
+    mesh = Mesh(LagrangeElement(triangle, 1, (2,)))
+    V = FunctionSpace(mesh, LagrangeElement(triangle, 1))
+    for space, name in [(V, "FunctionSpace"), (V.dual(), "DualSpace")]:
+        assert space._ufl_hash_data_()[0] == name
+        assert space._ufl_signature_data_({mesh: 0})[0] == name

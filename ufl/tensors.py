@@ -23,6 +23,7 @@ class ListTensor(Operator):
     """Wraps a list of expressions into a tensor valued expression of one higher rank."""
 
     __slots__ = ("_initialised",)
+    _initialised: bool
 
     def __new__(cls, *expressions):
         """Create a new ListTensor."""
@@ -128,9 +129,11 @@ class ListTensor(Operator):
         a = self.ufl_operands[component[0]]
         component = component[1:]
         if derivatives:
-            return a.evaluate(x, mapping, component, index_values, derivatives)
+            return a._evaluate_derivatives(x, mapping, component, index_values, derivatives)
         else:
             return a.evaluate(x, mapping, component, index_values)
+
+    _evaluate_derivatives = evaluate
 
     def _simplify_indexed(self, multiindex):
         """Return a simplified Expr used in the constructor of Indexed(self, multiindex)."""
@@ -183,6 +186,10 @@ class ComponentTensor(Operator):
     """Maps the free indices of a scalar valued expression to tensor axes."""
 
     __slots__ = ("_initialised", "ufl_free_indices", "ufl_index_dimensions", "ufl_shape")
+    _initialised: bool
+    ufl_shape: tuple[int, ...]
+    ufl_free_indices: tuple[int, ...]
+    ufl_index_dimensions: tuple[int, ...]
 
     def __new__(cls, expression, indices):
         """Create a new ComponentTensor."""
@@ -456,7 +463,7 @@ def as_scalars(*expressions):
     """
     ii = indices(len(expressions[0].ufl_shape))
     if ii:
-        expressions = [expression[ii] for expression in expressions]
+        return [expression[ii] for expression in expressions], ii
     return expressions, ii
 
 

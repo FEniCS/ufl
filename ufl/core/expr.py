@@ -16,6 +16,8 @@ This is to avoid circular dependencies between ``Expr`` and its subclasses.
 # Modified by Anders Logg, 2008
 # Modified by Massimiliano Leoni, 2016
 
+from typing import TYPE_CHECKING, Self
+
 from ufl.core.ufl_type import UFLObject, UFLType, update_ufl_type_attributes
 
 
@@ -119,7 +121,7 @@ class Expr(metaclass=UFLType):
     # A reference to the UFL class itself.  This makes it possible to
     # do type(f)._ufl_class_ and be sure you get the actual UFL class
     # instead of a subclass from another library.
-    _ufl_class_: type = None  # type: ignore
+    _ufl_class_: type[Self]
 
     # The handler name.  This is the name of the handler function you
     # implement for this type in a multifunction.
@@ -178,9 +180,24 @@ class Expr(metaclass=UFLType):
     )
 
     ufl_operands: tuple["Expr", ...]
-    ufl_shape: tuple[int, ...]
     _ufl_typecode_: int
-    ufl_free_indices: tuple[int, ...]
+
+    if TYPE_CHECKING:
+        # Declared read-only for the type checker only; subclasses provide these
+        # as properties, class attributes or slots, which ufl_type verifies when
+        # it creates the class. A default here would defeat that check. A class
+        # that provides slots declares them again, since it assigns to them.
+        @property
+        def ufl_shape(self) -> tuple[int, ...]:
+            """The value shape of the expression."""
+
+        @property
+        def ufl_free_indices(self) -> tuple[int, ...]:
+            """The counts of the free indices of the expression."""
+
+        @property
+        def ufl_index_dimensions(self) -> tuple[int, ...]:
+            """The dimension of each free index of the expression."""
 
     # Each subclass of Expr is checked to have these methods in
     # ufl_type
@@ -230,7 +247,7 @@ class Expr(metaclass=UFLType):
     @staticmethod
     def ufl_enable_profiling():
         """Turn on the object counting mechanism and reset counts to zero."""
-        Expr.__init__ = Expr._ufl_profiling__init__
+        Expr.__init__ = Expr._ufl_profiling__init__  # type: ignore[method-assign]
         setattr(Expr, "__del__", Expr._ufl_profiling__del__)
         for i in range(len(Expr._ufl_obj_init_counts_)):
             Expr._ufl_obj_init_counts_[i] = 0
@@ -239,7 +256,7 @@ class Expr(metaclass=UFLType):
     @staticmethod
     def ufl_disable_profiling():
         """Turn off the object counting mechanism. Return object init and del counts."""
-        Expr.__init__ = Expr._ufl_regular__init__
+        Expr.__init__ = Expr._ufl_regular__init__  # type: ignore[method-assign]
         delattr(Expr, "__del__")
         return (Expr._ufl_obj_init_counts_, Expr._ufl_obj_del_counts_)
 
@@ -258,6 +275,17 @@ class Expr(metaclass=UFLType):
     def evaluate(self, x, mapping, component, index_values):
         """Evaluate expression at given coordinate with given values for terminals."""
         raise ValueError(f"Symbolic evaluation of {self._ufl_class_.__name__} not available.")
+
+    def _evaluate_derivatives(self, x, mapping, component, index_values, derivatives):
+        """Evaluate derivatives of the expression in the given directions.
+
+        Terminals and the operators that pass the derivatives on to a terminal implement this.
+        ``f(x)`` evaluates any other expression, since it expands the derivatives first.
+        """
+        raise NotImplementedError(
+            f"Cannot evaluate derivatives of {self._ufl_class_.__name__}. "
+            "Expand the derivatives first, for example with ufl.algorithms.expand_derivatives."
+        )
 
     def _ufl_evaluate_scalar_(self):
         if self.ufl_shape or self.ufl_free_indices:
@@ -366,8 +394,8 @@ class Expr(metaclass=UFLType):
             val = float(self._ufl_evaluate_scalar_())
             val = round(val, n)
         except TypeError:
-            val = complex(self._ufl_evaluate_scalar_())
-            val = round(val.real, n) + round(val.imag, n) * 1j
+            cval = complex(self._ufl_evaluate_scalar_())
+            val = round(cval.real, n) + round(cval.imag, n) * 1j
         except TypeError:
             val = NotImplemented
         return val
@@ -466,7 +494,7 @@ class Expr(metaclass=UFLType):
 
 # Initializing traits here because Expr is not defined in the class
 # declaration
-Expr._ufl_class_ = Expr
+Expr._ufl_class_ = Expr  # type: ignore[misc]
 
 # Update Expr with metaclass properties (e.g. typecode or handler name)
 # Explicitly done here instead of using `@ufl_type` to avoid circular imports.

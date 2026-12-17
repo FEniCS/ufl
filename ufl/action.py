@@ -7,8 +7,6 @@
 #
 # Modified by Nacime Bouziani, 2021-2022.
 
-from itertools import chain
-
 from ufl import matrix  # noqa 401
 from ufl.algebra import Sum
 from ufl.argument import Argument, Coargument
@@ -16,7 +14,8 @@ from ufl.coefficient import BaseCoefficient, Coefficient
 from ufl.constantvalue import Zero
 from ufl.core.ufl_type import ufl_type
 from ufl.differentiation import CoefficientDerivative
-from ufl.form import BaseForm, Form, ZeroBaseForm
+from ufl.form import BaseForm, ZeroBaseForm, _operand_domains
+from ufl.functionspace import BaseFunctionSpace
 
 # --- The Action class represents the action of a numerical object that needs
 #     to be computed at assembly time ---
@@ -48,6 +47,7 @@ class Action(BaseForm):
         "_right",
         "ufl_operands",
     )
+    _initialised: bool
 
     def __new__(cls, *args, **kw):
         """Create a new Action."""
@@ -99,12 +99,9 @@ class Action(BaseForm):
         self._hash = None
         self._initialised = True
 
-    def ufl_function_spaces(self):
-        """Get the tuple of function spaces of the underlying form."""
-        if isinstance(self._right, Form):
-            return self._left.ufl_function_spaces()[:-1] + self._right.ufl_function_spaces()[1:]
-        elif isinstance(self._right, Coefficient):
-            return self._left.ufl_function_spaces()[:-1]
+    def ufl_function_spaces(self) -> tuple[BaseFunctionSpace, ...]:
+        """Get the tuple of function spaces of the arguments of the action."""
+        return tuple(argument.ufl_function_space() for argument in self.arguments())
 
     def left(self):
         """Get left."""
@@ -114,7 +111,7 @@ class Action(BaseForm):
         """Get right."""
         return self._right
 
-    def _analyze_form_arguments(self):
+    def _analyze_form_arguments(self) -> None:
         """Compute the Arguments of this Action.
 
         The highest number Argument of the left operand and the lowest number
@@ -122,22 +119,11 @@ class Action(BaseForm):
         """
         self._arguments, self._coefficients = _get_action_form_arguments(self._left, self._right)
 
-    def _analyze_domains(self):
+    def _analyze_domains(self) -> None:
         """Analyze which domains can be found in Action."""
-        from ufl.domain import join_domains
+        self._domains = _operand_domains(self.ufl_operands)
 
-        # Collect domains
-        self._domains = join_domains(
-            chain.from_iterable(e.ufl_domains() for e in self.ufl_operands)
-        )
-
-    def ufl_domains(self):
-        """Return all domains found in the base form."""
-        if self._domains is None:
-            self._analyze_domains()
-        return self._domains
-
-    def equals(self, other):
+    def equals(self, other: object) -> bool:
         """Check if two Actions are equal."""
         if type(other) is not Action:
             return False
@@ -220,7 +206,7 @@ def _get_action_form_arguments(left, right):
         (arguments, _), *_ = terms
         return arguments, tuple(c for _, coefficients in terms for c in coefficients)
 
-    coefficients = ()
+    coefficients: tuple[BaseCoefficient, ...] = ()
     # `left` can also be a Coefficient in V (= V**), e.g.
     # `action(Coefficient(V), Cofunction(V.dual()))`.
     left_args = left.arguments()[:-1] if not isinstance(left, Coefficient) else ()
@@ -235,10 +221,12 @@ def _get_action_form_arguments(left, right):
         right_args, right_coeffs, _ = extract_terminals_with_domain(right)
         arguments = left_args + tuple(right_args)
         coefficients += tuple(right_coeffs)
-    elif isinstance(right, BaseCoefficient | Zero):
+    elif isinstance(right, Zero):
+        # Action gets simplified when right is ufl.Zero, so the coefficients
+        # do not matter.
         arguments = left_args
-        # When right is ufl.Zero, Action gets simplified so updating
-        # coefficients here doesn't matter
+    elif isinstance(right, BaseCoefficient):
+        arguments = left_args
         coefficients += (right,)
     elif isinstance(right, Argument):
         arguments = left_args + (right,)

@@ -12,7 +12,7 @@
 from __future__ import annotations
 
 import numbers
-from typing import Any, Literal
+from typing import Any
 
 import ufl
 from ufl.checks import is_python_scalar, is_scalar_constant_expression
@@ -42,7 +42,7 @@ class Integral:
         integrand: Expr,
         integral_type: str,
         domain: AbstractDomain,
-        subdomain_id: numbers.Integral | tuple[numbers.Integral, ...] | Literal["everywhere"],
+        subdomain_id: numbers.Integral | tuple[numbers.Integral, ...] | str,
         metadata: dict[str, Any],
         subdomain_data: Any,
         extra_domain_integral_type_map: dict[Mesh, str] | None = None,
@@ -54,7 +54,9 @@ class Integral:
             integral_type: Type of integral, see: `ufl.measure._integral_types` for available types.
             domain: Integration domain as an `ufl.Mesh`.
             subdomain_id: Integer or tuple of integer restricting the integral to a subset of
-                entities, marked in some way through `subdomain_data`.
+                entities, marked in some way through `subdomain_data`, or one of the strings
+                "everywhere" and "otherwise". The type is `str`, since a `ufl.Measure` accepts any
+                string. `ufl.algorithms.domain_analysis.integral_subdomain_ids` rejects the others.
             metadata: Metadata that is usually passed to the form compiler
             subdomain_data: Data associated with the subdomain, can be anything
                 (depends on the compiler and user-facing API)

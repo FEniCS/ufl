@@ -50,7 +50,7 @@ class MultiFunction:
         Use :class:`ufl.corealg.dag_traverser.DAGTraverser` instead.
     """
 
-    _handlers_cache: dict[type, tuple[list[str], bool]] = {}
+    _handlers_cache: dict[type, tuple[list[str], list[bool]]] = {}
 
     def __init__(self):
         """Initialise."""
@@ -65,7 +65,8 @@ class MultiFunction:
         algorithm_class = type(self)
         cache_data = MultiFunction._handlers_cache.get(algorithm_class)
         if not cache_data:
-            handler_names = [None] * len(Expr._ufl_all_classes_)
+            # Each class falls back to the handler of UFLType, if nothing more specific exists.
+            handler_names = [UFLType._ufl_handler_name_] * len(Expr._ufl_all_classes_)
 
             # Iterate over the inheritance chain for each Expr
             # subclass (NB! This assumes that all UFL classes inherits
@@ -76,7 +77,7 @@ class MultiFunction:
                     # Register classobject with handler for the first
                     # encountered superclass
                     try:
-                        handler_name = c._ufl_handler_name_
+                        handler_name = c._ufl_handler_name_  # type: ignore[attr-defined]
                     except AttributeError as attribute_error:
                         if type(classobject) is not UFLType:
                             raise attribute_error

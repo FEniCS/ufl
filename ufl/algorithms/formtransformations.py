@@ -405,8 +405,10 @@ def compute_form_lhs(form):
         return compute_form_with_arity(form, 2)
 
     form_blocks = extract_blocks(form, arity=2)
+    assert isinstance(form_blocks, tuple)
     lhs = 0
     for bi in form_blocks:
+        assert isinstance(bi, tuple)
         for bj in bi:
             if bj is not None:
                 lhs += compute_form_with_arity(bj, 2)
@@ -425,6 +427,7 @@ def compute_form_rhs(form):
         return -compute_form_with_arity(form, 1)
 
     form_blocks = extract_blocks(form, arity=1)
+    assert isinstance(form_blocks, tuple)
     rhs = 0
     for bi in form_blocks:
         if bi is not None:

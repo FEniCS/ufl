@@ -25,7 +25,5 @@ def max_degree(degrees):
     # necessary.  reduce applies np.maximum pairwise.
     degree = reduce(np.maximum, map(np.asarray, degrees))
     if degree.ndim:
-        degree = tuple(map(int, degree))  # tuple degree
-    else:
-        degree = int(degree)  # scalar degree
-    return degree
+        return tuple(map(int, degree))  # tuple degree
+    return int(degree)  # scalar degree

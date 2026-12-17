@@ -122,6 +122,8 @@ class Outer(CompoundTensorOperator):
     """Outer."""
 
     __slots__ = ("ufl_free_indices", "ufl_index_dimensions")
+    ufl_free_indices: tuple[int, ...]
+    ufl_index_dimensions: tuple[int, ...]
 
     def __new__(cls, a, b):
         """Create new Outer."""
@@ -155,6 +157,8 @@ class Inner(CompoundTensorOperator):
     """Inner."""
 
     __slots__ = ("ufl_free_indices", "ufl_index_dimensions")
+    ufl_free_indices: tuple[int, ...]
+    ufl_index_dimensions: tuple[int, ...]
 
     def __new__(cls, a, b):
         """Create new Inner."""
@@ -197,6 +201,8 @@ class Dot(CompoundTensorOperator):
     """Dot."""
 
     __slots__ = ("ufl_free_indices", "ufl_index_dimensions")
+    ufl_free_indices: tuple[int, ...]
+    ufl_index_dimensions: tuple[int, ...]
 
     def __new__(cls, a, b):
         """Create new Dot."""
@@ -279,6 +285,8 @@ class Cross(CompoundTensorOperator):
     """Cross."""
 
     __slots__ = ("ufl_free_indices", "ufl_index_dimensions")
+    ufl_free_indices: tuple[int, ...]
+    ufl_index_dimensions: tuple[int, ...]
 
     def __new__(cls, a, b):
         """Create new Cross."""

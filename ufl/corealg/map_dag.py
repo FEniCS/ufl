@@ -88,7 +88,7 @@ def map_expr_dags(function, expressions, compress=True, vcache=None, rcache=None
         handlers = [function] * Expr._ufl_num_typecodes_
 
     # Create visited set here to share between traversal calls
-    visited = set()
+    visited: set[Expr] = set()
 
     # Pick faster traversal algorithm if we have no cutoffs
     if any(cutoff_types):

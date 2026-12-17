@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 if TYPE_CHECKING:
     from ufl.classes import Coefficient
+    from ufl.domain import AbstractDomain
 
 import ufl
 from ufl.algorithms.coordinate_derivative_helpers import (
@@ -172,7 +173,9 @@ def group_integrals_by_domain_and_type(integrals, domains):
         Dictionary mapping (domain, integral_type) to a
         dictionary mapping (extra_domain_integral_type_map, list(Integral)).
     """
-    integrals_by_domain_and_type = defaultdict(lambda: defaultdict(list))
+    integrals_by_domain_and_type: defaultdict[
+        tuple[AbstractDomain, str], defaultdict[tuple[tuple[Mesh, str], ...], list[Integral]]
+    ] = defaultdict(lambda: defaultdict(list))
     for itg in integrals:
         if itg.ufl_domain() is None:
             raise ValueError("Integral has no domain.")
@@ -270,7 +273,7 @@ def accumulate_integrands_with_same_metadata(integrals):
         ufl expression ordering criteria.
     """
     # Group integrals by compiler data hash
-    by_cdid = {}
+    by_cdid: dict[int, tuple[Any, dict[str, Any]]] = {}
     for itg in integrals:
         cd = itg.metadata()
         cdid = hash(canonicalize_metadata(cd))
@@ -401,7 +404,7 @@ def group_form_integrals(form, domains, do_append_everywhere_integrals=True):
                             for tuple_ in cd
                         )
 
-                    coordderiv_integrals_dict = {}
+                    coordderiv_integrals_dict: dict[int, tuple[Any, list[Integral]]] = {}
                     for integral, coordderiv in stripped_integrals_and_coordderivs:
                         coordderivhash = calc_hash(coordderiv)
                         if coordderivhash in coordderiv_integrals_dict:
@@ -439,8 +442,8 @@ def group_form_integrals(form, domains, do_append_everywhere_integrals=True):
     # Group integrals by common integrand
     # u.dx(0)*dx(1) + u.dx(0)*dx(2) -> u.dx(0)*dx((1,2))
     # to avoid duplicate kernels generated after geometry lowering
-    unique_integrals = defaultdict(tuple)
-    metadata_table = defaultdict(dict)
+    unique_integrals: defaultdict[tuple[Any, ...], tuple[Any, ...]] = defaultdict(tuple)
+    metadata_table: defaultdict[tuple[Any, ...], dict[str, Any]] = defaultdict(dict)
     for integral in integrals:
         integral_type = integral.integral_type()
         ufl_domain = integral.ufl_domain()

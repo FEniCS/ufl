@@ -18,9 +18,10 @@ import numbers
 
 from ufl.core.terminal import FormArgument
 from ufl.core.ufl_type import ufl_type
+from ufl.domain import AbstractDomain
 from ufl.duals import is_dual, is_primal
 from ufl.form import BaseForm
-from ufl.functionspace import AbstractFunctionSpace, MixedFunctionSpace
+from ufl.functionspace import BaseFunctionSpace, MixedFunctionSpace
 from ufl.split_functions import split
 
 # Export list for ufl.classes (TODO: not actually classes: drop? these are in ufl.*)
@@ -42,20 +43,24 @@ class BaseArgument:
 
     def __init__(self, function_space, number, part=None):
         """Initialise."""
-        if not isinstance(function_space, AbstractFunctionSpace):
-            raise ValueError("Expecting a FunctionSpace.")
+        if not isinstance(function_space, BaseFunctionSpace):
+            raise ValueError(
+                "Expecting a FunctionSpace. "
+                "For a MixedFunctionSpace, use TestFunctions/TrialFunctions."
+            )
 
-        self._ufl_function_space = function_space
-        self._ufl_shape = function_space.value_shape
+        # Subclasses provide the slots, since BaseArgument is a mixin without any.
+        self._ufl_function_space = function_space  # type: ignore[misc]
+        self._ufl_shape = function_space.value_shape  # type: ignore[misc]
 
         if not isinstance(number, numbers.Integral):
             raise ValueError(f"Expecting an int for number, not {number}")
         if part is not None and not isinstance(part, numbers.Integral):
             raise ValueError(f"Expecting None or an int for part, not {part}")
-        self._number = number
-        self._part = part
+        self._number = number  # type: ignore[misc]
+        self._part = part  # type: ignore[misc]
 
-        self._repr = f"BaseArgument({self._ufl_function_space}, {self._number}, {self._part})"
+        self._repr = f"BaseArgument({self._ufl_function_space}, {self._number}, {self._part})"  # type: ignore[misc]
 
     def reconstruct(self, function_space=None, number=None, part=None):
         """Reconstruct."""
@@ -69,7 +74,7 @@ class BaseArgument:
         """Return the associated UFL shape."""
         return self._ufl_shape
 
-    def ufl_function_space(self):
+    def ufl_function_space(self) -> BaseFunctionSpace:
         """Get the function space of this Argument."""
         return self._ufl_function_space
 
@@ -97,7 +102,7 @@ class BaseArgument:
         # When we can annotate zero with arguments, we can change this.
         return False
 
-    def ufl_domains(self):
+    def ufl_domains(self) -> tuple[AbstractDomain, ...]:
         """Return UFL domains."""
         return self._ufl_function_space.ufl_domains()
 
@@ -184,7 +189,11 @@ class Argument(FormArgument, BaseArgument):
 
         self._repr = f"Argument({self._ufl_function_space!r}, {self._number!r}, {self._part!r})"
 
-    def ufl_domains(self):
+    def ufl_function_space(self) -> BaseFunctionSpace:
+        """Get the function space of this Argument."""
+        return BaseArgument.ufl_function_space(self)
+
+    def ufl_domains(self) -> tuple[AbstractDomain, ...]:
         """Return UFL domains."""
         return BaseArgument.ufl_domains(self)
 
@@ -231,7 +240,7 @@ class Coargument(BaseForm, BaseArgument):
         self._hash = None
         self._repr = f"Coargument({self._ufl_function_space!r}, {self._number!r}, {self._part!r})"
 
-    def _analyze_form_arguments(self):
+    def _analyze_form_arguments(self) -> None:
         """Analyze which Argument and Coefficient objects can be found in the form."""
         # Define canonical numbering of arguments and coefficients
         self._coefficients = ()
@@ -244,7 +253,11 @@ class Coargument(BaseForm, BaseArgument):
         """Return the UFL domain."""
         return BaseArgument.ufl_domain(self)
 
-    def equals(self, other):
+    def ufl_domains(self) -> tuple[AbstractDomain, ...]:
+        """Return UFL domains."""
+        return BaseArgument.ufl_domains(self)
+
+    def equals(self, other: object) -> bool:
         """Check equality."""
         if type(other) is not Coargument:
             return False

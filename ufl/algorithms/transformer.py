@@ -71,7 +71,7 @@ class Transformer:
         Use :class:`ufl.corealg.dag_traverser.DAGTraverser` instead.
     """
 
-    _handlers_cache: dict[type, tuple[str, bool]] = {}
+    _handlers_cache: dict[type, list[tuple[str, bool]]] = {}
 
     def __init__(self, variable_cache=None):
         """Initialise."""
@@ -84,7 +84,8 @@ class Transformer:
         # first time this is run for a particular class
         cache_data = Transformer._handlers_cache.get(type(self))
         if not cache_data:
-            cache_data = [None] * len(all_ufl_classes)
+            # Each class falls back to the handler of UFLType, if nothing more specific exists.
+            cache_data = [(UFLType._ufl_handler_name_, False)] * len(all_ufl_classes)
             # For all UFL classes
             for classobject in all_ufl_classes:
                 # Iterate over the inheritance chain
@@ -94,7 +95,7 @@ class Transformer:
                     # Register classobject with handler for the first
                     # encountered superclass
                     try:
-                        handler_name = c._ufl_handler_name_
+                        handler_name = c._ufl_handler_name_  # type: ignore[attr-defined]
                     except AttributeError as attribute_error:
                         if type(classobject) is not UFLType:
                             raise attribute_error

@@ -8,6 +8,31 @@
 #
 # Modified by Massimiliano Leoni, 2016
 
+from typing import Any, ClassVar
+
+
+class UFLIdMixin:
+    """Mixin for the classes that :func:`attach_ufl_id` gives a counter of unique ids."""
+
+    __slots__ = ()
+
+    _ufl_id: int
+    # The class that holds the counter, and the counter itself. Set by attach_ufl_id.
+    _ufl_id_class: ClassVar[Any]
+    _ufl_global_id: ClassVar[int]
+
+    def ufl_id(self) -> int:
+        """Return the ufl_id of this object."""
+        return self._ufl_id
+
+    def _init_ufl_id(self, ufl_id: int | None) -> int:
+        """Initialize new ufl_id for the object under construction."""
+        cls = self._ufl_id_class
+        if ufl_id is None:
+            ufl_id = cls._ufl_global_id
+        cls._ufl_global_id = max(ufl_id, cls._ufl_global_id) + 1
+        return ufl_id
+
 
 def attach_ufl_id(cls):
     """Equip class with ``.ufl_id()`` and handle bookkeeping.
@@ -17,7 +42,9 @@ def attach_ufl_id(cls):
         1. Apply to class::
 
             @attach_ufl_id
-            class MyClass(object):
+            class MyClass(UFLIdMixin):
+
+           The base class is optional: it declares the methods to type checkers.
 
         2. If ``__slots__`` is defined, include ``_ufl_id`` attribute::
 
@@ -37,25 +64,8 @@ def attach_ufl_id(cls):
         ``MyClass().ufl_id()`` returns unique value for each constructed object.
 
     """
-
-    def _get_ufl_id(self):
-        """Return the ufl_id of this object."""
-        return self._ufl_id
-
-    def _init_ufl_id(cls):
-        """Initialize new ufl_id for the object under construction."""
-        # Bind cls with closure here
-
-        def init_ufl_id(self, ufl_id):
-            if ufl_id is None:
-                ufl_id = cls._ufl_global_id
-            cls._ufl_global_id = max(ufl_id, cls._ufl_global_id) + 1
-            return ufl_id
-
-        return init_ufl_id
-
-    # Modify class:
+    cls._ufl_id_class = cls
     cls._ufl_global_id = 0
-    cls.ufl_id = _get_ufl_id
-    cls._init_ufl_id = _init_ufl_id(cls)
+    cls.ufl_id = UFLIdMixin.ufl_id
+    cls._init_ufl_id = UFLIdMixin._init_ufl_id
     return cls

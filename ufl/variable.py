@@ -80,6 +80,7 @@ class Variable(Operator):
     """
 
     __slots__ = ()
+    ufl_operands: tuple[Expr, Label]
 
     def __init__(self, expression, label=None):
         """Initalise."""

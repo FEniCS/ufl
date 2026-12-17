@@ -11,8 +11,10 @@ from ufl import (
     Coargument,
     Coefficient,
     Cofunction,
+    Constant,
     FormSum,
     FunctionSpace,
+    Interpolate,
     Matrix,
     Mesh,
     MixedFunctionSpace,
@@ -33,10 +35,10 @@ from ufl.algorithms.ad import expand_derivatives
 from ufl.algorithms.analysis import extract_type
 from ufl.algorithms.restructure_base_form import restructure_base_form
 from ufl.constantvalue import Zero
-from ufl.differentiation import CoefficientDerivative
+from ufl.differentiation import BaseFormDerivative, CoefficientDerivative
 from ufl.domain import extract_domains
 from ufl.duals import is_dual, is_primal
-from ufl.form import Form, ZeroBaseForm
+from ufl.form import BaseForm, Form, ZeroBaseForm
 
 
 def test_mixed_functionspace(self):
@@ -605,3 +607,100 @@ def test_base_form_call():
     f = Coefficient(V)
     c = Cofunction(V.dual())
     assert c(f) == action(c, f)
+
+
+def _all_subclasses(cls):
+    for subclass in cls.__subclasses__():
+        yield subclass
+        yield from _all_subclasses(subclass)
+
+
+def test_base_forms_implement_required_methods():
+    """No BaseForm type of UFL falls back to a default that raises NotImplementedError."""
+    types = {c for c in _all_subclasses(BaseForm) if c.__module__.startswith("ufl.")}
+    assert {Form, FormSum, Action, Adjoint, Matrix, Cofunction, Coargument} < types
+    for cls in types:
+        assert cls._analyze_form_arguments is not BaseForm._analyze_form_arguments, cls
+        assert cls.equals is not BaseForm.equals, cls
+        assert (
+            cls.ufl_domains is not BaseForm.ufl_domains
+            or cls._analyze_domains is not BaseForm._analyze_domains
+        ), cls
+
+
+def test_incomplete_base_form():
+    class Incomplete(BaseForm):
+        __slots__ = ("_arguments", "_coefficients", "_domains")
+
+        def __init__(self):
+            super().__init__()
+            self._domains = None
+
+    form = Incomplete()
+    for method in (form.arguments, form.coefficients, form.ufl_domains):
+        with pytest.raises(NotImplementedError, match="Incomplete"):
+            method()
+    with pytest.raises(NotImplementedError, match="Incomplete"):
+        form.equals(form)
+
+
+def test_base_form_domains():
+    """The domains of every base form are a sorted tuple."""
+    mesh0, mesh1 = (Mesh(LagrangeElement(triangle, 1, (2,))) for _ in range(2))
+    V0, V1 = (FunctionSpace(mesh, LagrangeElement(triangle, 1)) for mesh in (mesh0, mesh1))
+    A = Matrix(V1, V0)
+    f = Coefficient(V0)
+    c = Cofunction(V0.dual())
+
+    for form in (A, Adjoint(A), Action(A, f), FormSum((A, 1), (A, 2))):
+        assert form.ufl_domains() == (mesh0, mesh1)
+    for form in (c, Coargument(V0.dual(), 0), Interpolate(f, V0), ZeroBaseForm((Argument(V0, 0),))):
+        assert form.ufl_domains() == (mesh0,)
+
+    # The direction of a derivative can bring in another domain
+    for direction, domains in [(Coefficient(V0), (mesh0,)), (Coefficient(V1), (mesh0, mesh1))]:
+        dc = derivative(c, f, direction)
+        assert isinstance(dc, BaseFormDerivative)
+        assert dc.ufl_domains() == domains
+        assert (2 * dc).ufl_domains() == domains
+
+
+def test_base_form_function_spaces():
+    """The function spaces are those of the arguments, whatever the operands are."""
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    V = FunctionSpace(domain, LagrangeElement(triangle, 1))
+    Q = FunctionSpace(domain, LagrangeElement(triangle, 2))
+    a = TrialFunction(Q) * TestFunction(V) * dx
+    f = Coefficient(Q)
+    A = Matrix(V, Q)
+
+    for form in (A, a):
+        assert Action(form, f).ufl_function_spaces() == (V,)
+        assert Action(form, Interpolate(f, Q)).ufl_function_spaces() == (V,)
+        assert Adjoint(form).ufl_function_spaces() == (V, Q)
+    assert Action(A, Matrix(Q.dual(), V)).ufl_function_spaces() == (V, V)
+
+
+def test_equals_of_operators_and_zero():
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    V = FunctionSpace(domain, LagrangeElement(triangle, 1))
+    f, g = Coefficient(V), Coefficient(V)
+    assert Interpolate(f, V).equals(Interpolate(f, V))
+    assert not Interpolate(f, V).equals(Interpolate(g, V))
+    v, u = TestFunction(V), TrialFunction(V)
+    assert ZeroBaseForm((v,)).equals(ZeroBaseForm((v,)))
+    assert not ZeroBaseForm((v,)).equals(ZeroBaseForm((v, u)))
+
+
+def test_constant_scales_base_form_derivative():
+    """A constant scales the derivative of a base form from either side."""
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    V = FunctionSpace(domain, LagrangeElement(triangle, 1))
+    f = Coefficient(V)
+    derivative_form = derivative(Cofunction(V.dual()), f)
+    assert isinstance(derivative_form, BaseFormDerivative)
+    k = Constant(domain)
+    for scaled in (k * derivative_form, derivative_form * k):
+        assert isinstance(scaled, FormSum)
+        assert scaled.weights() == [k]
+        assert scaled.components() == [derivative_form]
