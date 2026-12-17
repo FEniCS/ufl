@@ -12,7 +12,7 @@
 import numpy as np
 
 from ufl.core.ufl_type import UFLObject
-from ufl.domain import NonSpatialDomain, join_domains, sort_domains
+from ufl.domain import NonSpatialDomain, join_geometric_domains, sort_domains
 from ufl.duals import is_dual, is_primal
 from ufl.utils.sequences import product
 
@@ -315,7 +315,7 @@ class MixedFunctionSpace(AbstractFunctionSpace, UFLObject):
     def ufl_domains(self):
         """Return ufl domains."""
         return sort_domains(
-            join_domains(
+            join_geometric_domains(
                 [d for s in self._ufl_function_spaces for d in s.ufl_domains()],
                 expand_mesh_sequence=False,
             )

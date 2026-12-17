@@ -96,10 +96,10 @@ class Adjoint(BaseForm):
 
     def _analyze_domains(self):
         """Analyze which domains can be found in Adjoint."""
-        from ufl.domain import join_domains
+        from ufl.domain import join_geometric_domains
 
         # Collect unique domains
-        self._domains = join_domains(
+        self._domains = join_geometric_domains(
             chain.from_iterable(e.ufl_domains() for e in self.ufl_operands)
         )
 

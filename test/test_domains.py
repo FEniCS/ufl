@@ -160,6 +160,18 @@ def test_creating_domains_with_coordinate_fields():  # FIXME: Rewrite for new ap
     assert V == V2
 
 
+def test_join_geometric_domains_with_nonspatial_domain() -> None:
+    from ufl.domain import join_domains, join_geometric_domains
+
+    mesh = Mesh(LagrangeElement(triangle, 1, (2,)))
+    domain = ufl.NonSpatialDomain()
+
+    assert join_domains is join_geometric_domains
+    assert join_geometric_domains([domain]) == set()
+    assert join_geometric_domains([mesh, domain]) == {mesh}
+    assert join_geometric_domains([domain, mesh, domain]) == {mesh}
+
+
 def test_join_domains():
     from ufl.domain import join_domains
 

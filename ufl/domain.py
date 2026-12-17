@@ -418,18 +418,22 @@ def sort_domains(domains: Iterable[AbstractGeometricDomain]) -> tuple[AbstractGe
     return tuple(sorted(domains, key=lambda domain: domain._ufl_sort_key_()))
 
 
-def join_domains(
+def join_geometric_domains(
     domains: Iterable[AbstractDomain | None], expand_mesh_sequence: bool = True
 ) -> set[AbstractGeometricDomain]:
     """Return the distinct geometric domains.
 
+    Nonspatial domains and None do not contribute to the geometry.
+
     Args:
-        domains: Sequence of domains.
+        domains: Domains to collect.
         expand_mesh_sequence: If True, MeshSequence components are expanded.
 
     Returns:
-        `set` of domains.
+        A set of geometric domains.
 
+    Raises:
+        ValueError: If the geometric dimensions are incompatible.
     """
     joined_domains = {d for d in domains if isinstance(d, AbstractGeometricDomain)}
     if expand_mesh_sequence:
@@ -453,6 +457,9 @@ def join_domains(
         raise ValueError("Found domains with different geometric dimensions.")
 
     return joined_domains
+
+
+join_domains = join_geometric_domains
 
 
 # TODO: Move these to an analysis module?
@@ -491,7 +498,9 @@ def extract_domains(
         domainlist.extend(
             extract_domains(expr.integrand(), expand_mesh_sequence=expand_mesh_sequence)
         )
-        return sort_domains(join_domains(domainlist, expand_mesh_sequence=expand_mesh_sequence))
+        return sort_domains(
+            join_geometric_domains(domainlist, expand_mesh_sequence=expand_mesh_sequence)
+        )
     else:
         # iter_expressions decomposes FormSum/Action/Adjoint (and nested
         # Forms within them) down to plain Expr trees and leaf BaseForms
@@ -507,7 +516,9 @@ def extract_domains(
         for e in exprs:
             for t in traverse_unique_terminals(e):
                 domainlist.extend(t.ufl_domains())
-        return sort_domains(join_domains(domainlist, expand_mesh_sequence=expand_mesh_sequence))
+        return sort_domains(
+            join_geometric_domains(domainlist, expand_mesh_sequence=expand_mesh_sequence)
+        )
 
 
 def extract_unique_domain(
@@ -539,7 +550,9 @@ def extract_unique_domain(
             ]
         else:
             operator_domains = space.ufl_domains()
-        domains = tuple(join_domains(operator_domains, expand_mesh_sequence=expand_mesh_sequence))
+        domains = tuple(
+            join_geometric_domains(operator_domains, expand_mesh_sequence=expand_mesh_sequence)
+        )
     else:
         domains = extract_domains(expr, expand_mesh_sequence=expand_mesh_sequence)
     if len(domains) == 1:

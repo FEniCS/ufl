@@ -633,7 +633,7 @@ class Form(BaseForm):
 
     def _analyze_domains(self):
         """Analyze domains."""
-        from ufl.domain import extract_domains, join_domains, sort_domains
+        from ufl.domain import extract_domains, join_geometric_domains, sort_domains
 
         # Geometry must be compatible within each integral. Separate integrals
         # can contribute to the same functional on meshes of different dimensions.
@@ -642,7 +642,9 @@ class Form(BaseForm):
         for integral in self._integrals:
             integration_domains.update(integral.ufl_domain().meshes)
             domains = extract_domains(integral)
-            all_meshes.update(join_domains((*domains, *integral.extra_domain_integral_type_map())))
+            all_meshes.update(
+                join_geometric_domains((*domains, *integral.extra_domain_integral_type_map()))
+            )
         self._integration_domains = sort_domains(integration_domains)
         all_domains = self._integration_domains + sort_domains(all_meshes - integration_domains)
         # Let problem solving environments access all domains via
@@ -840,11 +842,11 @@ class FormSum(BaseForm):
 
     def _analyze_domains(self):
         """Analyze which domains can be found in FormSum."""
-        from ufl.domain import join_domains, sort_domains
+        from ufl.domain import join_geometric_domains, sort_domains
 
         # Collect unique domains
         self._domains = sort_domains(
-            join_domains(chain.from_iterable(c.ufl_domains() for c in self.components()))
+            join_geometric_domains(chain.from_iterable(c.ufl_domains() for c in self.components()))
         )
 
     def ufl_domains(self):
@@ -949,11 +951,11 @@ class ZeroBaseForm(BaseForm):
 
     def _analyze_domains(self):
         """Analyze which domains can be found in ZeroBaseForm."""
-        from ufl.domain import join_domains, sort_domains
+        from ufl.domain import join_geometric_domains, sort_domains
 
         # Collect unique domains
         self._domains = sort_domains(
-            join_domains(chain.from_iterable(e.ufl_domains() for e in self.ufl_operands))
+            join_geometric_domains(chain.from_iterable(e.ufl_domains() for e in self.ufl_operands))
         )
 
     def ufl_domains(self):
