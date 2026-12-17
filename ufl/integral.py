@@ -24,16 +24,30 @@ from ufl.protocols import id_or_none
 __all_classes__ = ["Integral"]
 
 
+# An integer marker, a name, or a tuple of markers and names
 SubdomainId = numbers.Integral | str | tuple[numbers.Integral | str, ...]
 
 
-def subdomain_id_key(sid: SubdomainId) -> tuple[Any, ...]:
-    """Order integer and named subdomains, including mixed tuples."""
-    if isinstance(sid, tuple):
-        return tuple(subdomain_id_key(i) for i in sid)
-    if sid == "otherwise":
-        return (False, -1)
-    return (isinstance(sid, str), sid)
+def subdomain_id_sort_key(subdomain_id: SubdomainId) -> tuple[int, Any]:
+    """Return a key to sort subdomain ids of different types.
+
+    Python cannot compare integers, strings and tuples with each other, so
+    the key starts with a rank for the kind of id. The order is "otherwise",
+    integers, names, and then tuples, which are compared entry by entry.
+
+    Args:
+        subdomain_id: Integer, name, or tuple of integers and names.
+
+    Returns:
+        The rank of the kind of id, and a value to compare ids of that kind.
+    """
+    if isinstance(subdomain_id, tuple):
+        return (3, tuple(subdomain_id_sort_key(i) for i in subdomain_id))
+    if subdomain_id == "otherwise":
+        return (0, subdomain_id)
+    if isinstance(subdomain_id, str):
+        return (2, subdomain_id)
+    return (1, subdomain_id)
 
 
 class Integral:

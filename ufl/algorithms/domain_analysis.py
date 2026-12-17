@@ -23,7 +23,7 @@ from ufl.algorithms.coordinate_derivative_helpers import (
 from ufl.algorithms.renumbering import renumber_indices
 from ufl.domain import Mesh, sort_domains
 from ufl.form import Form
-from ufl.integral import Integral, SubdomainId, subdomain_id_key
+from ufl.integral import Integral, SubdomainId, subdomain_id_sort_key
 from ufl.protocols import id_or_none
 from ufl.sorting import cmp_expr, sorted_expr
 from ufl.utils.sorting import canonicalize_metadata, sorted_by_key
@@ -101,7 +101,7 @@ class IntegralData:
         # To preserve behaviour of extract_integral_data:
         return (
             self.integral_type,
-            subdomain_id_key(self.subdomain_id),
+            subdomain_id_sort_key(self.subdomain_id),
             self.integrals,
             self.metadata,
             tuple(
@@ -109,7 +109,7 @@ class IntegralData:
             ),
         ) < (
             other.integral_type,
-            subdomain_id_key(other.subdomain_id),
+            subdomain_id_sort_key(other.subdomain_id),
             other.integrals,
             other.metadata,
             tuple(
@@ -243,9 +243,11 @@ def rearrange_integrals_by_single_subdomains(
         # Partition the domain by integer ids only. Named regions can
         # overlap each other and the numbered regions.
         if do_append_everywhere_integrals:
-            for subdomain_id, integrals in single_subdomain_integrals.items():
+            for subdomain_id in single_subdomain_integrals:
                 if isinstance(subdomain_id, numbers.Integral):
-                    integrals.append(ev_itg.reconstruct(subdomain_id=subdomain_id))
+                    single_subdomain_integrals[subdomain_id].append(
+                        ev_itg.reconstruct(subdomain_id=subdomain_id)
+                    )
 
     if otherwise_integrals:
         single_subdomain_integrals["otherwise"] = otherwise_integrals
@@ -327,8 +329,7 @@ def build_integral_data(integrals: tuple[Integral, ...]) -> list[IntegralData]:
         return (
             d._ufl_sort_key_(),
             itype,
-            (type(sid).__name__,),
-            subdomain_id_key(sid),
+            subdomain_id_sort_key(sid),
             tuple((d_._ufl_sort_key_(), itype_) for d_, itype_ in extra_d_itype_tuple),
         )
 
