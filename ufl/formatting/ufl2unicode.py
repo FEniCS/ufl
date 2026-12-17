@@ -273,10 +273,7 @@ integral_type_to_codim = {
     "interior_facet": 1,
     "vertex": "tdim",
     "point": "tdim",
-    "custom": 0,
-    "overlap": 0,
     "interface": 1,
-    "cutcell": 0,
 }
 
 integral_symbols = {
@@ -285,10 +282,7 @@ integral_symbols = {
     "interior_facet": UC.integral_surface,
     "vertex": UC.integral,
     "point": UC.integral,
-    "custom": UC.integral,
-    "overlap": UC.integral,
     "interface": UC.integral,
-    "cutcell": UC.integral,
 }
 
 integral_postfixes = {
@@ -297,10 +291,7 @@ integral_postfixes = {
     "interior_facet": "int",
     "vertex": "vertex",
     "point": "point",
-    "custom": "custom",
-    "overlap": "overlap",
     "interface": "interface",
-    "cutcell": "cutcell",
 }
 
 

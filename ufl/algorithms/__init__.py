@@ -21,6 +21,7 @@ __all__ = [
     "Transformer",
     "apply_transformer",
     "change_to_reference_grad",
+    "check_single_valued",
     "compute_energy_norm",
     "compute_form_action",
     "compute_form_adjoint",
@@ -67,6 +68,7 @@ from ufl.algorithms.analysis import (
     sort_elements,
 )
 from ufl.algorithms.change_to_reference import change_to_reference_grad
+from ufl.algorithms.check_single_valued import check_single_valued
 from ufl.algorithms.checks import validate_form
 from ufl.algorithms.compute_form_data import compute_form_data, preprocess_form
 from ufl.algorithms.estimate_degrees import estimate_total_polynomial_degree
@@ -85,11 +87,11 @@ from ufl.algorithms.formtransformations import (
 from ufl.algorithms.replace import replace
 from ufl.algorithms.signature import compute_form_signature
 from ufl.algorithms.strip_terminal_data import replace_terminal_data, strip_terminal_data
+from ufl.algorithms.strip_variables import strip_variables
 from ufl.algorithms.transformer import (
     ReuseTransformer,
     Transformer,
     apply_transformer,
-    strip_variables,
 )
 from ufl.corealg.multifunction import MultiFunction
 from ufl.corealg.traversal import post_traversal

@@ -6,8 +6,13 @@
 #
 # SPDX-License-Identifier:    LGPL-3.0-or-later
 
+from typing import TypeVar
 
-class Stack(list):
+K = TypeVar("K")
+V = TypeVar("V")
+
+
+class Stack(list[V]):
     """A stack datastructure."""
 
     def __init__(self, *args):
@@ -23,7 +28,7 @@ class Stack(list):
         return self[-1]
 
 
-class StackDict(dict):
+class StackDict(dict[K, V]):
     """A dictionary type.
 
     A dict that can be changed incrementally with 'd.push(k,v)' and have
@@ -33,7 +38,7 @@ class StackDict(dict):
     def __init__(self, *args, **kwargs):
         """Initialise."""
         dict.__init__(self, *args, **kwargs)
-        self._l = []
+        self._l: list[tuple[K, V | None]] = []
 
     def push(self, k, v):
         """Store previous state for this key."""

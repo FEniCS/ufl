@@ -13,6 +13,7 @@ from ufl import (
     Coefficient,
     Cofunction,
     Constant,
+    FacetNormal,
     FunctionSpace,
     Matrix,
     Mesh,
@@ -31,6 +32,8 @@ from ufl import (
 )
 from ufl.action import Action
 from ufl.algorithms import compute_form_data, extract_arguments, extract_coefficients
+from ufl.algorithms.apply_restrictions import apply_restrictions
+from ufl.checks import is_scalar_constant_expression
 from ufl.core.expr import Expr
 from ufl.domain import extract_domains
 from ufl.form import FormSum, ZeroBaseForm
@@ -478,6 +481,26 @@ def test_extract_domains_nested_base_form():
     assert extract_domains(fs) == (domain,)
     assert extract_arguments(fs) == []
     assert set(extract_coefficients(fs)) == {f, g, h}
+
+
+def test_no_embedded_superdegree():
+    """An element outside of every Lagrange space has the embedded superdegree None."""
+
+    class RationalElement(FiniteElement):
+        embedded_superdegree = None
+
+    def element(shape):
+        return RationalElement("Rational", triangle, 1, shape, identity_pullback, H1)
+
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    assert not is_scalar_constant_expression(Coefficient(FunctionSpace(domain, element(()))))
+
+    domain = Mesh(element((2,)))
+    assert not domain.is_piecewise_linear_simplex_domain()
+    n = FacetNormal(domain)
+    assert not n.is_cellwise_constant()
+    # Not rewritten to -n("+"), as for an affine mesh
+    assert apply_restrictions(n("-")) == n("-")
 
 
 @pytest.mark.parametrize("shape", [(), (3,), (2, 2)])

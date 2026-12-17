@@ -47,7 +47,9 @@ class Replacer(DAGTraverser):
             )
 
     @singledispatchmethod
-    def process(self, o: ufl.classes.Expr | ufl.classes.BaseForm):
+    def process(
+        self, o: ufl.classes.Expr | ufl.classes.BaseForm
+    ) -> ufl.classes.Expr | ufl.classes.BaseForm:
         """Process ``o``."""
         return super().process(o)
 

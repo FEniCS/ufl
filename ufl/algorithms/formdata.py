@@ -9,6 +9,7 @@
 # Modified by Anders Logg, 2008.
 # Modified by Jørgen S. Dokken, 2026.
 
+from collections.abc import Mapping
 from functools import cached_property
 from itertools import chain
 from typing import Any
@@ -25,16 +26,18 @@ from ufl.algorithms.check_arities import check_integrand_arity
 from ufl.algorithms.domain_analysis import IntegralData, reconstruct_form_from_integral_data
 from ufl.algorithms.replace import replace
 from ufl.classes import Argument, Coefficient, FunctionSpace, GeometricFacetQuantity
+from ufl.constantvalue import Zero
 from ufl.corealg.traversal import traverse_unique_terminals
-from ufl.domain import AbstractGeometricDomain, MeshSequence, extract_domains, extract_unique_domain
-from ufl.form import Form, Zero
+from ufl.domain import AbstractDomain, MeshSequence, extract_domains, extract_unique_domain
+from ufl.finiteelement import AbstractFiniteElement
+from ufl.form import Form
 from ufl.utils.formatting import estr, lstr, tstr
 from ufl.utils.sequences import max_degree
 
 
 def _check_form_arity(
     integral_data: list[IntegralData], arguments: tuple[Argument], complex_mode: bool
-):
+) -> None:
     """Check if form arity is valid."""
     for integral in integral_data:
         for itg in integral.integrals:
@@ -53,7 +56,7 @@ def _auto_select_degree(elements):
     return max_degree({e.embedded_superdegree for e in elements} - {None} | {1})
 
 
-def _compute_element_mapping(form: Form):
+def _compute_element_mapping(form: Form) -> dict[AbstractFiniteElement, AbstractFiniteElement]:
     """Compute element mapping for element replacement."""
     # The element mapping is a slightly messy concept with two use
     # cases:
@@ -137,15 +140,16 @@ def _check_facet_geometry(integral_data):
                         )
                     it = itg_data.domain_integral_type_map[domain]
                     # Facet geometry is only valid in facet integrals.
-                    # Allowing custom integrals to pass as well, although
+                    # Allowing interface integrals to pass as well, although
                     # that's not really strict enough.
-                    if not ("facet" in it or "custom" in it or "interface" in it):
+                    if not ("facet" in it or "interface" in it):
                         # Not a facet integral
                         raise ValueError(f"Integral of type {it} cannot contain a {cls.__name__}.")
 
 
 def _build_coefficient_replace_map(
-    coefficients: list[Coefficient], element_mapping=None
+    coefficients: list[Coefficient],
+    element_mapping: Mapping[AbstractFiniteElement, AbstractFiniteElement] | None = None,
 ) -> tuple[list[Coefficient], dict[Coefficient, Coefficient]]:
     """Create new Coefficient objects with count starting at 0.
 
@@ -303,7 +307,7 @@ class FormData:
                     for _, integral_type in itg_data.domain_integral_type_map.items()
                 ):
                     continue
-                default_restrictions: dict[AbstractGeometricDomain, str | None] | None
+                default_restrictions: dict[AbstractDomain, str | None] | None
                 if do_apply_default_restrictions:
                     default_restrictions = {
                         domain: default_restriction_map[integral_type]

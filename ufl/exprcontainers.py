@@ -88,8 +88,10 @@ class ExprMapping(Operator):
         """Get the UFL domains."""
         # Because this type can act like a terminal if it has no
         # operands, we need to override some recursive operations
+        from ufl.domain import extract_domains
+
         if self.ufl_operands:
-            return Operator.ufl_domains()
+            return extract_domains(self)
         else:
             return []
 
