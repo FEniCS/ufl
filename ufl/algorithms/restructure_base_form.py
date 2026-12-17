@@ -71,10 +71,13 @@ class BaseFormRestructurer(DAGTraverser):
     Here ``N`` is an operator, ``v*`` its Coargument and ``uhat`` an Argument in a primal
     slot, numbered as subscripted. ``x`` has rank one, ``L`` is a rank one BaseForm and
     ``w`` a rank one expression. ``A`` and ``B`` have rank two, except that the left
-    operand of a chain can have a higher rank. ``F`` is a Form, ``I`` a Coargument, ``c`` and
-    ``d`` are weights and ``y + z`` is an expression Sum. Composing comes before distributing,
+    operand of a chain can have a higher rank. ``F`` is a Form, ``c`` and ``d`` are
+    weights and ``y + z`` is an expression Sum. Composing comes before distributing,
     so an operand composes with a sum whole. A product or sum of rank-two operands stays as it
-    is, since its assembly cost depends on information unavailable here.
+    is, since its assembly cost depends on information unavailable here. If a term of
+    ``Action(x, c * A + d * B)`` composes to a column, as a Form does and as
+    ``Action(x, I) = x`` does for a Coargument ``I``, the whole sum becomes a column and its
+    weights are conjugated.
 
     =================================  ===================================================
     Expression                         Result
@@ -85,7 +88,6 @@ class BaseFormRestructurer(DAGTraverser):
     ``Action(Action(A, B), x)``        ``Action(A, Action(B, x))``
     ``Action(c * A + d * B, x)``       ``c * Action(A, x) + d * Action(B, x)``
     ``Action(x, c * A + d * B)``       ``c * Action(x, A) + d * Action(x, B)``
-    ``Action(x, c * I)``               ``conj(c) * x``
     ``Action(L, N(u; v_0*, uhat_1))``  ``N(u; L, uhat_0)``
     ``Action(w, N(u; v_1*, uhat_0))``  ``N(u; v_0*, w)``
     ``Action(N(u; v_1*, uhat_0), L)``  ``N(u; L, uhat_0)``
