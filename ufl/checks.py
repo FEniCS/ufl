@@ -80,7 +80,7 @@ def is_scalar_constant_expression(expr):
             if space is None or is_dual(space):
                 return False
             element = space.ufl_element()
-            if element.embedded_superdegree > 0 or element not in H1:
+            if not element.is_cellwise_constant() or element not in H1:
                 return False
         elif isinstance(e, GeometricQuantity):
             # Reject all geometric quantities, they all vary over
