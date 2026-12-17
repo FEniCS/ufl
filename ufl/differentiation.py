@@ -6,7 +6,6 @@
 #
 # SPDX-License-Identifier:    LGPL-3.0-or-later
 
-from itertools import chain
 from numbers import Number
 
 from ufl.argument import Argument, Coargument
@@ -18,13 +17,7 @@ from ufl.core.expr import Expr
 from ufl.core.operator import Operator
 from ufl.core.terminal import Terminal
 from ufl.core.ufl_type import ufl_type
-from ufl.domain import (
-    extract_domains,
-    extract_unique_domain,
-    find_geometric_dimension,
-    join_domains,
-    sort_domains,
-)
+from ufl.domain import collect_domains, extract_unique_domain, find_geometric_dimension
 from ufl.exprcontainers import ExprList, ExprMapping
 from ufl.exprequals import expr_equals
 from ufl.form import BaseForm
@@ -124,15 +117,7 @@ class BaseFormDerivative(CoefficientDerivative, BaseForm):
 
     def _analyze_domains(self):
         """Collect the domains of the corresponding BaseForm and of the derivative direction."""
-        base_form, *expressions = self.ufl_operands
-        self._domains = sort_domains(
-            join_domains(
-                chain(
-                    base_form.ufl_domains(),
-                    chain.from_iterable(extract_domains(e) for e in expressions),
-                )
-            )
-        )
+        self._domains = collect_domains(self.ufl_operands)
 
     def ufl_domains(self):
         """Return all domains found in the base form."""
