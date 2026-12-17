@@ -346,11 +346,13 @@ class MixedFunctionSpace(AbstractFunctionSpace, UFLObject):
             )
 
     def ufl_domains(self) -> tuple[AbstractDomain, ...]:
-        """Return the sorted domains of the sub spaces, each of them once."""
-        domainlist: list[AbstractDomain] = []
-        for s in self._ufl_function_spaces:
-            domainlist.extend(s.ufl_domains())
-        return sort_domains(join_domains(domainlist))
+        """Return ufl domains."""
+        return sort_domains(
+            join_domains(
+                [d for s in self._ufl_function_spaces for d in s.ufl_domains()],
+                expand_mesh_sequence=False,
+            )
+        )
 
     def ufl_domain(self) -> AbstractDomain | None:
         """Return the domain that all the sub spaces share, or None if they have no domain."""

@@ -12,22 +12,44 @@
 # Modified by Jørgen S. Dokken, 2025.
 
 import logging
-from typing import Any
+from collections.abc import Iterable
+from functools import singledispatchmethod
 
-from ufl.algebra import Conj
 from ufl.algorithms.formsplitter import extract_blocks
 
 # Other algorithms:
 from ufl.algorithms.map_integrands import map_integrands
 from ufl.algorithms.replace import replace
-from ufl.algorithms.transformer import Transformer
-from ufl.argument import Argument
-from ufl.coefficient import Coefficient
-from ufl.constantvalue import Zero
-
-# All classes:
+from ufl.classes import (
+    Argument,
+    CellAvg,
+    Coefficient,
+    ComponentTensor,
+    Conditional,
+    Conj,
+    Division,
+    Dot,
+    Expr,
+    FacetAvg,
+    Form,
+    Grad,
+    Imag,
+    Indexed,
+    IndexSum,
+    Inner,
+    ListTensor,
+    NegativeRestricted,
+    Outer,
+    PositiveRestricted,
+    Product,
+    Real,
+    Sum,
+    Variable,
+    Zero,
+    ZeroBaseForm,
+)
 from ufl.core.expr import ufl_err_str
-from ufl.form import Form, ZeroBaseForm
+from ufl.corealg.dag_traverser import DAGTraverser
 
 logger = logging.getLogger("ufl")
 
@@ -51,55 +73,64 @@ def zero_expr(e):
     return Zero(e.ufl_shape, e.ufl_free_indices, e.ufl_index_dimensions)
 
 
-class PartExtracter(Transformer):
+Part = tuple[Expr, frozenset[Argument]]
+"""The part of an expression and the Arguments that it provides."""
+
+
+class PartExtracter(DAGTraverser):
     """PartExtracter extracts those parts of a form that contain the given argument(s)."""
 
-    def __init__(self, arguments):
+    def __init__(self, arguments: Iterable[Argument]) -> None:
         """Initialise."""
-        Transformer.__init__(self)
-        self._want = set(arguments)
+        # The results are (part, provides) pairs built afresh for each node;
+        # interning them with the result cache would save no memory.
+        super().__init__(compress=False)
+        self._want = frozenset(arguments)
 
-    def expr(self, x):
-        """Apply to expr.
+    @singledispatchmethod
+    def process(self, o: Expr) -> Part:
+        """Extract the part of ``o`` that provides the wanted Arguments."""
+        return super().process(o)
 
-        The default is a nonlinear operator not accepting any Arguments among its children.
+    @process.register(Expr)
+    def _(self, o: Expr) -> Part:
+        """Extract the part of a nonlinear operator or a terminal.
+
+        A nonlinear operator does not accept any Arguments among its children.
         """
-        if _expr_has_terminal_types(x, Argument):
-            raise ValueError(f"Found Argument in {ufl_err_str(x)}, this is an invalid expression.")
-        return (x, set())
+        if _expr_has_terminal_types(o, Argument):
+            raise ValueError(f"Found Argument in {ufl_err_str(o)}, this is an invalid expression.")
+        return (o, frozenset())
 
-    # Terminals that are not Variables or Arguments behave as default
-    # expr-s.
-    terminal = expr
-
-    def variable(self, x):
+    @process.register(Variable)
+    def _(self, o: Variable) -> Part:
         """Return relevant parts of this variable."""
         # Extract parts/provides from this variable's expression
-        expression, label = x.ufl_operands
-        part, provides = self.visit(expression)
+        expression, label = o.ufl_operands
+        part, provides = self(expression)
 
         # If the extracted part is zero or we provide more than we
         # want, return zero
         if isinstance(part, Zero) or (provides - self._want):
-            return (zero_expr(x), set())
+            return (zero_expr(o), frozenset())
 
-        # Reuse varible if possible (or reconstruct from part)
-        x = self.reuse_if_possible(x, part, label)
+        # Reuse variable if possible (or reconstruct from part)
+        return (self.reconstruct_if_changed(o, part, label), provides)
 
-        return (x, provides)
-
-    def argument(self, x):
+    @process.register(Argument)
+    def _(self, o: Argument) -> Part:
         """Return itself unless itself provides too much."""
         # An argument provides itself
-        provides = {x}
+        provides = frozenset((o,))
 
         # If we provide more than we want, return zero
         if provides - self._want:
-            return (zero_expr(x), set())
+            return (zero_expr(o), frozenset())
 
-        return (x, provides)
+        return (o, provides)
 
-    def sum(self, x):
+    @process.register(Sum)
+    def _(self, o: Sum) -> Part:
         """Return the terms that might eventually yield the correct parts(!).
 
         The logic required for sums is a bit elaborate:
@@ -124,14 +155,14 @@ class PartExtracter(Transformer):
         there are terms providing different sets of same size -> throw
         error (e.g. Argument(-1) + Argument(-2)).
         """
-        parts_that_provide: dict[frozenset[Argument], list[Any]] = {}
+        parts_that_provide: dict[frozenset[Argument], list[Expr]] = {}
 
         # 1. Skip terms that provide too much
-        original_terms = x.ufl_operands
+        original_terms = o.ufl_operands
         assert len(original_terms) == 2
         for term in original_terms:
             # Visit this term in the sum
-            part, term_provides = self.visit(term)
+            part, term_provides = self(term)
 
             # If this part is zero or it provides more than we want,
             # skip it
@@ -139,19 +170,15 @@ class PartExtracter(Transformer):
                 continue
 
             # Add the contributions from this part to temporary list
-            term_provides = frozenset(term_provides)
-            if term_provides in parts_that_provide:
-                parts_that_provide[term_provides] += [part]
-            else:
-                parts_that_provide[term_provides] = [part]
+            parts_that_provide.setdefault(term_provides, []).append(part)
 
         # 2. If there are no remaining terms, return zero
         if not parts_that_provide:
-            return (zero_expr(x), set())
+            return (zero_expr(o), frozenset())
 
         # 3. Return the terms that provide the biggest set
         most_provided: frozenset[Argument] = frozenset()
-        for provideds, parts in parts_that_provide.items():  # TODO: Just sort instead?
+        for provideds in parts_that_provide:  # TODO: Just sort instead?
             # Throw error if size of sets are equal (and not zero)
             if len(provideds) == len(most_provided) and len(most_provided):
                 raise ValueError("Don't know what to do with sums with different Arguments.")
@@ -161,25 +188,26 @@ class PartExtracter(Transformer):
 
         terms = parts_that_provide[most_provided]
         if len(terms) == 2:
-            x = self.reuse_if_possible(x, *terms)
+            x = self.reconstruct_if_changed(o, *terms)
         else:
             (x,) = terms
 
         return (x, most_provided)
 
-    def product(self, x, *ops):
-        """Apply to product.
-
-        Note: Product is a visit-children-first handler. ops are
-        the visited factors.
-        """
-        provides: set[Argument] = set()
+    @process.register(Product)
+    @process.register(Inner)
+    @process.register(Outer)
+    @process.register(Dot)
+    @DAGTraverser.postorder
+    def _(self, o: Expr, *ops: Part) -> Part:
+        """Extract the parts of a product of factors."""
+        provides: frozenset[Argument] = frozenset()
         factors = []
 
         for factor, factor_provides in ops:
             # If any factor is zero, return
             if isinstance(factor, Zero):
-                return (zero_expr(x), set())
+                return (zero_expr(o), frozenset())
 
             # Add factor to factors and extend provides
             factors.append(factor)
@@ -187,127 +215,106 @@ class PartExtracter(Transformer):
 
             # If we provide more than we want, return zero
             if provides - self._want:
-                return (zero_expr(x), provides)
+                return (zero_expr(o), provides)
 
         # Reuse product if possible (or reconstruct from factors)
-        x = self.reuse_if_possible(x, *factors)
+        return (self.reconstruct_if_changed(o, *factors), provides)
 
-        return (x, provides)
-
-    # inner, outer and dot all behave as product
-    inner = product
-    outer = product
-    dot = product
-
-    def division(self, x):
+    @process.register(Division)
+    def _(self, o: Division) -> Part:
         """Return parts_of_numerator/denominator."""
         # Get numerator and denominator
-        numerator, denominator = x.ufl_operands
+        numerator, denominator = o.ufl_operands
 
         # Check for Arguments in the denominator
         if _expr_has_terminal_types(denominator, Argument):
             raise ValueError(
-                f"Found Argument in denominator of {ufl_err_str(x)}, this is an invalid expression."
+                f"Found Argument in denominator of {ufl_err_str(o)}, this is an invalid expression."
             )
 
         # Visit numerator
-        numerator_parts, provides = self.visit(numerator)
+        numerator_parts, provides = self(numerator)
 
         # If numerator is zero, return zero. (No need to check whether
         # it provides too much, already checked by visit.)
         if isinstance(numerator_parts, Zero):
-            return (zero_expr(x), set())
+            return (zero_expr(o), frozenset())
 
-        # Reuse x if possible, otherwise reconstruct from (parts of)
+        # Reuse o if possible, otherwise reconstruct from (parts of)
         # numerator and denominator
-        x = self.reuse_if_possible(x, numerator_parts, denominator)
+        return (self.reconstruct_if_changed(o, numerator_parts, denominator), provides)
 
-        return (x, provides)
-
-    def conditional(self, x):
+    @process.register(Conditional)
+    def _(self, o: Conditional) -> Part:
         """Extract parts from both branches of a conditional whose condition has no Arguments."""
-        condition, true_value, false_value = x.ufl_operands
+        condition, true_value, false_value = o.ufl_operands
         if _expr_has_terminal_types(condition, Argument):
             raise ValueError("Condition cannot depend on form arguments.")
 
-        true_part, true_provides = self.visit(true_value)
-        false_part, false_provides = self.visit(false_value)
+        true_part, true_provides = self(true_value)
+        false_part, false_provides = self(false_value)
 
         # As for sums, retain the parts providing the most arguments.
         if true_provides > false_provides:
-            false_part = zero_expr(x)
+            false_part = zero_expr(o)
             provides = true_provides
         elif false_provides > true_provides:
-            true_part = zero_expr(x)
+            true_part = zero_expr(o)
             provides = false_provides
         elif true_provides == false_provides:
             provides = true_provides
         else:
             raise ValueError("Don't know what to do with conditionals with different Arguments.")
 
-        x = self.reuse_if_possible(x, condition, true_part, false_part)
-        return (x, provides)
+        return (self.reconstruct_if_changed(o, condition, true_part, false_part), provides)
 
-    def linear_operator(self, x, arg):
-        """Apply to linear_operator.
+    @process.register(PositiveRestricted)
+    @process.register(NegativeRestricted)
+    @process.register(CellAvg)
+    @process.register(FacetAvg)
+    @process.register(Grad)
+    @process.register(Conj)
+    @process.register(Real)
+    @process.register(Imag)
+    @DAGTraverser.postorder
+    def _(self, o: Expr, arg: Part) -> Part:
+        """Extract the part of a linear operator.
 
         A linear operator with a single operand accepting arity > 0,
         providing whatever Argument its operand does.
         """
-        # linear_operator is a visit-children-first handler. Handled
-        # arguments are in arg.
         part, provides = arg
 
         # Discard if part is zero. (No need to check whether we
         # provide too much, already checked by children.)
         if isinstance(part, Zero):
-            return (zero_expr(x), set())
+            return (zero_expr(o), frozenset())
 
-        x = self.reuse_if_possible(x, part)
+        return (self.reconstruct_if_changed(o, part), provides)
 
-        return (x, provides)
-
-    # Positive and negative restrictions behave as linear operators
-    positive_restricted = linear_operator
-    negative_restricted = linear_operator
-
-    # Cell and facet average are linear operators
-    cell_avg = linear_operator
-    facet_avg = linear_operator
-
-    # Grad is a linear operator
-    grad = linear_operator
-
-    # Conj, Real, Imag are linear operators
-    conj = linear_operator
-    real = linear_operator
-    imag = linear_operator
-
-    def linear_indexed_type(self, x):
+    @process.register(Indexed)
+    @process.register(IndexSum)
+    @process.register(ComponentTensor)
+    def _(self, o: Expr) -> Part:
         """Return parts of expression belonging to this indexed expression."""
-        expression, index = x.ufl_operands
-        part, provides = self.visit(expression)
+        expression, index = o.ufl_operands
+        part, provides = self(expression)
 
         # Return zero if extracted part is zero. (The expression
         # should already have checked if it provides too much.)
         if isinstance(part, Zero):
-            return (zero_expr(x), set())
+            return (zero_expr(o), frozenset())
 
-        # Reuse x if possible (or reconstruct by indexing part)
-        x = self.reuse_if_possible(x, part, index)
+        # Reuse o if possible (or reconstruct by indexing part)
+        return (self.reconstruct_if_changed(o, part, index), provides)
 
-        return (x, provides)
-
-    # All of these indexed thingies behave as a linear_indexed_type
-    indexed = linear_indexed_type
-    index_sum = linear_indexed_type
-    component_tensor = linear_indexed_type
-
-    def list_tensor(self, x, *ops):
-        """Apply to list_tensor."""
-        # list_tensor is a visit-children-first handler. ops contains
-        # the visited operands with their provides. (It follows that
-        # none of the visited operands provide more than wanted.)
+    @process.register(ListTensor)
+    @DAGTraverser.postorder
+    def _(self, o: ListTensor, *ops: Part) -> Part:
+        """Extract the parts of the components of a list tensor."""
+        # ops contains the visited operands with their provides. (It
+        # follows that none of the visited operands provide more than
+        # wanted.)
 
         # Extract the most arguments provided by any of the components
         most_provides = ops[0][1]
@@ -328,9 +335,7 @@ class PartExtracter(Transformer):
 
         # Return components
         components = [op[0] for op in ops]
-        x = self.reuse_if_possible(x, *components)
-
-        return (x, most_provides)
+        return (self.reconstruct_if_changed(o, *components), most_provides)
 
 
 def compute_form_with_arity(form, arity, arguments=None):
@@ -358,7 +363,7 @@ def compute_form_with_arity(form, arity, arguments=None):
     pe = PartExtracter(sub_arguments)
 
     def _transform(e):
-        e_visited, provides = pe.visit(e)
+        e_visited, provides = pe(e)
         if provides == sub_arguments:
             return e_visited
         return Zero()

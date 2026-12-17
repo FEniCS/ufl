@@ -56,7 +56,7 @@ f = Coefficient(space)
 n = FacetNormal(domain)
 h = Constant(domain)
 
-gN = Coefficient(space)
+g = Coefficient(space)
 
 alpha = 4.0
 gamma = 8.0
@@ -71,4 +71,4 @@ a = (
     + gamma / h * v * u * ds
 )
 
-L = v * f * dx + v * gN * ds
+L = v * f * dx - inner(grad(v), g * n) * ds + gamma / h * v * g * ds

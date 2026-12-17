@@ -2,6 +2,7 @@ __authors__ = "Martin Sandve Alnæs"
 __date__ = "2009-02-13 -- 2009-02-13"
 
 import math
+import sys
 
 import numpy as np
 import pytest
@@ -435,16 +436,17 @@ def test_det2D():
     assert e == pytest.approx(v)
 
 
-def xtest_det3D():  # FIXME
-    x = SpatialCoordinate(tetrahedron)
+def test_det3D():
+    domain = Mesh(LagrangeElement(tetrahedron, 1, (3,)))
+    x = SpatialCoordinate(domain)
     xv = (5, 7, 9)
     a, b, c = 6.5, -4, 3
     d, e, f = 2, 3, 4
     xx = as_matrix(((x[0], x[1], x[2]), (a, b, c), (d, e, f)))
     s = det(2 * xx)
-    e = s(xv)
+    actual = s(xv)
     v = 2**3 * (xv[0] * (b * f - e * c) - xv[1] * (a * f - c * d) + xv[2] * (a * e - b * d))
-    assert e == pytest.approx(v)
+    assert actual == pytest.approx(v)
 
 
 def test_cofac():
@@ -458,11 +460,23 @@ def test_inv():
 def test_erf():
     assert erf(as_ufl(0.5)) == as_ufl(math.erf(0.5))
 
-    # There is no complex erf in Python, so it stays symbolic and cannot be evaluated.
-    e = erf(as_ufl(1 + 1j))
-    assert isinstance(e, Erf)
-    with pytest.raises(ValueError, match="complex"):
-        e(())
+    # There is no complex erf in Python, so it stays symbolic.
+    assert isinstance(erf(as_ufl(1 + 1j)), Erf)
+
+
+def test_erf_complex():
+    scipy_special = pytest.importorskip("scipy.special")
+
+    v = erf(as_ufl(1 + 1j))(())
+    assert type(v) is complex
+    assert v == complex(scipy_special.erf(1 + 1j))
+
+
+def test_erf_complex_without_scipy(monkeypatch):
+    monkeypatch.setitem(sys.modules, "scipy", None)
+
+    with pytest.raises(ImportError, match="scipy"):
+        erf(as_ufl(1 + 1j))(())
 
 
 def test_derivatives_of_operators():

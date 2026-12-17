@@ -101,8 +101,9 @@ def test_repr():
     assert eval(repr(H2)) == H2
 
 
-def xtest_contains_mixed():
-    pass  # FIXME: How to handle this?
+@pytest.mark.skip(reason="Containment of mixed elements in Sobolev spaces is not defined")
+def test_contains_mixed():
+    pass
 
 
 def test_contains_l2():

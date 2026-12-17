@@ -13,6 +13,7 @@ from ufl import (
     Coefficient,
     Cofunction,
     Constant,
+    FacetNormal,
     FunctionSpace,
     Matrix,
     Mesh,
@@ -33,6 +34,7 @@ from ufl import (
 )
 from ufl.action import Action
 from ufl.algorithms import compute_form_data, extract_arguments, extract_coefficients
+from ufl.algorithms.apply_restrictions import apply_restrictions
 from ufl.checks import is_scalar_constant_expression
 from ufl.core.expr import Expr
 from ufl.differentiation import ReferenceGrad
@@ -533,19 +535,24 @@ def test_ufl_id():
     assert Mesh(element).ufl_id() == second.ufl_id() + 11
 
 
-def test_element_outside_of_lagrange_spaces():
-    """An element can have no embedded superdegree, such as one with rational functions."""
+def test_no_embedded_superdegree():
+    """An element outside of every Lagrange space has the embedded superdegree None."""
 
     class RationalElement(FiniteElement):
         embedded_superdegree = None
 
-    element = RationalElement("Rational", triangle, 1, (), identity_pullback, H1)
-    mesh = Mesh(LagrangeElement(triangle, 1, (2,)))
-    f = Coefficient(FunctionSpace(mesh, element))
-    assert not is_scalar_constant_expression(f)
+    def element(shape):
+        return RationalElement("Rational", triangle, 1, shape, identity_pullback, H1)
 
-    coordinates = RationalElement("Rational", triangle, 1, (2,), identity_pullback, H1)
-    assert not Mesh(coordinates).is_piecewise_linear_simplex_domain()
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    assert not is_scalar_constant_expression(Coefficient(FunctionSpace(domain, element(()))))
+
+    domain = Mesh(element((2,)))
+    assert not domain.is_piecewise_linear_simplex_domain()
+    n = FacetNormal(domain)
+    assert not n.is_cellwise_constant()
+    # Not rewritten to -n("+"), as for an affine mesh
+    assert apply_restrictions(n("-")) == n("-")
 
 
 def test_function_space_names():

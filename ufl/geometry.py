@@ -23,7 +23,7 @@ X = X[q]
     CellCoordinate = quadrature point on cell (dx)
 
 x = x[q]
-    SpatialCoordinate = quadrature point from input array (dc)
+    SpatialCoordinate = quadrature point from input array (interface integrals)
 
 Xe = Xe[q]
     RidgeCoordinate = quadrature point on ridge (dr)
@@ -988,7 +988,8 @@ class FacetNormal(GeometricFacetQuantity):
         # true for a piecewise linear coordinate field with simplex
         # _facets_.
         ce = self._domain.ufl_coordinate_element()
-        is_piecewise_linear = ce.embedded_superdegree <= 1 and ce in H1
+        degree = ce.embedded_superdegree
+        is_piecewise_linear = degree is not None and degree <= 1 and ce in H1
         return is_piecewise_linear and self._domain.ufl_cell().has_simplex_facets
 
 
