@@ -31,7 +31,7 @@ from ufl.domain import (
     sort_domains,
 )
 from ufl.equation import Equation
-from ufl.integral import Integral
+from ufl.integral import Integral, SubdomainId, subdomain_id_sort_key
 from ufl.utils.counted import Counted
 from ufl.utils.sorting import sorted_by_count
 
@@ -54,7 +54,7 @@ def _sorted_integrals(integrals: typing.Iterable[Integral]) -> tuple[Integral, .
     # [domain][integral_type][subdomain_id]
     integrals_dict: dict[
         AbstractDomain,
-        dict[str, dict[tuple[typing.Any, ...], dict[int | tuple[int, ...], list[Integral]]]],
+        dict[str, dict[tuple[typing.Any, ...], dict[SubdomainId, list[Integral]]]],
     ] = defaultdict(lambda: defaultdict(lambda: defaultdict(lambda: defaultdict(list))))
     for integral in integrals:
         d = integral.ufl_domain()
@@ -73,19 +73,13 @@ def _sorted_integrals(integrals: typing.Iterable[Integral]) -> tuple[Integral, .
 
     all_integrals = []
 
-    def keyfunc(item):
-        if isinstance(item, numbers.Integral):
-            sid_int = item
-        else:
-            # As subdomain ids can be either int or tuples, we need to compare them
-            sid_int = tuple(-1 if i == "otherwise" else i for i in item)
-        return (type(item).__name__, sid_int)
-
     # Order integrals canonically to increase signature stability
     for d in sort_domains(integrals_dict):
         for it in sorted(integrals_dict[d]):  # str is sortable
             for extra_domain_itype_sortable in sorted(integrals_dict[d][it]):
-                for si in sorted(integrals_dict[d][it][extra_domain_itype_sortable], key=keyfunc):
+                for si in sorted(
+                    integrals_dict[d][it][extra_domain_itype_sortable], key=subdomain_id_sort_key
+                ):
                     unsorted_integrals = integrals_dict[d][it][extra_domain_itype_sortable][si]
                     # TODO: At this point we could order integrals by
                     #       metadata and integrand, or even add the
