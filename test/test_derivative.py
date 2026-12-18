@@ -3,6 +3,7 @@ __date__ = "2009-02-17 -- 2009-02-17"
 
 from itertools import chain
 
+import pytest
 from utils import FiniteElement, LagrangeElement, MixedElement, SymmetricElement
 
 from ufl import (
@@ -574,12 +575,13 @@ def test_multiple_indexed_coefficient_derivative(self):
     assertEqualBySampling(actual, expected)
 
 
-def test_split_tensor_coefficient_derivative(self):
-    cell = triangle
-    dim = 2
+@pytest.mark.parametrize("cell", [interval, triangle, tetrahedron], ids=str)
+def test_split_tensor_coefficient_derivative(self, cell):
+    dim = cell.topological_dimension
     domain = Mesh(LagrangeElement(cell, 1, (dim,)))
-    symmetry = {(0, 0): 0, (0, 1): 1, (1, 0): 1, (1, 1): 2}
-    ncomp = (dim * (dim + 1)) // 2
+    upper = [(i, j) for i in range(dim) for j in range(i, dim)]
+    symmetry = {index: k for k, (i, j) in enumerate(upper) for index in [(i, j), (j, i)]}
+    ncomp = len(upper)
 
     S = SymmetricElement(symmetry, [LagrangeElement(cell, 1)] * ncomp)
     V = LagrangeElement(cell, 1, (dim,))
