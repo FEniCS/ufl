@@ -88,6 +88,13 @@ def map_integrands(function, form, only_integral_type=None):
             map_integrands(function, arg, only_integral_type) for arg in form._arguments
         )
         return ZeroBaseForm(arguments)
+    elif isinstance(form, BaseForm) and not isinstance(form, Expr) and form.ufl_operands:
+        # Map the operands of a BaseForm that is built from other BaseForms, for
+        # example a diagonal inverse of an assembled form that a framework defines.
+        operands = tuple(
+            map_integrands(function, operand, only_integral_type) for operand in form.ufl_operands
+        )
+        return form._ufl_expr_reconstruct_(*operands)
     elif isinstance(form, Expr | BaseForm):
         integrand = form
         return function(integrand)

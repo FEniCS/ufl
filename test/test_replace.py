@@ -40,7 +40,7 @@ from ufl.core.external_operator import ExternalOperator
 from ufl.core.interpolate import Interpolate
 from ufl.corealg.traversal import unique_pre_traversal
 from ufl.differentiation import Div
-from ufl.form import Form, FormSum, ZeroBaseForm
+from ufl.form import BaseForm, Form, FormSum, ZeroBaseForm
 
 
 def _contains(expr, obj):
@@ -406,3 +406,38 @@ def test_replace_interpolate_of_mixed_component(V1):
     form = Interpolate(w, V1) * u * dx
 
     assert replace(form, {Interpolate(w, V1): c}) == c * u * dx
+
+
+class FormOfForm(BaseForm):
+    """A BaseForm whose only operand is another BaseForm, as a framework can define it."""
+
+    def __init__(self, form):
+        BaseForm.__init__(self)
+        self.ufl_operands = (form,)
+
+    def _analyze_form_arguments(self):
+        self._arguments = self.ufl_operands[0].arguments()
+        self._coefficients = self.ufl_operands[0].coefficients()
+
+    def _analyze_domains(self):
+        self._domains = self.ufl_operands[0].ufl_domains()
+
+    def ufl_domains(self):
+        return self.ufl_operands[0].ufl_domains()
+
+    def equals(self, other):
+        return type(other) is type(self) and bool(self.ufl_operands[0] == other.ufl_operands[0])
+
+    def __hash__(self):
+        return hash((type(self).__name__, hash(self.ufl_operands[0])))
+
+
+def test_replace_coefficient_in_operand_of_base_form(V1):
+    f = Coefficient(V1)
+    g = Coefficient(V1)
+    u = TrialFunction(V1)
+    v = TestFunction(V1)
+    form = FormOfForm(f * inner(u, v) * dx)
+
+    replaced = replace(Action(form, g), {f: g})
+    assert replaced == Action(FormOfForm(g * inner(u, v) * dx), g)
