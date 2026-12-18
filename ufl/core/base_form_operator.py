@@ -14,7 +14,6 @@ ExternalOperator or Interpolate.
 # Modified by Nacime Bouziani, 2021-2022
 
 from collections import OrderedDict
-from numbers import Number
 
 from ufl.argument import Argument, Coargument
 from ufl.constantvalue import as_ufl
@@ -308,10 +307,20 @@ class BaseFormOperator(Operator, BaseForm, Counted):
         return hash(hashdata)
 
     def __eq__(self, other):
-        """Check for equality."""
-        if isinstance(other, Number) and other == 0:
-            return self.empty()
-        raise NotImplementedError()
+        """Check for structural equality, over the same data as the hash."""
+        if self is other:
+            return True
+        return (
+            type(self) is type(other)
+            and self.ufl_operands == other.ufl_operands
+            and self._argument_slots == other._argument_slots
+            and self.derivatives == other.derivatives
+            and self._function_space == other._function_space
+        )
+
+    def equals(self, other):
+        """Check for equality. Unlike for a form, ``==`` is not delayed for an operator."""
+        return self == other
 
     @property
     def _contracts_output(self) -> bool:
