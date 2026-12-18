@@ -36,6 +36,7 @@ from ufl import (
     dot,
     dx,
     exp,
+    grad,
     i,
     indices,
     inner,
@@ -58,7 +59,7 @@ from ufl import (
     variable,
     zero,
 )
-from ufl.algorithms import compute_form_data, expand_indices, strip_variables
+from ufl.algorithms import compute_form_data, expand_derivatives, expand_indices, strip_variables
 from ufl.algorithms.apply_algebra_lowering import apply_algebra_lowering
 from ufl.algorithms.apply_derivatives import apply_derivatives
 from ufl.algorithms.apply_geometry_lowering import apply_geometry_lowering
@@ -492,6 +493,23 @@ def test_single_scalar_coefficient_derivative(self):
     a = 3 * u**2
     b = derivative(a, u, v)
     self.assertEqualAfterPreprocessing(b, 3 * (u * (2 * v)))
+
+
+def test_gradient_derivative_scaled_direction():
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    space = FunctionSpace(domain, LagrangeElement(triangle, 2))
+    w = Coefficient(space)
+    v = TestFunction(space)
+    x = SpatialCoordinate(domain)
+    F = inner(grad(w), grad(w)) / 2 * dx
+    substitutions = {w: x[0] ** 2 + x[1], v: x[0] + x[1] ** 2}
+
+    for direction in (2 * v, v + v):
+        actual = expand_derivatives(derivative(F, w, direction))
+        actual = expand_derivatives(replace(actual, substitutions))
+        integrand = actual.integrals()[0].integrand()
+        # The perturbation w + t * (2 * v) gives 4*x[0] + 4*x[1].
+        assert abs(integrand((1 / 3, 2 / 5)) - 44 / 15) < 1e-14
 
 
 def test_single_vector_coefficient_derivative(self):
