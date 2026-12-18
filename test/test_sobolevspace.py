@@ -4,7 +4,7 @@ __date__ = "2014-03-04"
 from math import inf
 
 import pytest
-from utils import FiniteElement, LagrangeElement
+from utils import FiniteElement, LagrangeElement, MixedElement
 
 from ufl import (
     H1,
@@ -19,10 +19,15 @@ from ufl import (
     HGradCurl,
     HInf,
     Mesh,
+    MeshSequence,
+    SpatialCoordinate,
+    as_vector,
     curl,
     div,
     exterior_derivative,
     grad,
+    i,
+    split,
     tetrahedron,
     triangle,
     zero,
@@ -247,6 +252,85 @@ def test_exterior_derivative_l2():
         assert exterior_derivative(u) == zero(shape)
 
 
+def test_exterior_derivative_split():
+    """Each piece of a mixed function uses the Sobolev space of its own sub element."""
+    mesh = Mesh(LagrangeElement(triangle, 1, (2,)))
+    p1 = LagrangeElement(triangle, 1)
+    dg = FiniteElement("DG", triangle, 0, (), identity_pullback, L2)
+    rt = FiniteElement("RT", triangle, 1, (2,), contravariant_piola, HDiv)
+    ned = FiniteElement("N1curl", triangle, 1, (2,), covariant_piola, HCurl)
+    expected = {p1: grad, dg: lambda f: zero(f.ufl_shape), rt: div, ned: curl}
+    for elements in ([rt, p1, dg], [dg, p1, rt], [p1, ned, rt], [rt, rt, dg]):
+        w = Coefficient(FunctionSpace(mesh, MixedElement(elements)))
+        for element, piece in zip(elements, split(w), strict=True):
+            assert exterior_derivative(piece) == expected[element](piece)
+
+    # Nested mixed element
+    w = Coefficient(FunctionSpace(mesh, MixedElement([p1, MixedElement([dg, rt])])))
+    assert exterior_derivative(w[1]) == zero()
+    piece = as_vector([w[2], w[3]])
+    assert exterior_derivative(piece) == div(piece)
+
+
+@pytest.mark.parametrize("space, d", [(H1, grad), (H2, grad), (L2, lambda f: zero(f.ufl_shape))])
+def test_exterior_derivative_scalar_forms(space, d):
+    """A function in L2, H1 or H2 is a form in each component, so any of them have a derivative."""
+    mesh = Mesh(LagrangeElement(triangle, 1, (2,)))
+
+    def coefficient(shape, sub_elements=()):
+        element = FiniteElement("X", triangle, 1, shape, identity_pullback, space, sub_elements)
+        return Coefficient(FunctionSpace(mesh, element))
+
+    x = coefficient(()).ufl_element()
+    for u in (coefficient((3,)), coefficient((3,), [x] * 3)):
+        for f in (u, u[0], u[2], as_vector([u[0], u[1]]), as_vector([u[2], u[0]])):
+            assert exterior_derivative(f) == d(f)
+        f = as_vector([u[1], coefficient(())])
+        assert exterior_derivative(f) == d(f)
+    for t in (coefficient((2, 2)), coefficient((2, 2), [x] * 4)):
+        for f in (t, t[0, 1], t[1, :]):
+            assert exterior_derivative(f) == d(f)
+
+
+def test_exterior_derivative_mesh_sequence():
+    """Each piece of a mixed function on a mesh sequence is on the mesh of its own sub element."""
+    meshes = [Mesh(LagrangeElement(triangle, 1, (2,)), ufl_id=k) for k in (100, 101)]
+    rt = FiniteElement("RT", triangle, 1, (2,), contravariant_piola, HDiv)
+    element = MixedElement([rt, LagrangeElement(triangle, 1)], make_cell_sequence=True)
+    u, p = split(Coefficient(FunctionSpace(MeshSequence(meshes), element)))
+    assert exterior_derivative(u) == div(u)
+    assert exterior_derivative(p) == grad(p)
+
+
+def test_exterior_derivative_undefined():
+    """A part of a vector-valued form, or a mix of forms, has no exterior derivative."""
+    mesh = Mesh(LagrangeElement(triangle, 1, (2,)))
+    rt = FiniteElement("RT", triangle, 1, (2,), contravariant_piola, HDiv)
+    dg = FiniteElement("DG", triangle, 0, (), identity_pullback, L2)
+    w = Coefficient(FunctionSpace(mesh, MixedElement([rt, rt, dg])))
+    nested = Coefficient(FunctionSpace(mesh, MixedElement([MixedElement([dg, rt]), dg])))
+    u = Coefficient(FunctionSpace(mesh, LagrangeElement(triangle, 1, (3,))))
+    for f in (
+        w[0],
+        w[1],
+        as_vector([w[1], w[2]]),
+        as_vector([w[3], w[4]]),
+        as_vector([w[1], w[0]]),
+        as_vector([nested[2], nested[3]]),
+        as_vector([nested[1], w[1]]),
+        as_vector([u[0], w[1]]),
+        as_vector([u[0], w[4]]),
+        as_vector([2 * w[0], w[1]]),
+        as_vector([w[0], 1]),
+        (w + w)[4],
+        2 * w,
+        w[i],
+        SpatialCoordinate(mesh),
+    ):
+        with pytest.raises(ValueError, match="Unable to determine element"):
+            exterior_derivative(f)
+
+
 def test_incomparable_spaces():
     for a, b in [(HDiv, HCurl), (HCurl, HDiv), (H1dx, H1dy), (H1dy, H1dx)]:
         assert not a < b
@@ -266,8 +350,6 @@ def test_named_space_compared_with_directional_space():
 
 
 def test_mixed_incomparable_spaces():
-    from utils import MixedElement
-
     rt = FiniteElement("Raviart-Thomas", triangle, 1, (2,), contravariant_piola, HDiv)
     n1curl = FiniteElement("N1curl", triangle, 1, (2,), covariant_piola, HCurl)
     for elements in ([rt, n1curl], [n1curl, rt]):
@@ -278,8 +360,6 @@ def test_mixed_incomparable_spaces():
 
 
 def test_unknown_directional_comparison():
-    import pytest
-
     from ufl import HEin
 
     with pytest.raises(NotImplementedError):
