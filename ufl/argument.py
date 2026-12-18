@@ -244,6 +244,10 @@ class Coargument(BaseForm, BaseArgument):
         """Return the UFL domain."""
         return BaseArgument.ufl_domain(self)
 
+    def ufl_domains(self):
+        """Return UFL domains."""
+        return BaseArgument.ufl_domains(self)
+
     def equals(self, other):
         """Check equality."""
         if type(other) is not Coargument:
