@@ -276,15 +276,6 @@ integral_type_to_codim = {
     "interface": 1,
 }
 
-integral_symbols = {
-    "cell": UC.integral_volume,
-    "exterior_facet": UC.integral_surface,
-    "interior_facet": UC.integral_surface,
-    "vertex": UC.integral,
-    "point": UC.integral,
-    "interface": UC.integral,
-}
-
 integral_postfixes = {
     "cell": "",
     "exterior_facet": "ext",

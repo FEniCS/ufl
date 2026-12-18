@@ -66,6 +66,18 @@ class AbstractDomain:
         """Return UFL sort key."""
         raise NotImplementedError("_ufl_sort_key_() method not implemented")
 
+    def ufl_cell(self):
+        """Get the cell."""
+        raise NotImplementedError("ufl_cell() method not implemented")
+
+    def ufl_coordinate_element(self):
+        """Get the coordinate element."""
+        raise NotImplementedError("ufl_coordinate_element() method not implemented")
+
+    def is_piecewise_linear_simplex_domain(self):
+        """Check if the domain is a piecewise linear simplex."""
+        raise NotImplementedError("is_piecewise_linear_simplex_domain() method not implemented")
+
     @property
     def meshes(self):
         """Return the component meshes."""
