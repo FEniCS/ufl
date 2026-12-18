@@ -734,8 +734,8 @@ def bessel_K(nu, f):
 # --- Special function for exterior_derivative
 
 
-def _smallest_factor(f):
-    """Return the smallest factor of a function space that holds ``f``.
+def _smallest_sub_space(f):
+    """Return the smallest sub space of a function space that holds ``f``.
 
     ``f`` consists of consecutive components of a function ``w`` in ``V = V_1 x ... x V_n``.
     The factors are the spaces ``V_i`` of the sub-elements, their own factors, and ``V`` itself.
@@ -761,12 +761,12 @@ def _sobolev_space(f):
     components = [f[i] for i in np.ndindex(f.ufl_shape)]
 
     # 0-forms (H1, H2) and n-forms (L2) are scalar: each component of f is a form of its own
-    spaces = {_smallest_factor(c).ufl_element().sobolev_space for c in components}
+    spaces = {_smallest_sub_space(c).ufl_element().sobolev_space for c in components}
     if spaces == {sobolevspace.L2} or spaces <= {sobolevspace.H1, sobolevspace.H2}:
         return spaces.pop()
 
     # All other forms are vector-valued: f has to be a whole factor
-    V = _smallest_factor(f)
+    V = _smallest_sub_space(f)
     if V.value_size != len(components):
         raise ValueError(f"Expecting all components of a function in {V}.")
     return V.ufl_element().sobolev_space
