@@ -14,7 +14,6 @@ ExternalOperator or Interpolate.
 # Modified by Nacime Bouziani, 2021-2022
 
 from collections import OrderedDict
-from itertools import chain
 from numbers import Number
 
 from ufl.argument import Argument, Coargument
@@ -22,6 +21,7 @@ from ufl.constantvalue import as_ufl
 from ufl.core.expr import Expr
 from ufl.core.operator import Operator
 from ufl.core.ufl_type import ufl_type
+from ufl.domain import collect_domains
 from ufl.form import BaseForm
 from ufl.functionspace import AbstractFunctionSpace
 from ufl.utils.counted import Counted
@@ -208,17 +208,7 @@ class BaseFormOperator(Operator, BaseForm, Counted):
 
     def _analyze_domains(self) -> None:
         """Analyze domains in the operands and the argument slots."""
-        from ufl.domain import extract_domains, join_domains, sort_domains
-
-        def extract(expression):
-            if isinstance(expression, BaseForm):
-                return expression.ufl_domains()
-            return extract_domains(expression)
-
-        expressions = (*self.ufl_operands, *self.argument_slots())
-        self._domains = sort_domains(
-            join_domains(list(chain.from_iterable(extract(e) for e in expressions)))
-        )
+        self._domains = collect_domains((*self.ufl_operands, *self.argument_slots()))
 
     def ufl_domains(self):
         """Return all domains found in the operands and the argument slots."""

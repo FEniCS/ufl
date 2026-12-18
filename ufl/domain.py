@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from ufl.core.expr import Expr
     from ufl.finiteelement import AbstractFiniteElement  # To avoid cyclic import when type-hinting.
-    from ufl.form import Form
+    from ufl.form import BaseForm, Form
     from ufl.integral import Integral
 
 from ufl.cell import AbstractCell, CellSequence
@@ -459,6 +459,27 @@ def extract_domains(
             for t in traverse_unique_terminals(e):
                 domainlist.extend(t.ufl_domains())
         return sort_domains(join_domains(domainlist, expand_mesh_sequence=expand_mesh_sequence))
+
+
+def collect_domains(operands: Iterable[Expr | BaseForm]) -> tuple[AbstractDomain, ...]:
+    """Return the unique domains of a collection of operands in canonical ordering.
+
+    Args:
+        operands: Operands of a BaseForm, each of which is a BaseForm or an Expr.
+
+    Returns:
+        `tuple` of sorted domains.
+
+    """
+    from ufl.form import BaseForm
+
+    domains: list[AbstractDomain] = []
+    for operand in operands:
+        if isinstance(operand, BaseForm):
+            domains.extend(operand.ufl_domains())
+        else:
+            domains.extend(extract_domains(operand))
+    return sort_domains(join_domains(domains))
 
 
 def extract_unique_domain(
