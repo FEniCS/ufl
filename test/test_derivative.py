@@ -508,12 +508,13 @@ def test_single_vector_coefficient_derivative(self):
     assertEqualBySampling(actual, expected)
 
 
-def test_multiple_coefficient_derivative(self):
-    cell = triangle
+@pytest.mark.parametrize("cell", [interval, triangle, tetrahedron], ids=str)
+def test_multiple_coefficient_derivative(self, cell):
+    dim = cell.topological_dimension
     V = LagrangeElement(cell, 1)
-    W = LagrangeElement(cell, 1, (2,))
+    W = LagrangeElement(cell, 1, (dim,))
     M = MixedElement([V, W])
-    domain = Mesh(LagrangeElement(cell, 1, (2,)))
+    domain = Mesh(LagrangeElement(cell, 1, (dim,)))
     v_space = FunctionSpace(domain, V)
     w_space = FunctionSpace(domain, W)
     m_space = FunctionSpace(domain, M)
