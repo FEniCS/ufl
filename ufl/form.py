@@ -24,7 +24,12 @@ from ufl.constantvalue import Zero
 from ufl.core.expr import Expr, ufl_err_str
 from ufl.core.terminal import FormArgument
 from ufl.core.ufl_type import UFLType, ufl_type
-from ufl.domain import extract_unique_domain, sort_domains
+from ufl.domain import (
+    AbstractDomain,
+    collect_domains,
+    extract_unique_domain,
+    sort_domains,
+)
 from ufl.equation import Equation
 from ufl.integral import Integral
 from ufl.utils.counted import Counted
@@ -134,6 +139,10 @@ class BaseForm(metaclass=UFLType):
         if self._geometric_quantities is None:
             self._analyze_form_arguments()
         return self._geometric_quantities
+
+    def ufl_domains(self) -> tuple[AbstractDomain, ...]:
+        """Return all domains found in the base form."""
+        raise NotImplementedError
 
     def ufl_domain(self):
         """Return the single geometric integration domain occuring in the base form.
@@ -851,12 +860,7 @@ class FormSum(BaseForm):
 
     def _analyze_domains(self):
         """Analyze which domains can be found in FormSum."""
-        from ufl.domain import join_domains, sort_domains
-
-        # Collect unique domains
-        self._domains = sort_domains(
-            join_domains(chain.from_iterable(c.ufl_domains() for c in self.components()))
-        )
+        self._domains = collect_domains(self.components())
 
     def ufl_domains(self):
         """Return all domains found in the base form."""
@@ -960,12 +964,7 @@ class ZeroBaseForm(BaseForm):
 
     def _analyze_domains(self):
         """Analyze which domains can be found in ZeroBaseForm."""
-        from ufl.domain import join_domains, sort_domains
-
-        # Collect unique domains
-        self._domains = sort_domains(
-            join_domains(chain.from_iterable(e.ufl_domains() for e in self.ufl_operands))
-        )
+        self._domains = collect_domains(self.ufl_operands)
 
     def ufl_domains(self):
         """Return all domains found in the base form."""

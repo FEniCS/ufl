@@ -14,6 +14,7 @@ from ufl.core.operator import Operator
 from ufl.core.ufl_type import ufl_type
 from ufl.index_combination_utils import remove_indices
 from ufl.indexed import Indexed
+from ufl.permutation import compute_indices
 
 # --- Classes representing tensors of UFL expressions ---
 
@@ -514,14 +515,4 @@ def unit_indexed_tensor(shape, component):
 
 def unwrap_list_tensor(lt):
     """Unwrap a list tensor."""
-    components = []
-    sh = lt.ufl_shape
-    subs = lt.ufl_operands
-    if len(sh) == 1:
-        for s in range(sh[0]):
-            components.append(((s,), subs[s]))
-    else:
-        for s, sub in enumerate(subs):
-            for c, v in unwrap_list_tensor(sub):
-                components.append(((s,) + c, v))
-    return components
+    return [(c, lt[c]) for c in compute_indices(lt.ufl_shape)]

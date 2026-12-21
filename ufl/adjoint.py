@@ -8,10 +8,9 @@
 #
 # Modified by Nacime Bouziani, 2021-2022.
 
-from itertools import chain
-
 from ufl.argument import Coargument
 from ufl.core.ufl_type import ufl_type
+from ufl.domain import collect_domains
 from ufl.form import BaseForm, ZeroBaseForm
 
 # --- The Adjoint class represents the adjoint of a numerical object that
@@ -80,8 +79,8 @@ class Adjoint(BaseForm):
         self._repr = f"Adjoint({self._form!r})"
 
     def ufl_function_spaces(self):
-        """Get the tuple of function spaces of the underlying form."""
-        return self._form.ufl_function_spaces()
+        """Get the tuple of function spaces of the arguments of the adjoint."""
+        return tuple(argument.ufl_function_space() for argument in self.arguments())
 
     def form(self):
         """Return the form."""
@@ -96,12 +95,7 @@ class Adjoint(BaseForm):
 
     def _analyze_domains(self):
         """Analyze which domains can be found in Adjoint."""
-        from ufl.domain import join_domains
-
-        # Collect unique domains
-        self._domains = join_domains(
-            chain.from_iterable(e.ufl_domains() for e in self.ufl_operands)
-        )
+        self._domains = collect_domains(self.ufl_operands)
 
     def ufl_domains(self):
         """Return all domains found in the base form."""
