@@ -210,7 +210,7 @@ def Coefficients(function_space):
     if isinstance(function_space, MixedFunctionSpace):
         return [
             Coefficient(fs) if is_primal(fs) else Cofunction(fs)
-            for fs in function_space.num_sub_spaces()
+            for fs in function_space.ufl_sub_spaces()
         ]
     else:
         return split(Coefficient(function_space))
