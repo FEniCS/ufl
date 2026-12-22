@@ -267,7 +267,7 @@ class MixedElement(FiniteElement):
         )
 
 
-@ufl_type(num_ops=1, inherit_shape_from_operand=0, inherit_indices_from_operand=0)
+@ufl_type
 class ForeignDerivative(Derivative):
     """Represent a derivative type that UFL has no rules for."""
 
@@ -278,6 +278,21 @@ class ForeignDerivative(Derivative):
 
     def __init__(self, f):
         Derivative.__init__(self, (f,))
+
+    @property
+    def ufl_shape(self):
+        """Return the shape of the first operand."""
+        return self.ufl_operands[0].ufl_shape
+
+    @property
+    def ufl_free_indices(self):
+        """Return the free indices of the first operand."""
+        return self.ufl_operands[0].ufl_free_indices
+
+    @property
+    def ufl_index_dimensions(self):
+        """Return the index dimensions of the first operand."""
+        return self.ufl_operands[0].ufl_index_dimensions
 
     def __str__(self):
         return f"d{{{self.ufl_operands[0]}}}/dt"

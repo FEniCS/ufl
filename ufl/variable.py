@@ -16,7 +16,7 @@ from ufl.core.ufl_type import ufl_type
 from ufl.utils.counted import Counted
 
 
-@ufl_type()
+@ufl_type
 class Label(Terminal, Counted):
     """Label."""
 
@@ -65,7 +65,7 @@ class Label(Terminal, Counted):
         return ("Label", renumbering[self])
 
 
-@ufl_type(is_shaping=True, is_index_free=True, num_ops=1, inherit_shape_from_operand=0)
+@ufl_type
 class Variable(Operator):
     """A Variable is a representative for another expression.
 
@@ -79,6 +79,8 @@ class Variable(Operator):
       df = diff(f, e)
     """
 
+    ufl_free_indices = ()
+    ufl_index_dimensions = ()
     __slots__ = ()
 
     def __init__(self, expression, label=None):
@@ -97,6 +99,11 @@ class Variable(Operator):
             raise ValueError("Variable cannot wrap an expression with free indices.")
 
         Operator.__init__(self, (expression, label))
+
+    @property
+    def ufl_shape(self):
+        """Return the shape of the first operand."""
+        return self.ufl_operands[0].ufl_shape
 
     def ufl_domains(self):
         """Get the UFL domains."""

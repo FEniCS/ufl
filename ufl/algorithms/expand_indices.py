@@ -137,7 +137,7 @@ class IndexExpander(DAGTraverser):
     def _(self, o: ScalarValue, *, component: Component, index_values: IndexValues) -> Expr:
         """Return the scalar value without free indices."""
         self._check_fully_indexed(o, component, index_values)
-        return o._ufl_class_(o.value())
+        return type(o)(o.value())
 
     @process.register(Conditional)
     def _(self, o: Conditional, *, component: Component, index_values: IndexValues) -> Expr:
