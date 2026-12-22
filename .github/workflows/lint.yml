@@ -30,3 +30,6 @@ jobs:
           mypy test/
           cd test/
           mypy ../demo/
+
+      - name: Check with pyrefly
+        run: pyrefly check --ignore unannotated-return --ignore implicit-any-parameter

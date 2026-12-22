@@ -28,7 +28,7 @@ issues = "https://github.com/FEniCS/ufl/issues"
 funding = "https://numfocus.org/donate"
 
 [project.optional-dependencies]
-lint = ["mypy", "ruff"]
+lint = ["mypy", "ruff", "pyrefly"]
 typing = ["types-colorama"]
 docs = ["sphinx", "pydata-sphinx-theme", "sphinx_codeautolink[ipython]"]
 test = ["pytest", "scipy"]
