@@ -308,7 +308,7 @@ class SumDegreeEstimator(DAGTraverser):
     def _(self, o: ufl.classes.Abs, a: _Degree) -> _Degree:
         """Apply to abs.
 
-        This is a heuristic, correct if there is no.
+        This is a heuristic, correct if there is no sign change.
         """
         return a
 
