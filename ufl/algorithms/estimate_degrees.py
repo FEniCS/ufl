@@ -148,7 +148,7 @@ class SumDegreeEstimator(DAGTraverser):
         # For a mixed element this is the max degree over all sub-elements;
         # the Indexed rule refines this to the accessed sub-element's own
         # degree when the specific component is known.
-        return o.ufl_element().embedded_superdegree
+        return o.ufl_element().embedded_superdegree or self.default_degree
 
     @process.register
     def _(self, o: Coefficient) -> _Degree:
@@ -159,11 +159,7 @@ class SumDegreeEstimator(DAGTraverser):
         """
         e = o.ufl_element()
         e = self.element_replace_map.get(e, e)
-        # See the comment in the Argument rule above.
-        d = e.embedded_superdegree
-        if d is None:
-            d = self.default_degree
-        return d
+        return e.embedded_superdegree or self.default_degree
 
     # Utility types with no degree concept
     @process.register
@@ -181,10 +177,7 @@ class SumDegreeEstimator(DAGTraverser):
         """
         e = o.target_space.ufl_element()
         e = self.element_replace_map.get(e, e)
-        d = e.embedded_superdegree
-        if d is None:
-            d = self.default_degree
-        return d
+        return e.embedded_superdegree or self.default_degree
 
     # Fall-through types: the degree of the single operand is unchanged.
     @process.register
@@ -240,7 +233,7 @@ class SumDegreeEstimator(DAGTraverser):
                 sub_element = extract_component_element(element, domain, component)
                 if sub_element is not element:
                     d = sub_element.embedded_superdegree
-                    return self.default_degree if d is None else d
+                    return d or self.default_degree
         return A
 
     # A sum takes the max degree of its operands, and so does a list tensor:
@@ -314,10 +307,7 @@ class SumDegreeEstimator(DAGTraverser):
 
         This is a heuristic, correct if there is no.
         """
-        if a == 0:
-            return a
-        else:
-            return a
+        return a
 
     @process.register
     @DAGTraverser.postorder
