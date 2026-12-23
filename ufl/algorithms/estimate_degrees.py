@@ -148,7 +148,8 @@ class SumDegreeEstimator(DAGTraverser):
         # For a mixed element this is the max degree over all sub-elements;
         # the Indexed rule refines this to the accessed sub-element's own
         # degree when the specific component is known.
-        return o.ufl_element().embedded_superdegree or self.default_degree
+        d = o.ufl_element().embedded_superdegree
+        return self.default_degree if d is None else d
 
     @process.register
     def _(self, o: Coefficient) -> _Degree:
@@ -159,7 +160,8 @@ class SumDegreeEstimator(DAGTraverser):
         """
         e = o.ufl_element()
         e = self.element_replace_map.get(e, e)
-        return e.embedded_superdegree or self.default_degree
+        d = e.embedded_superdegree
+        return self.default_degree if d is None else d
 
     # Utility types with no degree concept
     @process.register
@@ -177,7 +179,8 @@ class SumDegreeEstimator(DAGTraverser):
         """
         e = o.target_space.ufl_element()
         e = self.element_replace_map.get(e, e)
-        return e.embedded_superdegree or self.default_degree
+        d = e.embedded_superdegree
+        return self.default_degree if d is None else d
 
     # Fall-through types: the degree of the single operand is unchanged.
     @process.register
@@ -233,7 +236,7 @@ class SumDegreeEstimator(DAGTraverser):
                 sub_element = extract_component_element(element, domain, component)
                 if sub_element is not element:
                     d = sub_element.embedded_superdegree
-                    return d or self.default_degree
+                    return self.default_degree if d is None else d
         return A
 
     # A sum takes the max degree of its operands, and so does a list tensor:
