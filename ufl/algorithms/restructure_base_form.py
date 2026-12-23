@@ -187,12 +187,12 @@ class BaseFormRestructurer(DAGTraverser):
         """Process ``o``."""
         return super().process(o)
 
-    @process.register(BaseForm)
+    @process.register
     def _(self, o: BaseForm) -> BaseForm:
         """Leave terminal BaseForms unchanged."""
         return o
 
-    @process.register(Form)
+    @process.register
     def _(self, o: Form) -> BaseForm:
         """Move an operator that does not compose with a Form out of its integrand.
 
@@ -266,13 +266,13 @@ class BaseFormRestructurer(DAGTraverser):
             return o
         return o._ufl_expr_reconstruct_(*kept)
 
-    @process.register(Expr)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: Expr, *operands: Expr | BaseForm) -> Expr:
         """Traverse expressions in operator operands and argument slots."""
         return self.expression(o, *operands)
 
-    @process.register(Sum)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: Sum, a: Expr | BaseForm, b: Expr | BaseForm) -> Expr | BaseForm:
         """Add two forms into a FormSum, such as two restructured 0-form operators."""
@@ -281,7 +281,7 @@ class BaseFormRestructurer(DAGTraverser):
                 return FormSum((a, 1), (b, 1))
         return self.expression(o, a, b)
 
-    @process.register(Product)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: Product, a: Expr | BaseForm, b: Expr | BaseForm) -> Expr | BaseForm:
         """Scale a form by a constant into a FormSum."""
@@ -291,7 +291,7 @@ class BaseFormRestructurer(DAGTraverser):
             return FormSum((b, a))
         return self.expression(o, a, b)
 
-    @process.register(Division)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: Division, a: Expr | BaseForm, b: Expr) -> Expr | BaseForm:
         """Scale a form by the reciprocal of a constant into a FormSum."""
@@ -299,7 +299,7 @@ class BaseFormRestructurer(DAGTraverser):
             return FormSum((a, 1 / b))
         return self.expression(o, a, b)
 
-    @process.register(FormSum)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: FormSum, *components: BaseForm) -> BaseForm:
         """Traverse the components of a FormSum."""
@@ -308,9 +308,8 @@ class BaseFormRestructurer(DAGTraverser):
             return self.column_sum(components, o.weights())
         return FormSum(*zip(components, o.weights()))
 
-    @process.register(BaseFormDerivative)
-    @process.register(BaseFormOperatorDerivative)
-    def _(self, o: BaseFormDerivative) -> BaseForm:
+    @process.register
+    def _(self, o: BaseFormDerivative | BaseFormOperatorDerivative) -> BaseForm:
         """Restructure the operand of a derivative and renumber its direction to match."""
         operand, coefficients, directions, coefficient_derivatives = o.ufl_operands
         restructured = self(operand)
@@ -332,7 +331,7 @@ class BaseFormRestructurer(DAGTraverser):
             dict(zip(cd[::2], cd[1::2])),
         )
 
-    @process.register(BaseFormOperator)
+    @process.register
     def _(self, o: BaseFormOperator) -> Expr | BaseForm:
         """Split compositions in argument slots into Actions."""
         operands = tuple(self(op) for op in o.ufl_operands)
@@ -400,7 +399,7 @@ class BaseFormRestructurer(DAGTraverser):
             return self(Action(Nhat, A) if operator_first else Action(A, Nhat))
         return o
 
-    @process.register(Adjoint)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: Adjoint, form: BaseForm) -> Expr | BaseForm:
         """Swap argument numbers for the Adjoint of a base form operator."""
@@ -425,7 +424,7 @@ class BaseFormRestructurer(DAGTraverser):
             return self(swapped)
         return Adjoint(form)
 
-    @process.register(Action)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: Action, left: Expr | BaseForm, right: Expr | BaseForm) -> Expr | BaseForm:
         """Restructure an Action after processing its operands."""

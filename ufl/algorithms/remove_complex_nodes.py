@@ -15,7 +15,7 @@ class ComplexNodeRemoval(DAGTraverser):
         """Process an expression node."""
         return super().process(o)
 
-    @process.register(Expr)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: Expr, *ops: Expr) -> Expr:
         """Reuse an expression if none of its operands changed."""
@@ -23,26 +23,26 @@ class ComplexNodeRemoval(DAGTraverser):
             return o
         return o._ufl_expr_reconstruct_(*ops)
 
-    @process.register(Terminal)
+    @process.register
     def _(self, t: Terminal) -> Terminal:
         """Apply to a terminal."""
         if isinstance(t, ComplexValue):
             raise ValueError("Unexpected complex value in real expression.")
         return t
 
-    @process.register(Conj)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: Conj, a: Expr) -> Expr:
         """Apply to conj."""
         return a
 
-    @process.register(Real)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: Real, a: Expr) -> Expr:
         """Apply to real."""
         return a
 
-    @process.register(Imag)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: Imag, a: Expr) -> Expr:
         """Apply to imag."""

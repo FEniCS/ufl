@@ -3,7 +3,6 @@
 import functools
 import numbers
 import warnings
-from typing import Any
 
 import ufl
 from ufl.algorithms import compute_form_data
@@ -48,83 +47,85 @@ class PrecedenceRules(DAGTraverser):
         """Process node by type."""
         return super().process(o)
 
-    @process.register(ufl.classes.Terminal)
-    @process.register(ufl.classes.ListTensor)
-    @process.register(ufl.classes.ComponentTensor)
-    def _(self, o: Any) -> int:
+    @process.register
+    def _(
+        self, o: ufl.classes.Terminal | ufl.classes.ListTensor | ufl.classes.ComponentTensor
+    ) -> int:
         # highest precendence
         return 0
 
-    @process.register(ufl.classes.Restricted)
-    @process.register(ufl.classes.CellAvg)
-    @process.register(ufl.classes.FacetAvg)
-    def _(self, o: Any) -> int:
+    @process.register
+    def _(self, o: ufl.classes.Restricted | ufl.classes.CellAvg | ufl.classes.FacetAvg) -> int:
         return 5
 
-    @process.register(ufl.classes.Indexed)
-    @process.register(ufl.classes.MinValue)
-    @process.register(ufl.classes.MaxValue)
-    @process.register(ufl.classes.MathFunction)
-    @process.register(ufl.classes.BesselFunction)
-    def _(self, o: Any) -> int:
+    @process.register
+    def _(
+        self,
+        o: ufl.classes.Indexed
+        | ufl.classes.MinValue
+        | ufl.classes.MaxValue
+        | ufl.classes.MathFunction
+        | ufl.classes.BesselFunction,
+    ) -> int:
         return 10
 
-    @process.register(ufl.classes.Power)
-    def _(self, o: Any) -> int:
+    @process.register
+    def _(self, o: ufl.classes.Power) -> int:
         return 12
 
-    @process.register(ufl.classes.Derivative)
-    @process.register(ufl.classes.Trace)
-    @process.register(ufl.classes.Deviatoric)
-    @process.register(ufl.classes.Cofactor)
-    @process.register(ufl.classes.Skew)
-    @process.register(ufl.classes.Sym)
-    def _(self, o: Any) -> int:
+    @process.register
+    def _(
+        self,
+        o: ufl.classes.Derivative
+        | ufl.classes.Trace
+        | ufl.classes.Deviatoric
+        | ufl.classes.Cofactor
+        | ufl.classes.Skew
+        | ufl.classes.Sym,
+    ) -> int:
         return 15
 
-    @process.register(ufl.classes.NotCondition)
+    @process.register
     def _(self, o: ufl.classes.NotCondition) -> int:
         return 20
 
-    @process.register(ufl.classes.Product)
-    @process.register(ufl.classes.Division)
-    @process.register(ufl.classes.Dot)
-    @process.register(ufl.classes.Inner)
-    @process.register(ufl.classes.Outer)
-    @process.register(ufl.classes.Cross)
-    def _(self, o: Any) -> int:
+    @process.register
+    def _(
+        self,
+        o: ufl.classes.Product
+        | ufl.classes.Division
+        | ufl.classes.Dot
+        | ufl.classes.Inner
+        | ufl.classes.Outer
+        | ufl.classes.Cross,
+    ) -> int:
         return 30
 
-    @process.register(ufl.classes.Sum)
-    @process.register(ufl.classes.IndexSum)
-    def _(self, o: Any) -> int:
+    @process.register
+    def _(self, o: ufl.classes.Sum | ufl.classes.IndexSum) -> int:
         return 40
 
-    @process.register(ufl.classes.LT)
-    @process.register(ufl.classes.LE)
-    @process.register(ufl.classes.GT)
-    @process.register(ufl.classes.GE)
-    def _(self, o: Any) -> int:
+    @process.register
+    def _(self, o: ufl.classes.LT | ufl.classes.LE | ufl.classes.GT | ufl.classes.GE) -> int:
         return 50
 
-    @process.register(ufl.classes.EQ)
-    @process.register(ufl.classes.NE)
-    def _(self, o: Any) -> int:
+    @process.register
+    def _(self, o: ufl.classes.EQ | ufl.classes.NE) -> int:
         return 60
 
-    @process.register(ufl.classes.AndCondition)
+    @process.register
     def _(self, o: ufl.classes.AndCondition) -> int:
         return 70
 
-    @process.register(ufl.classes.OrCondition)
+    @process.register
     def _(self, o: ufl.classes.OrCondition) -> int:
         return 71
 
-    @process.register(ufl.classes.Conditional)
+    @process.register
     def _(self, o: ufl.classes.Conditional) -> int:
         return 72
 
-    @process.register(ufl.classes.Operator)
+    @process.register
     def _(self, o: ufl.classes.Operator) -> int:
         return 80
 
@@ -421,14 +422,14 @@ class Expression2UnicodeHandler(DAGTraverser):
 
     # --- Terminal objects ---
 
-    @process.register(ufl.classes.ScalarValue)
+    @process.register
     def _(self, o: ufl.classes.ScalarValue) -> str:
         """Format a scalar_value."""
         if o.ufl_shape and self.colorama_bold:
             return f"{colorama.Style.BRIGHT}{o._value}{colorama.Style.RESET_ALL}"
         return f"{o._value}"
 
-    @process.register(ufl.classes.Zero)
+    @process.register
     def _(self, o: ufl.classes.Zero) -> str:
         """Format a zero."""
         if o.ufl_shape and self.colorama_bold:
@@ -437,46 +438,46 @@ class Expression2UnicodeHandler(DAGTraverser):
             return f"{colorama.Style.BRIGHT}0{colorama.Style.RESET_ALL}"
         return "0"
 
-    @process.register(ufl.classes.Identity)
+    @process.register
     def _(self, o: ufl.classes.Identity) -> str:
         """Format a identity."""
         if self.colorama_bold:
             return f"{colorama.Style.BRIGHT}I{colorama.Style.RESET_ALL}"
         return "I"
 
-    @process.register(ufl.classes.PermutationSymbol)
+    @process.register
     def _(self, o: ufl.classes.PermutationSymbol) -> str:
         """Format a permutation_symbol."""
         if self.colorama_bold:
             return f"{colorama.Style.BRIGHT}{UC.epsilon}{colorama.Style.RESET_ALL}"
         return UC.epsilon
 
-    @process.register(ufl.classes.FacetNormal)
+    @process.register
     def _(self, o: ufl.classes.FacetNormal) -> str:
         """Format a facet_normal."""
         return f"n{UC.combining_right_arrow_above}"
 
-    @process.register(ufl.classes.FacetArea)
+    @process.register
     def _(self, o: ufl.classes.FacetArea) -> str:
         return "facetarea"
 
-    @process.register(ufl.classes.Circumradius)
+    @process.register
     def _(self, o: ufl.classes.Circumradius) -> str:
         return "circumradius"
 
-    @process.register(ufl.classes.CellDiameter)
+    @process.register
     def _(self, o: ufl.classes.CellDiameter) -> str:
         return "⌀"
 
-    @process.register(ufl.classes.CellVolume)
+    @process.register
     def _(self, o: ufl.classes.CellVolume) -> str:
         return "volume"
 
-    @process.register(ufl.classes.SpatialCoordinate)
+    @process.register
     def _(self, o: ufl.classes.SpatialCoordinate) -> str:
         return f"x{UC.combining_right_arrow_above}"
 
-    @process.register(ufl.classes.Argument)
+    @process.register
     def _(self, o: ufl.classes.Argument) -> str:
         """Format an argument."""
         # Using ^ for argument numbering and _ for indexing since
@@ -494,7 +495,7 @@ class Expression2UnicodeHandler(DAGTraverser):
                 return bfn
         return self.argument_names[(o.number(), o.part())]
 
-    @process.register(ufl.classes.Coefficient)
+    @process.register
     def _(self, o: ufl.classes.Coefficient) -> str:
         """Format a coefficient."""
         # Using ^ for coefficient numbering and _ for indexing since
@@ -509,7 +510,7 @@ class Expression2UnicodeHandler(DAGTraverser):
             return f"{var}{subscript_number(i)}"
         return self.coefficient_names[o.count()]
 
-    @process.register(ufl.classes.Cofunction)
+    @process.register
     def _(self, o: ufl.classes.Cofunction) -> str:
         """Format a cofunction."""
         if self.coefficient_names is None:
@@ -522,12 +523,12 @@ class Expression2UnicodeHandler(DAGTraverser):
             return f"{var}{subscript_number(i)}"
         return self.coefficient_names[o.count()]
 
-    @process.register(ufl.classes.BaseFormOperator)
+    @process.register
     def _(self, o: ufl.classes.BaseFormOperator) -> str:
         """Format a base_form_operator."""
         return "BaseFormOperator"
 
-    @process.register(ufl.classes.Constant)
+    @process.register
     def _(self, o: ufl.classes.Constant) -> str:
         """Format a constant."""
         i = o.count()
@@ -538,31 +539,31 @@ class Expression2UnicodeHandler(DAGTraverser):
             var = f"{colorama.Style.BRIGHT}{var}{colorama.Style.RESET_ALL}"
         return f"{var}{superscript_number(i)}"
 
-    @process.register(ufl.classes.MultiIndex)
+    @process.register
     def _(self, o: ufl.classes.MultiIndex) -> str:
         """Format a multi_index."""
         return ",".join(format_index(i) for i in o)
 
-    @process.register(ufl.classes.Label)
+    @process.register
     def _(self, o: ufl.classes.Label) -> str:
         """Format a label."""
         return f"l{subscript_number(o.count())}"
 
     # --- Non-terminal objects ---
 
-    @process.register(ufl.classes.Action)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.Action, a: str, b: str) -> str:
         """Format an Action."""
         return f"Action({a}, {b})"
 
-    @process.register(ufl.classes.Variable)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.Variable, f: str, a: str) -> str:
         """Format a variable."""
         return f"var({f},{a})"
 
-    @process.register(ufl.classes.IndexSum)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.IndexSum, f: str, i: str) -> str:
         """Format a index_sum."""
@@ -570,19 +571,19 @@ class Expression2UnicodeHandler(DAGTraverser):
             f = par(f)
         return f"{UC.sum}[{i}]{f}"
 
-    @process.register(ufl.classes.Sum)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.Sum, a: str, b: str) -> str:
         """Format a sum."""
         return binop(o, a, b, "+")
 
-    @process.register(ufl.classes.Product)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.Product, a: str, b: str) -> str:
         """Format a product."""
         return binop(o, a, b, " ", sep="")
 
-    @process.register(ufl.classes.Division)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.Division, a: str, b: str) -> str:
         """Format a division."""
@@ -598,20 +599,20 @@ class Expression2UnicodeHandler(DAGTraverser):
             return f"{a} {UC.division_slash} {b}"
         return binop(o, a, b, UC.division_slash)
 
-    @process.register(ufl.classes.Abs)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.Abs, a: str) -> str:
         """Format an ans."""
         return f"|{a}|"
 
-    @process.register(ufl.classes.Transposed)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.Transposed, a: str) -> str:
         """Format a transposed."""
         a = par(a)
         return f"{a}{UC.transpose}"
 
-    @process.register(ufl.classes.Indexed)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.Indexed, A: str, ii: str) -> str:
         """Format an indexed."""
@@ -622,7 +623,7 @@ class Expression2UnicodeHandler(DAGTraverser):
             A = par(A)
         return f"{A}[{ii}]"
 
-    @process.register(ufl.classes.VariableDerivative)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.VariableDerivative, f: str, v: str) -> str:
         """Format a variable_derivative."""
@@ -632,7 +633,7 @@ class Expression2UnicodeHandler(DAGTraverser):
         denom = f"{UC.partial}{v}"
         return par(f"{nom}{UC.division_slash}{denom}")
 
-    @process.register(ufl.classes.CoefficientDerivative)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.CoefficientDerivative, f: str, w: str, v: str, cd: str) -> str:
         """Format a coefficient_derivative."""
@@ -642,19 +643,19 @@ class Expression2UnicodeHandler(DAGTraverser):
         denom = f"{UC.partial}{w}"
         return par(f"{nom}{UC.division_slash}{denom}[{v}]")
 
-    @process.register(ufl.classes.Grad)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.Grad, f: str) -> str:
         """Format a grad."""
         return mathop(o, f, "grad")
 
-    @process.register(ufl.classes.Div)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.Div, f: str) -> str:
         """Format a div."""
         return mathop(o, f, "div")
 
-    @process.register(ufl.classes.NablaGrad)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.NablaGrad, f: str) -> str:
         """Format a nabla_grad."""
@@ -664,7 +665,7 @@ class Expression2UnicodeHandler(DAGTraverser):
             f = par(f)
         return f"{UC.nabla}{UC.thin_space}{f}"
 
-    @process.register(ufl.classes.NablaDiv)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.NablaDiv, f: str) -> str:
         """Format a nabla_div."""
@@ -674,7 +675,7 @@ class Expression2UnicodeHandler(DAGTraverser):
             f = par(f)
         return f"{UC.nabla}{UC.thin_space}{UC.dot}{UC.thin_space}{f}"
 
-    @process.register(ufl.classes.Curl)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.Curl, f: str) -> str:
         """Format a curl."""
@@ -684,27 +685,27 @@ class Expression2UnicodeHandler(DAGTraverser):
             f = par(f)
         return f"{UC.nabla}{UC.thin_space}{UC.cross_product}{UC.thin_space}{f}"
 
-    @process.register(ufl.classes.MathFunction)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.MathFunction, f: str) -> str:
         """Format a math_function."""
         op = opfont(o._name)
         return f"{op}{par(f)}"
 
-    @process.register(ufl.classes.Sqrt)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.Sqrt, f: str) -> str:
         """Format a sqrt."""
         return f"{UC.sqrt}{par(f)}"
 
-    @process.register(ufl.classes.Exp)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.Exp, f: str) -> str:
         """Format a exp."""
         op = opfont("exp")
         return f"{op}{par(f)}"
 
-    @process.register(ufl.classes.Atan2)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.Atan2, f1: str, f2: str) -> str:
         """Format a atan2."""
@@ -713,7 +714,7 @@ class Expression2UnicodeHandler(DAGTraverser):
         op = opfont("arctan2")
         return f"{op}({f1}, {f2})"
 
-    @process.register(ufl.classes.BesselJ)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.BesselJ, nu: str, f: str) -> str:
         """Format a bessel_j."""
@@ -721,7 +722,7 @@ class Expression2UnicodeHandler(DAGTraverser):
         nu = subscript_number(int(nu))
         return f"{op}{nu}{par(f)}"
 
-    @process.register(ufl.classes.BesselY)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.BesselY, nu: str, f: str) -> str:
         """Format a bessel_y."""
@@ -729,7 +730,7 @@ class Expression2UnicodeHandler(DAGTraverser):
         nu = subscript_number(int(nu))
         return f"{op}{nu}{par(f)}"
 
-    @process.register(ufl.classes.BesselI)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.BesselI, nu: str, f: str) -> str:
         """Format a bessel_i."""
@@ -737,7 +738,7 @@ class Expression2UnicodeHandler(DAGTraverser):
         nu = subscript_number(int(nu))
         return f"{op}{nu}{par(f)}"
 
-    @process.register(ufl.classes.BesselK)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.BesselK, nu: str, f: str) -> str:
         """Format a bessel_K."""
@@ -745,7 +746,7 @@ class Expression2UnicodeHandler(DAGTraverser):
         nu = subscript_number(int(nu))
         return f"{op}{nu}{par(f)}"
 
-    @process.register(ufl.classes.Power)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.Power, a: str, b: str) -> str:
         """Format a power."""
@@ -754,186 +755,186 @@ class Expression2UnicodeHandler(DAGTraverser):
             return binop(o, a, b, "", sep="")
         return binop(o, a, b, "^", sep="")
 
-    @process.register(ufl.classes.Outer)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.Outer, a: str, b: str) -> str:
         """Format an outer."""
         return binop(o, a, b, UC.circled_times)
 
-    @process.register(ufl.classes.Inner)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.Inner, a: str, b: str) -> str:
         """Format an inner."""
         return f"{UC.left_angled_bracket}{a}, {b}{UC.right_angled_bracket}"
 
-    @process.register(ufl.classes.Dot)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.Dot, a: str, b: str) -> str:
         """Format a dot."""
         return binop(o, a, b, UC.dot)
 
-    @process.register(ufl.classes.Cross)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.Cross, a: str, b: str) -> str:
         """Format a cross."""
         return binop(o, a, b, UC.cross_product)
 
-    @process.register(ufl.classes.Determinant)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.Determinant, A: str) -> str:
         """Format a determinant."""
         return f"|{A}|"
 
-    @process.register(ufl.classes.Inverse)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.Inverse, A: str) -> str:
         """Format an inverse."""
         A = par(A)
         return f"{A}{superscript_number(-1)}"
 
-    @process.register(ufl.classes.Trace)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.Trace, A: str) -> str:
         """Format a trace."""
         return mathop(o, A, "tr")
 
-    @process.register(ufl.classes.Deviatoric)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.Deviatoric, A: str) -> str:
         """Format a deviatoric."""
         return mathop(o, A, "dev")
 
-    @process.register(ufl.classes.Cofactor)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.Cofactor, A: str) -> str:
         """Format a cofactor."""
         return mathop(o, A, "cofac")
 
-    @process.register(ufl.classes.Skew)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.Skew, A: str) -> str:
         """Format a skew."""
         return mathop(o, A, "skew")
 
-    @process.register(ufl.classes.Sym)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.Sym, A: str) -> str:
         """Format a sym."""
         return mathop(o, A, "sym")
 
-    @process.register(ufl.classes.Conj)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.Conj, a: str) -> str:
         """Format a conj."""
         # Overbar is already taken for average, and there is no superscript asterix in unicode.
         return mathop(o, a, "conj")
 
-    @process.register(ufl.classes.Real)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.Real, a: str) -> str:
         """Format a real."""
         return mathop(o, a, "Re")
 
-    @process.register(ufl.classes.Imag)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.Imag, a: str) -> str:
         """Format a imag."""
         return mathop(o, a, "Im")
 
-    @process.register(ufl.classes.ListTensor)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.ListTensor, *ops: str) -> str:
         """Format a list_tensor."""
         return f"[{', '.join(ops)}]"
 
-    @process.register(ufl.classes.ComponentTensor)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.ComponentTensor, A: str, ii: str) -> str:
         """Format a component_tensor."""
         return f"[{A} {UC.for_all} {ii}]"
 
-    @process.register(ufl.classes.PositiveRestricted)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.PositiveRestricted, f: str) -> str:
         """Format a positive_restriced."""
         return f"{par(f)}{UC.superscript_plus}"
 
-    @process.register(ufl.classes.NegativeRestricted)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.NegativeRestricted, f: str) -> str:
         """Format a negative_restriced."""
         return f"{par(f)}{UC.superscript_minus}"
 
-    @process.register(ufl.classes.CellAvg)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.CellAvg, f: str) -> str:
         """Format a cell_avg."""
         f = overline_string(f)
         return f
 
-    @process.register(ufl.classes.FacetAvg)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.FacetAvg, f: str) -> str:
         """Format a facet_avg."""
         f = overline_string(f)
         return f
 
-    @process.register(ufl.classes.EQ)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.EQ, a: str, b: str) -> str:
         """Format an eq."""
         return binop(o, a, b, "=")
 
-    @process.register(ufl.classes.NE)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.NE, a: str, b: str) -> str:
         """Format a ne."""
         return binop(o, a, b, UC.ne)
 
-    @process.register(ufl.classes.LE)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.LE, a: str, b: str) -> str:
         """Format a le."""
         return binop(o, a, b, UC.le)
 
-    @process.register(ufl.classes.GE)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.GE, a: str, b: str) -> str:
         """Format a ge."""
         return binop(o, a, b, UC.ge)
 
-    @process.register(ufl.classes.LT)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.LT, a: str, b: str) -> str:
         """Format a lt."""
         return binop(o, a, b, UC.lt)
 
-    @process.register(ufl.classes.GT)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.GT, a: str, b: str) -> str:
         """Format a gt."""
         return binop(o, a, b, UC.gt)
 
-    @process.register(ufl.classes.AndCondition)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.AndCondition, a: str, b: str) -> str:
         """Format an and_condition."""
         return binop(o, a, b, UC.logical_and)
 
-    @process.register(ufl.classes.OrCondition)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.OrCondition, a: str, b: str) -> str:
         """Format an or_condition."""
         return binop(o, a, b, UC.logical_or)
 
-    @process.register(ufl.classes.NotCondition)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.NotCondition, a: str, b: str) -> str:
         """Format a not_condition."""
         a = par(a)
         return f"{UC.logical_not}{a}"
 
-    @process.register(ufl.classes.Conditional)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.Conditional, c: str, t: str, f: str) -> str:
         """Format a conditional."""
@@ -944,28 +945,28 @@ class Expression2UnicodeHandler(DAGTraverser):
         Else = opfont("else")
         return f"{t} {If} {c} {Else} {f}"
 
-    @process.register(ufl.classes.MinValue)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.MinValue, a: str, b: str) -> str:
         """Format an min_value."""
         op = opfont("min")
         return f"{op}({a}, {b})"
 
-    @process.register(ufl.classes.MaxValue)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.MaxValue, a: str, b: str) -> str:
         """Format an max_value."""
         op = opfont("max")
         return f"{op}({a}, {b})"
 
-    @process.register(ufl.classes.ExprList)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.ExprList, *ops: str) -> str:
         """Format an expr_list."""
         items = ", ".join(ops)
         return f"{UC.left_white_square_bracket} {items} {UC.right_white_squared_bracket}"
 
-    @process.register(ufl.classes.ExprMapping)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.ExprMapping, *ops: str) -> str:
         """Format an expr_mapping."""
