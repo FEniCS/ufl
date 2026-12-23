@@ -16,7 +16,12 @@ import numpy as np
 
 from ufl.action import Action
 from ufl.adjoint import Adjoint
-from ufl.algorithms.analysis import extract_arguments, extract_coefficients, extract_type
+from ufl.algorithms.analysis import (
+    extract_arguments,
+    extract_coefficients,
+    extract_type,
+    has_exact_type,
+)
 from ufl.algorithms.apply_algebra_lowering import apply_algebra_lowering
 from ufl.algorithms.map_integrands import map_integrands
 from ufl.algorithms.remove_complex_nodes import remove_complex_nodes
@@ -2133,9 +2138,7 @@ class DerivativeRuleDispatcher(DAGTraverser):
         return op
 
 
-def _apply_derivative_rules(
-    rules: DerivativeRuleDispatcher, expression: Expr | BaseForm
-) -> Expr | BaseForm:
+def _apply_derivative_rules(rules: DAGTraverser, expression: Expr | BaseForm) -> Expr | BaseForm:
     """Apply derivative rules, and keep the arguments of a form that vanishes."""
     dexpression = map_integrands(rules, expression)
     if isinstance(expression, BaseForm) and not expression.empty():
@@ -2154,6 +2157,75 @@ def apply_derivatives(expression):
         A differentiated expression
     """
     return _apply_derivative_rules(DerivativeRuleDispatcher(), expression)
+
+
+class SpatialAndVariableDerivativeDispatcher(DAGTraverser):
+    """Expand every derivative except the outer coefficient derivatives.
+
+    A `CoefficientDerivative` is preserved, with its integrand expanded, unless another
+    derivative or a base form operator acts on it. Those need the expanded integrand.
+    """
+
+    def __init__(self) -> None:
+        """Initialise."""
+        super().__init__()
+        self._rules = DerivativeRuleDispatcher()
+
+    @singledispatchmethod
+    def process(self, o: Expr | BaseForm) -> Expr | BaseForm:
+        """Process ``o``."""
+        return super().process(o)
+
+    @process.register
+    def _(self, o: Expr | BaseForm) -> Expr | BaseForm:
+        """Preserve the coefficient derivatives in the operands."""
+        if has_exact_type(o, CoefficientDerivative):
+            return self.reuse_if_untouched(o)
+        return self._rules(o)
+
+    @process.register
+    def _(
+        self,
+        o: Derivative | BaseFormDerivative | BaseFormOperator | BaseFormOperatorDerivative,
+    ) -> Expr | BaseForm:
+        """Expand all derivatives."""
+        return self._rules(o)
+
+    @process.register
+    @DAGTraverser.postorder_only_children([0])
+    def _(self, o: CoefficientDerivative, f: Expr) -> Expr:
+        """Preserve a coefficient derivative.
+
+        Coordinate derivatives must be outermost. They commute with the coefficient
+        derivative, as in `GateauxDerivativeRuleset`.
+        """
+        _, *direction = o.ufl_operands
+        if isinstance(f, CoordinateDerivative):
+            g, *coordinate_direction = f.ufl_operands
+            dg = self(CoefficientDerivative(g, *direction))
+            return CoordinateDerivative(dg, *coordinate_direction)
+        return CoefficientDerivative(f, *direction)
+
+    @process.register
+    @DAGTraverser.postorder_only_children([0])
+    def _(self, o: CoordinateDerivative, f: Expr) -> Expr:
+        """Preserve a coordinate derivative."""
+        _, *direction = o.ufl_operands
+        return CoordinateDerivative(f, *direction)
+
+
+def apply_spatial_and_variable_derivatives(expression: Expr | BaseForm) -> Expr | BaseForm:
+    """Expand every derivative except the outer coefficient derivatives.
+
+    Follow this with `apply_derivatives` to expand the coefficient derivatives.
+
+    Args:
+        expression: The expression whose spatial and variable derivatives are to be expanded.
+
+    Returns:
+        The expression with only coefficient and coordinate derivatives left to expand.
+    """
+    return _apply_derivative_rules(SpatialAndVariableDerivativeDispatcher(), expression)
 
 
 class CoordinateDerivativeRuleset(GenericDerivativeRuleset):

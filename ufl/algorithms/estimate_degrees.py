@@ -12,6 +12,7 @@
 
 import warnings
 from functools import singledispatchmethod
+from typing import Any
 
 import ufl.classes
 from ufl.algorithms.analysis import extract_component_element
@@ -75,6 +76,15 @@ class SumDegreeEstimator(DAGTraverser):
             return tuple(map(max, zip(*tempops)))
         else:
             return max(ops + (0,))
+
+    def _replace_degree(self, degree: Any, old: Any, new: Any) -> _Degree:
+        """Return the degree of a product after a factor changes degree."""
+        degrees = (degree, old, new)
+        sizes = [len(d) for d in degrees if isinstance(d, tuple)]
+        if not sizes:
+            return degree - old + new
+        expanded = [d if isinstance(d, tuple) else (d,) * sizes[0] for d in degrees]
+        return tuple(d - a + b for d, a, b in zip(*expanded))
 
     def _not_handled(self, v, *args):
         """Apply to _not_handled."""
@@ -424,6 +434,24 @@ class SumDegreeEstimator(DAGTraverser):
         Same as conditional.
         """
         return self._max_degrees(o, a, r)
+
+    @process.register
+    def _(self, o: ufl.classes.CoefficientDerivative) -> _Degree:
+        """Apply to coefficient_derivative.
+
+        Differentiation replaces a factor of the coefficient by the direction. The
+        degree of a polynomial integrand therefore grows only by the amount by which the
+        degree of the direction exceeds that of the coefficient. Using the degree of the
+        integrand gives a form and its derivative the same quadrature, so that the
+        derivative of the discrete form is the discretised derivative.
+        """
+        integrand, coefficients, arguments, _ = o.ufl_operands
+        degree = self(integrand)
+        candidates = [degree]
+        for w, v in zip(coefficients.ufl_operands, arguments.ufl_operands):
+            if isinstance(w, Coefficient):
+                candidates.append(self._replace_degree(degree, self(w), self(v)))
+        return self._max_degrees(o, *candidates)
 
     @process.register
     @DAGTraverser.postorder

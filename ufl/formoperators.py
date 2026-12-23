@@ -184,6 +184,25 @@ def functional(form):  # TODO: Does this make sense for anything other than test
     return compute_form_functional(form)
 
 
+def _expand_unless_plain_form(form: BaseForm) -> Expr | BaseForm:
+    """Expand derivatives, unless the arguments of the form can be replaced without that.
+
+    Differentiation can turn a Form with base form operators into another BaseForm.
+    Other forms keep their derivatives, because the quadrature degree is estimated from
+    the undifferentiated integrand.
+    """
+    expanded = expand_derivatives(form)
+    if (
+        isinstance(form, Form)
+        and isinstance(expanded, Form)
+        and not expanded.empty()
+        and not form.base_form_operators()
+        and all(a.part() is None for a in form.arguments())
+    ):
+        return form
+    return expanded
+
+
 def action(form, coefficient=None, derivatives_expanded=None):
     """Get the action.
 
@@ -209,7 +228,7 @@ def action(form, coefficient=None, derivatives_expanded=None):
             # For external operators differentiation may turn a Form into a FormSum,
             # and a FormSum's components may themselves simplify back into a single
             # Form (e.g. a term cancelling against a ZeroBaseForm).
-            form = expand_derivatives(form)
+            form = _expand_unless_plain_form(form)
         if isinstance(form, Form):
             return compute_form_action(form, coefficient)
     return Action(form, coefficient)
@@ -251,7 +270,7 @@ def adjoint(form, reordered_arguments=None, derivatives_expanded=None):
         #   => For example: Adjoint(Action(2-form, derivative(u,u)))
         if not derivatives_expanded:
             # For external operators differentiation may turn a Form into a FormSum
-            form = expand_derivatives(form)
+            form = _expand_unless_plain_form(form)
         if isinstance(form, Form):
             return compute_form_adjoint(form, reordered_arguments)
     return Adjoint(form)

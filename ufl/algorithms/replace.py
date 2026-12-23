@@ -16,6 +16,7 @@ from ufl.algorithms.analysis import extract_type, has_exact_type
 from ufl.algorithms.map_integrands import map_integrands
 from ufl.argument import Argument, Coargument
 from ufl.classes import BaseForm, CoefficientDerivative
+from ufl.coefficient import Coefficient
 from ufl.constantvalue import Zero, as_ufl
 from ufl.core.base_form_operator import _split_dual_slot_arguments
 from ufl.core.expr import Expr
@@ -119,11 +120,6 @@ class Replacer(DAGTraverser):
         return ZeroBaseForm(tuple(sorted(arguments, key=lambda a: a.number())))
 
     @process.register
-    def _(self, o: ufl.classes.CoefficientDerivative) -> ufl.classes.Expr | ufl.classes.BaseForm:
-        """Replace a coefficient derivative."""
-        raise ValueError("Derivatives should be applied before executing replace.")
-
-    @process.register
     def _(self, o: ufl.classes.BaseFormDerivative) -> ufl.classes.Expr | ufl.classes.BaseForm:
         """Replace a base form derivative.
 
@@ -167,3 +163,30 @@ def replace(e, mapping):
         e = expand_coefficient_derivatives(e)
 
     return map_integrands(lambda expr: Replacer(mapping2)(expr), e)
+
+
+def replace_arguments(form, mapping):
+    """Replace arguments of a form, and preserve its coefficient derivatives if possible.
+
+    The quadrature degree is estimated from the undifferentiated integrand, so a
+    preserved derivative keeps the degree of the form that was differentiated.
+
+    Args:
+        form: A Form.
+        mapping: A dict from each Argument to its replacement.
+
+    Returns:
+        The Form with replacements performed.
+    """
+    differentiated = set()
+    for derivative in extract_type(form, CoefficientDerivative):
+        _, coefficients, _, coefficient_derivatives = derivative.ufl_operands
+        differentiated.update(coefficients.ufl_operands)
+        differentiated.update(coefficient_derivatives.ufl_operands[::2])
+
+    # A replacement must not become a variable of differentiation
+    if all(isinstance(v, Argument | Coefficient) for v in mapping.values()) and (
+        differentiated.isdisjoint(mapping.values())
+    ):
+        return map_integrands(Replacer(mapping), form)
+    return replace(form, mapping)

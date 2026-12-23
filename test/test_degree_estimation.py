@@ -14,6 +14,9 @@ from ufl import (
     Mesh,
     SpatialCoordinate,
     TensorProductCell,
+    TestFunction,
+    action,
+    adjoint,
     atan2,
     bessel_J,
     bessel_K,
@@ -42,13 +45,14 @@ from ufl import (
     quadrilateral,
     sin,
     skew,
+    sqrt,
     sym,
     tan,
     tr,
     triangle,
     variable,
 )
-from ufl.algorithms import estimate_total_polynomial_degree
+from ufl.algorithms import compute_form_data, estimate_total_polynomial_degree
 from ufl.classes import CellCoordinate
 from ufl.core.external_operator import ExternalOperator
 from ufl.core.interpolate import Interpolate
@@ -423,3 +427,100 @@ def test_mixed_component_degree_without_domain():
     P3 = LagrangeElement(triangle, 3)
     w = Coefficient(FunctionSpace(None, MixedElement([P1, P3])))
     assert [estimate_total_polynomial_degree(w[c]) for c in range(2)] == [1, 3]
+
+
+def estimated_degrees(form):
+    """Return the estimated degrees of a form by integral type and subdomain."""
+    form_data = compute_form_data(
+        form, do_apply_function_pullbacks=True, do_apply_geometry_lowering=True
+    )
+    return {
+        (data.integral_type, subdomain_id): [
+            integral.metadata()["estimated_polynomial_degree"] for integral in data.integrals
+        ]
+        for data in form_data.integral_data
+        for subdomain_id in data.subdomain_id
+    }
+
+
+@pytest.fixture
+def P4():
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    return FunctionSpace(domain, LagrangeElement(triangle, 4))
+
+
+def rational_residual(u, v):
+    return v / sqrt(1 + u**2) * dx
+
+
+def variable_derivative_residual(u, v):
+    g = variable(grad(u))
+    return inner(diff(sqrt(1 + inner(g, g)), g), grad(v)) * dx
+
+
+def residual_with_source(u, v):
+    x = SpatialCoordinate(u.ufl_domain())
+    return sin(u) * v * dx - x[0] ** 20 * v * dx
+
+
+def energy_gradient(u, v):
+    return derivative(sqrt(1 + inner(grad(u), grad(u))) * dx, u, v)
+
+
+@pytest.mark.parametrize(
+    "residual",
+    [rational_residual, variable_derivative_residual, residual_with_source, energy_gradient],
+)
+@pytest.mark.parametrize(
+    "linearize",
+    [
+        lambda F, u, d: derivative(F, u),
+        lambda F, u, d: derivative(F, u, d),
+        lambda F, u, d: action(derivative(F, u), d),
+        lambda F, u, d: adjoint(derivative(F, u)),
+        lambda F, u, d: action(adjoint(derivative(F, u)), d),
+    ],
+    ids=["jacobian", "directional", "action", "adjoint", "adjoint_action"],
+)
+def test_linearization_has_degree_of_residual(P4, residual, linearize):
+    u = Coefficient(P4)
+    d = Coefficient(P4)
+    F = residual(u, TestFunction(P4))
+    assert estimated_degrees(linearize(F, u, d)) == estimated_degrees(F)
+
+
+def test_derivative_degree_with_term_that_vanishes_on_subdomain(P4):
+    """The degree on each subdomain includes the terms that vanish."""
+    u = Coefficient(P4)
+    v = TestFunction(P4)
+    x = SpatialCoordinate(P4.ufl_domain())
+    F = sin(u) * v * dx - x[0] ** 20 * v * dx(1)
+    assert estimated_degrees(F) == {("cell", "otherwise"): [10], ("cell", 1): [24]}
+    assert estimated_degrees(derivative(F, u)) == estimated_degrees(F)
+
+
+@pytest.mark.parametrize("direction_degree", [1, 4, 6])
+def test_derivative_degree_in_direction_of_other_degree(P4, direction_degree):
+    """A direction of higher degree than the coefficient raises the degree."""
+    u = Coefficient(P4)
+    W = FunctionSpace(P4.ufl_domain(), LagrangeElement(triangle, direction_degree))
+    form = derivative(u**3 * dx, u, Coefficient(W))
+    assert estimate_total_polynomial_degree(form) == 12 + max(0, direction_degree - 4)
+
+
+def test_mixed_shape_and_coefficient_derivative(P4):
+    """A coefficient derivative of a shape derivative can be preprocessed."""
+    domain = P4.ufl_domain()
+    X = Coefficient(FunctionSpace(domain, LagrangeElement(triangle, 1, (2,))))
+    u = Coefficient(P4)
+    shape = derivative(u**2 * dx, SpatialCoordinate(domain), X)
+    assert estimated_degrees(derivative(shape, u)) == estimated_degrees(shape)
+
+
+def test_gradient_and_hessian_have_degree_of_energy(P4):
+    """The derivatives of a discrete energy use the quadrature of the energy."""
+    u = Coefficient(P4)
+    E = (sqrt(1 + inner(grad(u), grad(u))) + sin(u)) * dx
+    dE = derivative(E, u)
+    assert estimated_degrees(dE) == estimated_degrees(E)
+    assert estimated_degrees(derivative(dE, u)) == estimated_degrees(E)
