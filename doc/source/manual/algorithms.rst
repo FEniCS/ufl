@@ -146,10 +146,12 @@ in ``ufl.corealg.dag_traverser``. Calling a ``DAGTraverser`` on an
 expression calls its ``process`` method on the expression.
 ``process`` is a ``functools.singledispatchmethod``, so you register a
 handler for each type you wish to handle, and the handler registered
-for the closest base class of a node is used. The type is taken from
-the annotation of the node argument of the handler. A handler is
-registered for several types by annotating it with their union, as in
-``o: Sum | Product``.
+for the closest base class of a node is used. ``register`` takes the
+type from the first annotated parameter of the handler, so annotate the
+node parameter: if only an operand is annotated, the handler is
+registered for the type of that operand instead. A handler is
+registered for several types by annotating the node with their union,
+as in ``o: Sum | Product``.
 
 Shown here is maybe the simplest traverser possible::
 
