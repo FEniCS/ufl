@@ -31,6 +31,7 @@ from ufl import (
     div,
     dot,
     dx,
+    exp,
     facet_avg,
     grad,
     i,
@@ -501,11 +502,11 @@ def test_derivative_degree_with_term_that_vanishes_on_subdomain(P4):
 
 @pytest.mark.parametrize("direction_degree", [1, 4, 6])
 def test_derivative_degree_in_direction_of_other_degree(P4, direction_degree):
-    """A direction of higher degree than the coefficient raises the degree."""
+    """The degree of the direction does not change the quadrature."""
     u = Coefficient(P4)
     W = FunctionSpace(P4.ufl_domain(), LagrangeElement(triangle, direction_degree))
     form = derivative(u**3 * dx, u, Coefficient(W))
-    assert estimate_total_polynomial_degree(form) == 12 + max(0, direction_degree - 4)
+    assert estimate_total_polynomial_degree(form) == 12
 
 
 def test_mixed_shape_and_coefficient_derivative(P4):
@@ -524,3 +525,61 @@ def test_gradient_and_hessian_have_degree_of_energy(P4):
     dE = derivative(E, u)
     assert estimated_degrees(dE) == estimated_degrees(E)
     assert estimated_degrees(derivative(dE, u)) == estimated_degrees(E)
+
+
+@pytest.mark.parametrize(
+    "energy, degree",
+    [
+        (lambda u: exp(u), 10),
+        (lambda u: 1 / (2 + u), 8),
+        (lambda u: (2 + u) ** 0.5, 10),
+        (lambda u: exp(sin(u)), 12),
+        (lambda u: sqrt(1 + inner(grad(u), grad(u))), 11),
+        (lambda u: u * exp(u), 10),
+        (lambda u: (u + exp(u)) ** 2, 12),
+        (lambda u: exp(u) + u**4, 16),
+        (lambda u: u**2, 8),
+        (lambda u: u, 4),
+    ],
+)
+def test_energy_degree_includes_test_function(P4, energy, degree):
+    """A non-polynomial term has at least its degree plus that of one test function."""
+    u = Coefficient(P4)
+    E = energy(u) * dx
+    dE = derivative(E, u)
+    assert estimated_degrees(E) == {("cell", "otherwise"): [degree]}
+    assert estimated_degrees(dE) == estimated_degrees(E)
+    if degree > 4:
+        assert estimated_degrees(derivative(dE, u)) == estimated_degrees(E)
+
+
+def test_exponential_energy_has_degree_of_residual(P4):
+    """The energy has the degree of the residual written by hand."""
+    u = Coefficient(P4)
+    assert estimated_degrees(exp(u) * dx) == estimated_degrees(exp(u) * TestFunction(P4) * dx)
+
+
+@pytest.mark.parametrize("test_degree", [1, 4, 6])
+def test_action_preserves_degree(P4, test_degree):
+    """Replacing arguments by coefficients of the same degree preserves the degree."""
+    u = Coefficient(P4)
+    d = Coefficient(P4)
+    W = FunctionSpace(P4.ufl_domain(), LagrangeElement(triangle, test_degree))
+    w = Coefficient(W)
+    F = exp(u) * TestFunction(W) * dx
+    degrees = estimated_degrees(F)
+    J = derivative(F, u)
+    assert estimated_degrees(action(F, w)) == degrees
+    assert estimated_degrees(derivative(action(F, w), u)) == degrees
+    assert estimated_degrees(J) == degrees
+    assert estimated_degrees(action(J, d)) == degrees
+    assert estimated_degrees(action(adjoint(J), w)) == degrees
+
+
+def test_shape_derivative_of_nonpolynomial_energy(P4):
+    """Coefficient and coordinate derivatives start from the same degree."""
+    domain = P4.ufl_domain()
+    X = Coefficient(FunctionSpace(domain, LagrangeElement(triangle, 1, (2,))))
+    u = Coefficient(P4)
+    shape = derivative(exp(u) * dx, SpatialCoordinate(domain), X)
+    assert estimated_degrees(derivative(shape, u)) == estimated_degrees(shape)

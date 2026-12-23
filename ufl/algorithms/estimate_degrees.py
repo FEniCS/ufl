@@ -12,7 +12,6 @@
 
 import warnings
 from functools import singledispatchmethod
-from typing import Any
 
 import ufl.classes
 from ufl.algorithms.analysis import extract_component_element
@@ -20,6 +19,7 @@ from ufl.argument import Argument
 from ufl.checks import is_cellwise_constant
 from ufl.coefficient import Coefficient
 from ufl.constantvalue import IntValue
+from ufl.core.expr import Expr
 from ufl.core.multiindex import FixedIndex
 from ufl.corealg.dag_traverser import DAGTraverser
 from ufl.domain import extract_domains, extract_unique_domain
@@ -29,6 +29,35 @@ from ufl.utils.indexflattening import flatten_multiindex, shape_to_strides
 
 _Degree = int | tuple[int, ...] | None
 """A polynomial degree, one per direction on tensor product cells, or None without a degree."""
+
+
+_COEFFICIENT_MODIFIERS = (
+    ufl.classes.Indexed,
+    ufl.classes.Grad,
+    ufl.classes.ReferenceGrad,
+    ufl.classes.ReferenceValue,
+    ufl.classes.Restricted,
+)
+"""Operators that select, differentiate or restrict a coefficient and have a degree of their own."""
+
+
+_DEGREE_ZERO_TYPES = (ufl.classes.Condition, ufl.classes.CellAvg, ufl.classes.FacetAvg)
+"""Operators whose operands do not contribute to the degree."""
+
+
+def _nonpolynomial_part(o: Expr) -> Expr | None:
+    """Return the part of ``o`` that is not polynomial in its operands, if any.
+
+    For a division this is the denominator, because the numerator enters linearly.
+    """
+    if isinstance(o, ufl.classes.Division):
+        return o.ufl_operands[1]
+    if isinstance(o, ufl.classes.Power):
+        exponent = o.ufl_operands[1]
+        return None if isinstance(exponent, IntValue) and exponent.value() >= 0 else o
+    if isinstance(o, ufl.classes.MathFunction | ufl.classes.BesselFunction | ufl.classes.Atan2):
+        return o
+    return None
 
 
 class SumDegreeEstimator(DAGTraverser):
@@ -77,14 +106,66 @@ class SumDegreeEstimator(DAGTraverser):
         else:
             return max(ops + (0,))
 
-    def _replace_degree(self, degree: Any, old: Any, new: Any) -> _Degree:
-        """Return the degree of a product after a factor changes degree."""
-        degrees = (degree, old, new)
-        sizes = [len(d) for d in degrees if isinstance(d, tuple)]
-        if not sizes:
-            return degree - old + new
-        expanded = [d if isinstance(d, tuple) else (d,) * sizes[0] for d in degrees]
-        return tuple(d - a + b for d, a, b in zip(*expanded))
+    def integrand_degree(self, integrand: Expr) -> _Degree:
+        """Return the degree of an integrand, with room to differentiate it.
+
+        A form and its derivatives use the same quadrature, so the degree estimated here
+        must also suffice for the derivatives.
+
+        - Polynomials need nothing extra. The derivative of ``u**k`` is ``k*u**(k-1)*v``,
+          where the direction ``v`` replaces a factor ``u``, so the degree is preserved.
+        - The derivative of a non-polynomial ``f(u)`` is ``f'(u)*v``, where ``v`` is an
+          extra factor. We assume that ``f'(u)`` has the degree of ``f(u)``, and require at
+          least the degree of ``f(u)*v``, with ``v`` in the space of ``u``.
+
+        For example, ``exp(u)*dx`` gets the degree of ``exp(u)*v*dx``. With ``u`` of degree
+        p this is 2*p + 2. The estimate p + 2 for ``exp(u)`` alone does not integrate the
+        product ``v*w`` in the second derivative, and can make the Hessian singular.
+
+        This is a lower bound for the whole integrand, and not an increment for each
+        function. Nested functions do not accumulate it, and ``exp(u)*v*dx`` already
+        satisfies it.
+
+        The bound also applies to integrands with arguments. The action of a form replaces
+        an argument by a coefficient, which must not change the degree.
+        """
+        degree = self(integrand)
+        if isinstance(integrand, ufl.classes.Derivative):
+            return degree
+        degrees = [degree]
+        stack, visited = [integrand], set()
+        while stack:
+            o = stack.pop()
+            if o in visited or isinstance(o, _DEGREE_ZERO_TYPES):
+                continue
+            visited.add(o)
+            stack.extend(o.ufl_operands)
+            f = _nonpolynomial_part(o)
+            if f is not None:
+                degrees.append(self._add_degrees(o, self(f), self._coefficient_degree(f)))
+        return self._max_degrees(integrand, *degrees)
+
+    def _coefficient_degree(self, f: Expr) -> _Degree:
+        """Return the degree of a test function for the derivative of ``f``.
+
+        This is the largest degree of a coefficient in ``f``. Spatial derivatives count, so
+        a function of ``grad(u)`` gets the degree of ``grad(v)``.
+        """
+        degrees = []
+        stack, visited = [f], set()
+        while stack:
+            o = stack.pop()
+            if o in visited:
+                continue
+            visited.add(o)
+            base = o
+            while isinstance(base, _COEFFICIENT_MODIFIERS):
+                base = base.ufl_operands[0]
+            if isinstance(base, Coefficient):
+                degrees.append(self(o))
+            else:
+                stack.extend(o.ufl_operands)
+        return self._max_degrees(f, *degrees)
 
     def _not_handled(self, v, *args):
         """Apply to _not_handled."""
@@ -439,37 +520,22 @@ class SumDegreeEstimator(DAGTraverser):
     def _(self, o: ufl.classes.CoefficientDerivative) -> _Degree:
         """Apply to coefficient_derivative.
 
-        Differentiation replaces a factor of the coefficient by the direction. The
-        degree of a polynomial integrand therefore grows only by the amount by which the
-        degree of the direction exceeds that of the coefficient. Using the degree of the
-        integrand gives a form and its derivative the same quadrature, so that the
-        derivative of the discrete form is the discretised derivative.
+        A form and its derivative must have the same quadrature, so that the derivative of
+        the discrete form is the discretised derivative. The degree of the direction is
+        ignored for this reason.
         """
-        integrand, coefficients, arguments, _ = o.ufl_operands
-        degree = self(integrand)
-        candidates = [degree]
-        for w, v in zip(coefficients.ufl_operands, arguments.ufl_operands):
-            if isinstance(w, Coefficient):
-                candidates.append(self._replace_degree(degree, self(w), self(v)))
-        return self._max_degrees(o, *candidates)
+        return self.integrand_degree(o.ufl_operands[0])
 
     @process.register
-    @DAGTraverser.postorder
-    def _(
-        self,
-        o: ufl.classes.CoordinateDerivative,
-        integrand_degree: _Degree,
-        b: _Degree,
-        direction_degree: _Degree,
-        d: _Degree,
-    ) -> _Degree:
+    def _(self, o: ufl.classes.CoordinateDerivative) -> _Degree:
         """Apply to coordinate_derivative.
 
         We use the heuristic that a shape derivative in direction V
         introduces terms V and grad(V) into the integrand. Hence we add the
         degree of the deformation to the estimate.
         """
-        return self._add_degrees(o, integrand_degree, direction_degree)
+        integrand, _, direction, _ = o.ufl_operands
+        return self._add_degrees(o, self.integrand_degree(integrand), self(direction))
 
     @process.register
     @DAGTraverser.postorder
@@ -492,9 +558,9 @@ def estimate_total_polynomial_degree(e, default_degree=1, element_replace_map={}
     if isinstance(e, Form):
         if not e.integrals():
             raise ValueError("Form has no integrals.")
-        degrees = [de(it.integrand()) for it in e.integrals()]
+        degrees = [de.integrand_degree(it.integrand()) for it in e.integrals()]
     elif isinstance(e, Integral):
-        degrees = [de(e.integrand())]
+        degrees = [de.integrand_degree(e.integrand())]
     else:
         degrees = [de(e)]
     degree = max(degrees) if degrees else default_degree

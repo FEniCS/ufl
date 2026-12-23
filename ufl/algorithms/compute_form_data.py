@@ -54,7 +54,7 @@ def attach_estimated_degrees(form):
     for integral in integrals:
         md = {}
         md.update(integral.metadata())
-        degree = estimate_total_polynomial_degree(integral.integrand())
+        degree = estimate_total_polynomial_degree(integral)
         md["estimated_polynomial_degree"] = degree
         new_integrals.append(integral.reconstruct(metadata=md))
     return Form(new_integrals)
