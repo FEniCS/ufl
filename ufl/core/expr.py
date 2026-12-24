@@ -125,6 +125,17 @@ class Expr(UFLType):
         """Evaluate expression at given coordinate with given values for terminals."""
         raise ValueError(f"Symbolic evaluation of {type(self).__name__} not available.")
 
+    def _evaluate_derivatives(self, x, mapping, component, index_values, derivatives):
+        """Evaluate derivatives of the expression in the given directions.
+
+        Terminals and the operators that pass the derivatives on to a terminal implement this.
+        ``f(x)`` evaluates any other expression, since it expands the derivatives first.
+        """
+        raise NotImplementedError(
+            f"Cannot evaluate derivatives of {type(self).__name__}. "
+            "Expand the derivatives first, for example with ufl.algorithms.expand_derivatives."
+        )
+
     def _ufl_evaluate_scalar_(self):
         if self.ufl_shape or self.ufl_free_indices:
             raise TypeError("Cannot evaluate a nonscalar expression to a scalar value.")
