@@ -53,10 +53,13 @@ class Replacer(DAGTraverser):
         """Process ``o``."""
         return super().process(o)
 
-    @process.register(ufl.classes.Expr)
-    @process.register(ufl.classes.BaseForm)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, *args):
+    def _(
+        self,
+        o: ufl.classes.Expr | ufl.classes.BaseForm,
+        *args: ufl.classes.Expr | ufl.classes.BaseForm,
+    ) -> ufl.classes.Expr | ufl.classes.BaseForm:
         """Replace a ufl_type."""
         try:
             return self.mapping[o]
@@ -65,9 +68,11 @@ class Replacer(DAGTraverser):
                 return o
             return o._ufl_expr_reconstruct_(*args)
 
-    @process.register(ufl.classes.Sum)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, *args):
+    def _(
+        self, o: ufl.classes.Sum, *args: ufl.classes.Expr | ufl.classes.BaseForm
+    ) -> ufl.classes.Expr | ufl.classes.BaseForm:
         """Replace the terms of a sum, which add as forms if they become forms."""
         if o in self.mapping:
             return self.mapping[o]
@@ -76,8 +81,8 @@ class Replacer(DAGTraverser):
         left, right = args
         return left + right
 
-    @process.register(ufl.classes.BaseFormOperator)
-    def _(self, o):
+    @process.register
+    def _(self, o: ufl.classes.BaseFormOperator) -> ufl.classes.Expr | ufl.classes.BaseForm:
         """Replace a base form operator.
 
         The Coargument of an operator in an operand or a primal slot of ``o`` pairs
@@ -113,13 +118,13 @@ class Replacer(DAGTraverser):
         arguments = OrderedDict.fromkeys((*dual_arguments, *slot_arguments))
         return ZeroBaseForm(tuple(sorted(arguments, key=lambda a: a.number())))
 
-    @process.register(ufl.classes.CoefficientDerivative)
-    def _(self, o):
+    @process.register
+    def _(self, o: ufl.classes.CoefficientDerivative) -> ufl.classes.Expr | ufl.classes.BaseForm:
         """Replace a coefficient derivative."""
         raise ValueError("Derivatives should be applied before executing replace.")
 
-    @process.register(ufl.classes.BaseFormDerivative)
-    def _(self, o):
+    @process.register
+    def _(self, o: ufl.classes.BaseFormDerivative) -> ufl.classes.Expr | ufl.classes.BaseForm:
         """Replace a base form derivative.
 
         The replacement acts on the result of the derivative. If it acted on the

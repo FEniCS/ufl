@@ -24,7 +24,12 @@ from ufl.constantvalue import Zero
 from ufl.core.expr import Expr, ufl_err_str
 from ufl.core.terminal import FormArgument
 from ufl.core.ufl_type import UFLType, ufl_type
-from ufl.domain import extract_unique_domain, sort_domains
+from ufl.domain import (
+    AbstractDomain,
+    collect_domains,
+    extract_unique_domain,
+    sort_domains,
+)
 from ufl.equation import Equation
 from ufl.integral import Integral, SubdomainId, subdomain_id_sort_key
 from ufl.utils.counted import Counted
@@ -88,8 +93,8 @@ def _sorted_integrals(integrals: typing.Iterable[Integral]) -> tuple[Integral, .
     return tuple(all_integrals)  # integrals_dict
 
 
-@ufl_type()
-class BaseForm(metaclass=UFLType):
+@ufl_type
+class BaseForm(UFLType):
     """Description of an object containing arguments."""
 
     ufl_operands: tuple["Expr | BaseForm", ...]
@@ -97,12 +102,6 @@ class BaseForm(metaclass=UFLType):
     # Slots is kept empty to enable multiple inheritance with other
     # classes
     __slots__ = ()
-    _ufl_is_abstract_ = True
-    _ufl_required_methods_: tuple[str, ...] = (
-        "_analyze_form_arguments",
-        "_analyze_domains",
-        "ufl_domains",
-    )
 
     def __init__(self):
         """Initialise."""
@@ -128,6 +127,10 @@ class BaseForm(metaclass=UFLType):
         if self._geometric_quantities is None:
             self._analyze_form_arguments()
         return self._geometric_quantities
+
+    def ufl_domains(self) -> tuple[AbstractDomain, ...]:
+        """Return all domains found in the base form."""
+        raise NotImplementedError
 
     def ufl_domain(self):
         """Return the single geometric integration domain occuring in the base form.
@@ -277,7 +280,7 @@ class BaseForm(metaclass=UFLType):
         return type(self)(*operands)
 
 
-@ufl_type()
+@ufl_type
 class Form(BaseForm):
     """Description of a weak form consisting of a sum of integrals over subdomains."""
 
@@ -718,7 +721,7 @@ def as_form(form):
     return form
 
 
-@ufl_type()
+@ufl_type
 class FormSum(BaseForm):
     """Form sum.
 
@@ -737,7 +740,6 @@ class FormSum(BaseForm):
         "_weights",
         "ufl_operands",
     )
-    _ufl_required_methods_ = "_analyze_form_arguments"  # type: ignore
 
     def __new__(cls, *args, **kwargs):
         """Create a new FormSum."""
@@ -845,12 +847,7 @@ class FormSum(BaseForm):
 
     def _analyze_domains(self):
         """Analyze which domains can be found in FormSum."""
-        from ufl.domain import join_domains, sort_domains
-
-        # Collect unique domains
-        self._domains = sort_domains(
-            join_domains(chain.from_iterable(c.ufl_domains() for c in self.components()))
-        )
+        self._domains = collect_domains(self.components())
 
     def ufl_domains(self):
         """Return all domains found in the base form."""
@@ -902,7 +899,7 @@ class FormSum(BaseForm):
         return r
 
 
-@ufl_type()
+@ufl_type
 class ZeroBaseForm(BaseForm):
     """Description of a zero base form.
 
@@ -954,12 +951,7 @@ class ZeroBaseForm(BaseForm):
 
     def _analyze_domains(self):
         """Analyze which domains can be found in ZeroBaseForm."""
-        from ufl.domain import join_domains, sort_domains
-
-        # Collect unique domains
-        self._domains = sort_domains(
-            join_domains(chain.from_iterable(e.ufl_domains() for e in self.ufl_operands))
-        )
+        self._domains = collect_domains(self.ufl_operands)
 
     def ufl_domains(self):
         """Return all domains found in the base form."""
@@ -1008,6 +1000,12 @@ class ZeroBaseForm(BaseForm):
         else:
             return False
 
+    def __hash__(self):
+        """Hash."""
+        if self._hash is None:
+            self._hash = hash(("ZeroBaseForm", hash(self._arguments)))
+        return self._hash
+
     def __str__(self):
         """Format as a string."""
         return "ZeroBaseForm({})".format(", ".join(str(arg) for arg in self._arguments))
@@ -1015,9 +1013,3 @@ class ZeroBaseForm(BaseForm):
     def __repr__(self):
         """Representation."""
         return "ZeroBaseForm({})".format(", ".join(repr(arg) for arg in self._arguments))
-
-    def __hash__(self):
-        """Hash."""
-        if self._hash is None:
-            self._hash = hash(("ZeroBaseForm", hash(self._arguments)))
-        return self._hash

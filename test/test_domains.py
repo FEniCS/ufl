@@ -35,8 +35,8 @@ from ufl.algorithms import compute_form_data, extract_arguments, extract_coeffic
 from ufl.algorithms.apply_restrictions import apply_restrictions
 from ufl.checks import is_scalar_constant_expression
 from ufl.core.expr import Expr
-from ufl.domain import extract_domains
-from ufl.form import FormSum, ZeroBaseForm
+from ufl.domain import AbstractDomain, collect_domains, extract_domains
+from ufl.form import BaseForm, FormSum, ZeroBaseForm
 from ufl.pullback import (
     IdentityPullback,  # noqa: F401
     identity_pullback,
@@ -491,6 +491,23 @@ def test_extract_domains_nested_base_form():
     assert set(extract_coefficients(fs)) == {f, g, h}
 
 
+def test_collect_domains_mixes_base_forms_and_exprs():
+    """Operands are BaseForms or Exprs, their domains are joined and sorted."""
+    element = LagrangeElement(triangle, 1)
+    domain_a = Mesh(LagrangeElement(triangle, 1, (2,)), ufl_id=1)
+    domain_b = Mesh(LagrangeElement(triangle, 1, (2,)), ufl_id=2)
+    V_a = FunctionSpace(domain_a, element)
+    V_b = FunctionSpace(domain_b, element)
+
+    base_form = Matrix(V_a, V_a)
+    expr = Coefficient(V_b) * Coefficient(V_a)
+    assert not isinstance(expr, BaseForm)
+
+    assert collect_domains((base_form,)) == (domain_a,)
+    assert collect_domains((expr, base_form)) == (domain_a, domain_b)
+    assert collect_domains(()) == ()
+
+
 def test_no_embedded_superdegree():
     """An element outside of every Lagrange space has the embedded superdegree None."""
 
@@ -509,3 +526,18 @@ def test_no_embedded_superdegree():
     assert not n.is_cellwise_constant()
     # Not rewritten to -n("+"), as for an affine mesh
     assert apply_restrictions(n("-")) == n("-")
+
+
+def test_abstract_domain_queries_not_implemented():
+    domain = AbstractDomain(2, 2)
+    with pytest.raises(NotImplementedError):
+        domain.ufl_cell()
+    with pytest.raises(NotImplementedError):
+        domain.ufl_coordinate_element()
+    with pytest.raises(NotImplementedError):
+        domain.is_piecewise_linear_simplex_domain()
+
+
+def test_function_space_rejects_abstract_domain():
+    with pytest.raises(ValueError, match="Expected non-abstract domain"):
+        FunctionSpace(AbstractDomain(2, 2), LagrangeElement(triangle, 1))

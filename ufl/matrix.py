@@ -16,7 +16,7 @@ from ufl.utils.counted import Counted
 # --- The Matrix class represents a matrix, an assembled two form ---
 
 
-@ufl_type()
+@ufl_type
 class Matrix(BaseForm, Counted):
     """An assemble linear operator between two function spaces."""
 
@@ -78,10 +78,12 @@ class Matrix(BaseForm, Counted):
 
     def _analyze_domains(self):
         """Analyze which domains can be found in a Matrix."""
-        from ufl.domain import join_domains
+        from ufl.domain import join_domains, sort_domains
 
         # Collect unique domains
-        self._domains = join_domains([fs.ufl_domain() for fs in self._ufl_function_spaces])
+        self._domains = sort_domains(
+            join_domains([fs.ufl_domain() for fs in self._ufl_function_spaces])
+        )
 
     def ufl_domains(self):
         """Return all domains found in the base form."""
