@@ -82,6 +82,17 @@ class Replacer(DAGTraverser):
         return left + right
 
     @process.register
+    def _(self, o: ufl.classes.Form) -> ufl.classes.Expr | ufl.classes.BaseForm:
+        """Replace in the integrands of a form that is an operand of another base form."""
+        if o in self.mapping:
+            return self.mapping[o]
+        mapped = map_integrands(self, o)
+        if mapped.empty() and not o.empty():
+            # An empty Form has lost its arguments.
+            return ZeroBaseForm(tuple(self(a) for a in o.arguments()))
+        return mapped
+
+    @process.register
     def _(self, o: ufl.classes.BaseFormOperator) -> ufl.classes.Expr | ufl.classes.BaseForm:
         """Replace a base form operator.
 

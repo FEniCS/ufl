@@ -35,6 +35,7 @@ from ufl import (
 )
 from ufl.algorithms import expand_derivatives
 from ufl.algorithms.analysis import has_exact_type
+from ufl.algorithms.map_integrands import map_integrands
 from ufl.constantvalue import Zero
 from ufl.core.external_operator import ExternalOperator
 from ufl.core.interpolate import Interpolate
@@ -441,3 +442,14 @@ def test_replace_coefficient_in_operand_of_base_form(V1):
 
     replaced = replace(Action(form, g), {f: g})
     assert replaced == Action(FormOfForm(g * inner(u, v) * dx), g)
+    zero = replace(Action(form, g), {f: 0})
+    assert zero == Action(FormOfForm(ZeroBaseForm((v, u))), g)
+
+
+def test_map_integrands_does_not_enter_operand_of_base_form(V1):
+    # A map need not commute with the operator: a block of an inverse is not the inverse
+    # of the block. Only replace looks inside.
+    form = FormOfForm(inner(TrialFunction(V1), TestFunction(V1)) * dx)
+    mapped = []
+    map_integrands(mapped.append, form)
+    assert mapped == [form]
