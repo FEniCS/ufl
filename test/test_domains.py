@@ -408,6 +408,15 @@ def test_merge_sort_integral_data():
     assert form_data[4].metadata == {}
 
 
+def test_compute_form_data_coefficient_without_domain():
+    """A coefficient without a domain is renumbered like any other."""
+    mesh = Mesh(LagrangeElement(triangle, 1, (2,)))
+    space = FunctionSpace(None, LagrangeElement(triangle, 1))
+    f = Coefficient(space)
+    form_data = compute_form_data(f * dx(mesh))
+    assert form_data.function_replace_map[f] == Coefficient(space, count=0)
+
+
 def test_extract_domains():
     "Test that the domains are extracted properly from a mixed-domain expression"
 
