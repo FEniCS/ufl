@@ -522,6 +522,30 @@ def extract_unique_domain(
         return None
 
 
+def require_unique_domain(expr: Expr | Form, expand_mesh_sequence: bool = True) -> AbstractDomain:
+    """Return the single unique domain of an expression that must have one.
+
+    Use this instead of :py:func:`extract_unique_domain` where the result cannot be ``None``.
+
+    Args:
+        expr: UFL-expression or form to extract domain from.
+        expand_mesh_sequence: If True, :py:class:`ufl.MeshSequence` components are expanded.
+
+    Returns:
+        domain.
+
+    Raises:
+        ValueError: If the expression has no domain, or more than one.
+
+    """
+    domain = extract_unique_domain(expr, expand_mesh_sequence=expand_mesh_sequence)
+    if domain is None:
+        from ufl.core.expr import ufl_err_str  # Avoid cyclic import
+
+        raise ValueError(f"Expecting an expression with a domain, not {ufl_err_str(expr)}.")
+    return domain
+
+
 def find_geometric_dimension(expr):
     """Find the geometric dimension of an expression."""
     gdims = set()
