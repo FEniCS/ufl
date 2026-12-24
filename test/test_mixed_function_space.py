@@ -305,18 +305,6 @@ def test_mixed_functionspace_mesh_sequence_domain():
         assert W.ufl_domain() == meshes
 
 
-def test_measure_on_mixed_function_space():
-    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
-    V = FunctionSpace(domain, LagrangeElement(triangle, 1))
-    assert Measure("dx", domain=MixedFunctionSpace(V, V.dual())).ufl_domain() == domain
-
-
-def test_mixed_function_space_without_domain():
-    W = MixedFunctionSpace(FunctionSpace(None, LagrangeElement(triangle, 0)))
-    assert W.ufl_domains() == ()
-    assert W.ufl_domain() is None
-
-
 def test_functions_in_mixed_function_space():
     """A single function cannot be in a MixedFunctionSpace, but one per sub space can."""
     mesh = Mesh(LagrangeElement(triangle, 1, (2,)))

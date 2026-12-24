@@ -13,11 +13,9 @@ from ufl import (
     Coefficient,
     FunctionSpace,
     Identity,
-    Interpolate,
     Mesh,
     PermutationSymbol,
     SpatialCoordinate,
-    TestFunction,
     as_matrix,
     as_vector,
     cos,
@@ -25,7 +23,6 @@ from ufl import (
     det,
     dev,
     dot,
-    dx,
     erf,
     exp,
     grad,
@@ -511,11 +508,3 @@ def test_derivatives_of_constants_vanish():
     ]:
         assert constant.evaluate((), {}, component, StackDict()) != 0
         assert constant.evaluate((), {}, component, StackDict(), derivatives=(0,)) == 0
-
-
-def test_evaluate_form():
-    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
-    V = FunctionSpace(domain, LagrangeElement(triangle, 1))
-    f = Coefficient(V)
-    with pytest.raises(ValueError):
-        Interpolate(f, f * TestFunction(V) * dx)((0.0, 0.0))

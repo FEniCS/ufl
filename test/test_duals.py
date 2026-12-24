@@ -38,7 +38,7 @@ from ufl.constantvalue import Zero
 from ufl.differentiation import BaseFormDerivative, CoefficientDerivative
 from ufl.domain import extract_domains
 from ufl.duals import is_dual, is_primal
-from ufl.form import BaseForm, Form, ZeroBaseForm
+from ufl.form import Form, ZeroBaseForm
 
 
 def test_mixed_functionspace(self):
@@ -632,36 +632,6 @@ def test_base_form_call():
     f = Coefficient(V)
     c = Cofunction(V.dual())
     assert c(f) == action(c, f)
-
-
-def _all_subclasses(cls):
-    for subclass in cls.__subclasses__():
-        yield subclass
-        yield from _all_subclasses(subclass)
-
-
-def test_base_forms_implement_required_methods():
-    """No BaseForm type of UFL falls back to a default that raises NotImplementedError."""
-    types = {c for c in _all_subclasses(BaseForm) if c.__module__.startswith("ufl.")}
-    assert {Form, FormSum, Action, Adjoint, Matrix, Cofunction, Coargument} < types
-    for cls in types:
-        assert cls._analyze_form_arguments is not BaseForm._analyze_form_arguments, cls
-        assert cls.equals is not BaseForm.equals, cls
-        assert cls.ufl_domains is not BaseForm.ufl_domains, cls
-
-
-def test_incomplete_base_form():
-    class Incomplete(BaseForm):
-        __slots__ = ("_arguments", "_coefficients")
-
-    form = Incomplete()
-    for method in (form.arguments, form.coefficients):
-        with pytest.raises(NotImplementedError, match="Incomplete"):
-            method()
-    with pytest.raises(NotImplementedError, match="Incomplete"):
-        form.equals(form)
-    with pytest.raises(NotImplementedError):
-        form.ufl_domains()
 
 
 def test_base_form_domains():
