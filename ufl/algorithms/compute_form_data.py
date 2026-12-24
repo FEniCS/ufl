@@ -15,7 +15,6 @@ from ufl.algorithms.apply_algebra_lowering import apply_algebra_lowering
 from ufl.algorithms.apply_derivatives import (
     apply_coordinate_derivatives,
     apply_derivatives,
-    apply_spatial_and_variable_derivatives,
 )
 from ufl.algorithms.apply_function_pullbacks import (
     apply_function_pullbacks,
@@ -35,7 +34,7 @@ from ufl.algorithms.estimate_degrees import estimate_total_polynomial_degree
 from ufl.algorithms.formdata import FormData
 from ufl.algorithms.remove_complex_nodes import remove_complex_nodes
 from ufl.algorithms.remove_component_tensors import remove_component_tensors
-from ufl.classes import Form, Jacobian, JacobianDeterminant, JacobianInverse
+from ufl.classes import CoefficientDerivative, Form, Jacobian, JacobianDeterminant, JacobianInverse
 from ufl.coefficient import Coefficient
 
 
@@ -88,7 +87,7 @@ def preprocess_form(form, complex_mode):
 
     # Spatial and variable derivatives are part of the integrand that the
     # user wrote, and a form and its coefficient derivative share them.
-    form = apply_spatial_and_variable_derivatives(form)
+    form = apply_derivatives(form, preserve_types=(CoefficientDerivative,))
 
     return form
 

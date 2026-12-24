@@ -510,6 +510,15 @@ def test_derivative_degree_in_direction_of_other_degree(P4, direction_degree):
     assert estimate_total_polynomial_degree(form) == 12
 
 
+def test_coefficient_derivative_inside_spatial_or_variable_derivative(P4):
+    """An outer grad or diff needs the expanded coefficient derivative."""
+    u = Coefficient(P4)
+    d = Coefficient(P4)
+    df = derivative(u**3, u, d)
+    assert estimated_degrees(grad(df)[0] * dx) == {("cell", "otherwise"): [11]}
+    assert estimated_degrees(diff(df, u) * dx) == {("cell", "otherwise"): [8]}
+
+
 def test_mixed_shape_and_coefficient_derivative(P4):
     """A coefficient derivative of a shape derivative can be preprocessed."""
     domain = P4.ufl_domain()
