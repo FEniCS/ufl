@@ -39,7 +39,7 @@ class AbstractCell(UFLObject):
         """Return True if all the facets of this cell are simplex cells."""
 
     @abstractmethod
-    def _lt(self, other: AbstractCell) -> bool:
+    def _lt(self, other: typing.Self) -> bool:
         """Less than operator.
 
         Define an arbitrarily chosen but fixed sort order for all
@@ -345,8 +345,7 @@ class Cell(AbstractCell):
         except IndexError:
             return ()
 
-    def _lt(self, other: AbstractCell) -> bool:
-        assert isinstance(other, Cell)
+    def _lt(self, other: typing.Self) -> bool:
         return self._cellname < other._cellname
 
     @property
@@ -457,8 +456,7 @@ class TensorProductCell(AbstractCell):
             return (self,)
         raise NotImplementedError(f"TensorProductCell.sub_entities({dim}) is not implemented.")
 
-    def _lt(self, other: AbstractCell) -> bool:
-        assert isinstance(other, TensorProductCell)
+    def _lt(self, other: typing.Self) -> bool:
         return self._ufl_hash_data_() < other._ufl_hash_data_()
 
     @property
@@ -579,7 +577,7 @@ class CellSequence(AbstractCell):
         """Get the unique sub-entity types of the given dimension."""
         raise RuntimeError(f"sub_entity_types not defined for {type(self).__name__}")
 
-    def _lt(self, other: AbstractCell) -> bool:
+    def _lt(self, other: typing.Self) -> bool:
         raise RuntimeError(f"_lt not defined for {type(self).__name__}")
 
     @property

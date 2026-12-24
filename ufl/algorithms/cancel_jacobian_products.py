@@ -105,7 +105,7 @@ class IndexSumSimplifier(DAGTraverser):
         """Process ``o``."""
         return super().process(o)
 
-    @process.register(Expr)
+    @process.register
     def _(self, o: Expr) -> Expr:
         """Reuse if untouched."""
         return self.reuse_if_untouched(o)
@@ -171,9 +171,9 @@ class IndexSumSimplifier(DAGTraverser):
             return result
         return IndexSum(summand, MultiIndex((k,)))
 
-    @process.register(IndexSum)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o: Expr, summand: Expr, multiindex: MultiIndex) -> Expr:
+    def _(self, o: IndexSum, summand: Expr, multiindex: MultiIndex) -> Expr:
         """Simplify IndexSum."""
         (k,) = multiindex
         result = self._cancel(_flatten_product(summand, []), k)
@@ -264,9 +264,9 @@ class IdentityEliminator(IndexSumSimplifier):
         """Process ``o``."""
         return super().process(o)
 
-    @process.register(Indexed)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o: Expr, A: Expr, ii: MultiIndex) -> Expr:
+    def _(self, o: Indexed, A: Expr, ii: MultiIndex) -> Expr:
         """Fold Identity entries at fixed indices into scalar constants."""
         if isinstance(A, Identity):
             a, b = tuple(ii)
@@ -324,14 +324,14 @@ class ReciprocalCanceller(DAGTraverser):
         """Process ``o``."""
         return super().process(o)
 
-    @process.register(Expr)
+    @process.register
     def _(self, o: Expr) -> Expr:
         """Reuse if untouched."""
         return self.reuse_if_untouched(o)
 
-    @process.register(Product)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o: Expr, a: Expr, b: Expr) -> Expr:
+    def _(self, o: Product, a: Expr, b: Expr) -> Expr:
         """Cancel bases that appear with exponents of opposite signs."""
         factors = _flatten_product(b, _flatten_product(a, []))
 

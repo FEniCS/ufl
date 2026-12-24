@@ -25,12 +25,12 @@ class VariableStripper(DAGTraverser):
         """Strip the variables from ``o``."""
         return super().process(o)
 
-    @process.register(Expr)
+    @process.register
     def _(self, o: Expr) -> Expr:
         """Strip the variables from the operands of ``o``."""
         return self.reuse_if_untouched(o)
 
-    @process.register(Variable)
+    @process.register
     def _(self, o: Variable) -> Expr:
         """Replace a variable with its stripped expression."""
         expression, _ = o.ufl_operands
