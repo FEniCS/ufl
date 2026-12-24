@@ -108,9 +108,11 @@ class Indexed(Operator):
         A, ii = self.ufl_operands
         component = ii.evaluate(x, mapping, None, index_values)
         if derivatives:
-            return A.evaluate(x, mapping, component, index_values, derivatives)
+            return A._evaluate_derivatives(x, mapping, component, index_values, derivatives)
         else:
             return A.evaluate(x, mapping, component, index_values)
+
+    _evaluate_derivatives = evaluate
 
     def __str__(self):
         """Format as a string."""

@@ -365,11 +365,11 @@ class Grad(CompoundDerivative):
     def evaluate(self, x, mapping, component, index_values, derivatives=()):
         """Get child from mapping and return the component asked for."""
         component, i = component[:-1], component[-1]
-        derivatives = derivatives + (i,)
-        result = self.ufl_operands[0].evaluate(
-            x, mapping, component, index_values, derivatives=derivatives
+        return self.ufl_operands[0]._evaluate_derivatives(
+            x, mapping, component, index_values, (*derivatives, i)
         )
-        return result
+
+    _evaluate_derivatives = evaluate
 
     @property
     def ufl_shape(self):
@@ -417,11 +417,11 @@ class ReferenceGrad(CompoundDerivative):
     def evaluate(self, x, mapping, component, index_values, derivatives=()):
         """Get child from mapping and return the component asked for."""
         component, i = component[:-1], component[-1]
-        derivatives = derivatives + (i,)
-        result = self.ufl_operands[0].evaluate(
-            x, mapping, component, index_values, derivatives=derivatives
+        return self.ufl_operands[0]._evaluate_derivatives(
+            x, mapping, component, index_values, (*derivatives, i)
         )
-        return result
+
+    _evaluate_derivatives = evaluate
 
     @property
     def ufl_shape(self):
