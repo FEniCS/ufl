@@ -42,6 +42,10 @@ The development version can be found in the repository at
 
 A very brief overview of the language contents follows:
 
+* Expression base class::
+
+    -Expr
+
 * Cells::
 
     -AbstractCell
@@ -251,6 +255,7 @@ __version__ = importlib.metadata.version("fenics-ufl")
 
 from math import e, pi
 
+from ufl import core as core
 from ufl.action import Action
 from ufl.adjoint import Adjoint
 from ufl.algorithms.replace import replace
@@ -267,6 +272,7 @@ from ufl.cell import AbstractCell, Cell, TensorProductCell, as_cell
 from ufl.coefficient import Coefficient, Coefficients, Cofunction
 from ufl.constant import Constant, TensorConstant, VectorConstant
 from ufl.constantvalue import Identity, PermutationSymbol, as_ufl, zero
+from ufl.core.expr import Expr
 from ufl.core.external_operator import ExternalOperator
 from ufl.core.interpolate import Interpolate, interpolate
 from ufl.core.multiindex import Index, indices
@@ -482,6 +488,7 @@ __all__ = [
     "DsIntegralDomain",
     "Dx",
     "DxIntegralDomain",
+    "Expr",
     "ExternalOperator",
     "FacetArea",
     "FacetNormal",

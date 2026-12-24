@@ -584,7 +584,7 @@ def test_derivative_grad_coeff(self, d_expr):
         # assert after == expected
 
 
-def xtest_derivative_grad_coeff_with_variation_components(self, d_expr):
+def test_derivative_grad_coeff_with_variation_components(self, d_expr):
     _d, collection = d_expr
 
     v = collection.shared_objects.v

@@ -40,12 +40,12 @@ from ufl.core.expr import Expr
 from ufl.differentiation import ReferenceGrad
 from ufl.domain import (
     AbstractDomain,
-    MeshSequence,
+    collect_domains,
     extract_domains,
     extract_unique_domain,
     require_unique_domain,
 )
-from ufl.form import FormSum, ZeroBaseForm
+from ufl.form import BaseForm, FormSum, ZeroBaseForm
 from ufl.pullback import (
     IdentityPullback,  # noqa: F401
     identity_pullback,
@@ -492,6 +492,23 @@ def test_extract_domains_nested_base_form():
     assert set(extract_coefficients(fs)) == {f, g, h}
 
 
+def test_collect_domains_mixes_base_forms_and_exprs():
+    """Operands are BaseForms or Exprs, their domains are joined and sorted."""
+    element = LagrangeElement(triangle, 1)
+    domain_a = Mesh(LagrangeElement(triangle, 1, (2,)), ufl_id=1)
+    domain_b = Mesh(LagrangeElement(triangle, 1, (2,)), ufl_id=2)
+    V_a = FunctionSpace(domain_a, element)
+    V_b = FunctionSpace(domain_b, element)
+
+    base_form = Matrix(V_a, V_a)
+    expr = Coefficient(V_b) * Coefficient(V_a)
+    assert not isinstance(expr, BaseForm)
+
+    assert collect_domains((base_form,)) == (domain_a,)
+    assert collect_domains((expr, base_form)) == (domain_a, domain_b)
+    assert collect_domains(()) == ()
+
+
 def test_require_unique_domain():
     mesh0, mesh1 = (Mesh(LagrangeElement(triangle, 1, (2,))) for _ in range(2))
     element = LagrangeElement(triangle, 1)
@@ -513,18 +530,6 @@ def test_domain_is_required():
     for function, argument in [(exterior_derivative, f), (ReferenceGrad, f), (split, w)]:
         with pytest.raises(ValueError, match="with a domain"):
             function(argument)
-
-
-def test_default_methods_of_domain():
-    """A domain type without a method raises an error that names the missing method."""
-    mesh = Mesh(LagrangeElement(triangle, 1, (2,)))
-    sequence = MeshSequence([mesh, mesh])
-    with pytest.raises(NotImplementedError, match="ufl_coordinate_element"):
-        sequence.ufl_coordinate_element()
-    with pytest.raises(NotImplementedError, match="is_piecewise_linear_simplex_domain"):
-        sequence.is_piecewise_linear_simplex_domain()
-    with pytest.raises(TypeError, match="abstract"):
-        AbstractDomain(2, 2)
 
 
 def test_ufl_id():
@@ -553,6 +558,21 @@ def test_no_embedded_superdegree():
     assert not n.is_cellwise_constant()
     # Not rewritten to -n("+"), as for an affine mesh
     assert apply_restrictions(n("-")) == n("-")
+
+
+def test_abstract_domain_queries_not_implemented():
+    domain = AbstractDomain(2, 2)
+    with pytest.raises(NotImplementedError):
+        domain.ufl_cell()
+    with pytest.raises(NotImplementedError):
+        domain.ufl_coordinate_element()
+    with pytest.raises(NotImplementedError):
+        domain.is_piecewise_linear_simplex_domain()
+
+
+def test_function_space_rejects_abstract_domain():
+    with pytest.raises(ValueError, match="Expected non-abstract domain"):
+        FunctionSpace(AbstractDomain(2, 2), LagrangeElement(triangle, 1))
 
 
 def test_function_space_names():

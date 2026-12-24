@@ -18,7 +18,7 @@ from ufl.precedence import parstr
 # --- Sum over an index ---
 
 
-@ufl_type(num_ops=2)
+@ufl_type
 class IndexSum(Operator):
     """Index sum."""
 
@@ -74,6 +74,11 @@ class IndexSum(Operator):
         Operator.__init__(self, (summand, index))
         self._initialised = True
 
+    @property
+    def ufl_shape(self):
+        """Return the shape of the first operand."""
+        return self.ufl_operands[0].ufl_shape
+
     def index(self):
         """Get index."""
         return self.ufl_operands[1][0]
@@ -81,11 +86,6 @@ class IndexSum(Operator):
     def dimension(self):
         """Get dimension."""
         return self._dimension
-
-    @property
-    def ufl_shape(self):
-        """Get UFL shape."""
-        return self.ufl_operands[0].ufl_shape
 
     def _simplify_indexed(self, multiindex):
         """Return a simplified Expr used in the constructor of Indexed(self, multiindex)."""

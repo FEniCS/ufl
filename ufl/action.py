@@ -14,14 +14,14 @@ from ufl.coefficient import BaseCoefficient, Coefficient
 from ufl.constantvalue import Zero
 from ufl.core.ufl_type import ufl_type
 from ufl.differentiation import CoefficientDerivative
-from ufl.form import BaseForm, ZeroBaseForm, _operand_domains
-from ufl.functionspace import BaseFunctionSpace
+from ufl.domain import collect_domains
+from ufl.form import BaseForm, ZeroBaseForm
 
 # --- The Action class represents the action of a numerical object that needs
 #     to be computed at assembly time ---
 
 
-@ufl_type()
+@ufl_type
 class Action(BaseForm):
     """UFL base form type: respresents the action of an object on another.
 
@@ -99,7 +99,7 @@ class Action(BaseForm):
         self._hash = None
         self._initialised = True
 
-    def ufl_function_spaces(self) -> tuple[BaseFunctionSpace, ...]:
+    def ufl_function_spaces(self):
         """Get the tuple of function spaces of the arguments of the action."""
         return tuple(argument.ufl_function_space() for argument in self.arguments())
 
@@ -121,9 +121,15 @@ class Action(BaseForm):
 
     def _analyze_domains(self) -> None:
         """Analyze which domains can be found in Action."""
-        self._domains = _operand_domains(self.ufl_operands)
+        self._domains = collect_domains(self.ufl_operands)
 
-    def equals(self, other: object) -> bool:
+    def ufl_domains(self):
+        """Return all domains found in the base form."""
+        if self._domains is None:
+            self._analyze_domains()
+        return self._domains
+
+    def equals(self, other):
         """Check if two Actions are equal."""
         if type(other) is not Action:
             return False

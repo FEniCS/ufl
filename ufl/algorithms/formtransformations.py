@@ -92,7 +92,7 @@ class PartExtracter(DAGTraverser):
         """Extract the part of ``o`` that provides the wanted Arguments."""
         return super().process(o)
 
-    @process.register(Expr)
+    @process.register
     def _(self, o: Expr) -> Part:
         """Extract the part of a nonlinear operator or a terminal.
 
@@ -102,7 +102,7 @@ class PartExtracter(DAGTraverser):
             raise ValueError(f"Found Argument in {ufl_err_str(o)}, this is an invalid expression.")
         return (o, frozenset())
 
-    @process.register(Variable)
+    @process.register
     def _(self, o: Variable) -> Part:
         """Return relevant parts of this variable."""
         # Extract parts/provides from this variable's expression
@@ -117,7 +117,7 @@ class PartExtracter(DAGTraverser):
         # Reuse variable if possible (or reconstruct from part)
         return (self.reconstruct_if_changed(o, part, label), provides)
 
-    @process.register(Argument)
+    @process.register
     def _(self, o: Argument) -> Part:
         """Return itself unless itself provides too much."""
         # An argument provides itself
@@ -129,7 +129,7 @@ class PartExtracter(DAGTraverser):
 
         return (o, provides)
 
-    @process.register(Sum)
+    @process.register
     def _(self, o: Sum) -> Part:
         """Return the terms that might eventually yield the correct parts(!).
 
@@ -194,12 +194,9 @@ class PartExtracter(DAGTraverser):
 
         return (x, most_provided)
 
-    @process.register(Product)
-    @process.register(Inner)
-    @process.register(Outer)
-    @process.register(Dot)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o: Expr, *ops: Part) -> Part:
+    def _(self, o: Product | Inner | Outer | Dot, *ops: Part) -> Part:
         """Extract the parts of a product of factors."""
         provides: frozenset[Argument] = frozenset()
         factors = []
@@ -220,7 +217,7 @@ class PartExtracter(DAGTraverser):
         # Reuse product if possible (or reconstruct from factors)
         return (self.reconstruct_if_changed(o, *factors), provides)
 
-    @process.register(Division)
+    @process.register
     def _(self, o: Division) -> Part:
         """Return parts_of_numerator/denominator."""
         # Get numerator and denominator
@@ -244,7 +241,7 @@ class PartExtracter(DAGTraverser):
         # numerator and denominator
         return (self.reconstruct_if_changed(o, numerator_parts, denominator), provides)
 
-    @process.register(Conditional)
+    @process.register
     def _(self, o: Conditional) -> Part:
         """Extract parts from both branches of a conditional whose condition has no Arguments."""
         condition, true_value, false_value = o.ufl_operands
@@ -268,16 +265,13 @@ class PartExtracter(DAGTraverser):
 
         return (self.reconstruct_if_changed(o, condition, true_part, false_part), provides)
 
-    @process.register(PositiveRestricted)
-    @process.register(NegativeRestricted)
-    @process.register(CellAvg)
-    @process.register(FacetAvg)
-    @process.register(Grad)
-    @process.register(Conj)
-    @process.register(Real)
-    @process.register(Imag)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o: Expr, arg: Part) -> Part:
+    def _(
+        self,
+        o: PositiveRestricted | NegativeRestricted | CellAvg | FacetAvg | Grad | Conj | Real | Imag,
+        arg: Part,
+    ) -> Part:
         """Extract the part of a linear operator.
 
         A linear operator with a single operand accepting arity > 0,
@@ -292,10 +286,8 @@ class PartExtracter(DAGTraverser):
 
         return (self.reconstruct_if_changed(o, part), provides)
 
-    @process.register(Indexed)
-    @process.register(IndexSum)
-    @process.register(ComponentTensor)
-    def _(self, o: Expr) -> Part:
+    @process.register
+    def _(self, o: Indexed | IndexSum | ComponentTensor) -> Part:
         """Return parts of expression belonging to this indexed expression."""
         expression, index = o.ufl_operands
         part, provides = self(expression)
@@ -308,7 +300,7 @@ class PartExtracter(DAGTraverser):
         # Reuse o if possible (or reconstruct by indexing part)
         return (self.reconstruct_if_changed(o, part, index), provides)
 
-    @process.register(ListTensor)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ListTensor, *ops: Part) -> Part:
         """Extract the parts of the components of a list tensor."""

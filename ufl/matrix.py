@@ -7,11 +7,8 @@
 #
 # Modified by Nacime Bouziani, 2021-2022.
 
-from itertools import chain
-
 from ufl.argument import Argument
 from ufl.core.ufl_type import ufl_type
-from ufl.domain import join_domains, sort_domains
 from ufl.form import BaseForm
 from ufl.functionspace import AbstractFunctionSpace
 from ufl.utils.counted import Counted
@@ -19,7 +16,7 @@ from ufl.utils.counted import Counted
 # --- The Matrix class represents a matrix, an assembled two form ---
 
 
-@ufl_type()
+@ufl_type
 class Matrix(BaseForm, Counted):
     """An assemble linear operator between two function spaces."""
 
@@ -81,9 +78,17 @@ class Matrix(BaseForm, Counted):
 
     def _analyze_domains(self) -> None:
         """Analyze which domains can be found in a Matrix."""
-        self._domains = sort_domains(
-            join_domains(chain.from_iterable(fs.ufl_domains() for fs in self._ufl_function_spaces))
-        )
+        from ufl.domain import join_domains, sort_domains
+
+        # Collect unique domains
+        domains = (fs.ufl_domain() for fs in self._ufl_function_spaces)
+        self._domains = sort_domains(join_domains([d for d in domains if d is not None]))
+
+    def ufl_domains(self):
+        """Return all domains found in the base form."""
+        if self._domains is None:
+            self._analyze_domains()
+        return self._domains
 
     def __str__(self):
         """Format as a string."""

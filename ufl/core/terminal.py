@@ -24,13 +24,14 @@ if TYPE_CHECKING:
     from ufl.functionspace import BaseFunctionSpace
 
 
-@ufl_type(is_abstract=True, is_terminal=True)
+@ufl_type
 class Terminal(Expr):
     """Base class for terminal objects.
 
     A terminal node in the UFL expression tree.
     """
 
+    _ufl_is_terminal_ = True
     __slots__ = ()
 
     def __init__(self):
@@ -109,7 +110,7 @@ class Terminal(Expr):
 # --- Subgroups of terminals ---
 
 
-@ufl_type(is_abstract=True)
+@ufl_type
 class FormArgument(Terminal):
     """An abstract class for a form argument (a thing in a primal finite element space)."""
 
@@ -119,12 +120,13 @@ class FormArgument(Terminal):
         """Initialise the form argument."""
         Terminal.__init__(self)
 
-    def ufl_function_space(self) -> BaseFunctionSpace:
-        """Return the function space of this form argument."""
-        raise NotImplementedError(
-            f"Missing implementation of ufl_function_space in {type(self).__name__}."
-        )
+    if TYPE_CHECKING:
+        # Declared for type checking only. The concrete form arguments inherit these
+        # from ``BaseArgument`` and ``BaseCoefficient``, which follow this class in
+        # their method resolution order, so defining them here would shadow them.
 
-    def ufl_element(self) -> AbstractFiniteElement:
-        """Return the finite element of this form argument."""
-        return self.ufl_function_space().ufl_element()
+        def ufl_function_space(self) -> BaseFunctionSpace:
+            """Get the function space of this form argument."""
+
+        def ufl_element(self) -> AbstractFiniteElement:
+            """Get the finite element of the function space of this form argument."""

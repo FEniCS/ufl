@@ -21,13 +21,9 @@ from ufl.form import BaseForm
 from ufl.functionspace import AbstractFunctionSpace
 
 
-@ufl_type(num_ops="varying", is_differential=True)
+@ufl_type
 class Interpolate(BaseFormOperator):
     """Symbolic representation of the interpolation operator."""
-
-    # Slots are disabled here because they cause trouble in PyDOLFIN
-    # multiple inheritance pattern:
-    _ufl_noslots_ = True
 
     def __init__(self, expr, v):
         """Initialise.
@@ -181,16 +177,6 @@ class Interpolate(BaseFormOperator):
         s += ", ".join(str(arg) for arg in reversed(self.argument_slots()))
         s += f"; {self.ufl_function_space()})"
         return s
-
-    def __eq__(self, other):
-        """Check for equality."""
-        if self is other:
-            return True
-        return (
-            type(self) is type(other)
-            and all(a == b for a, b in zip(self._argument_slots, other._argument_slots))
-            and self._function_space == other._function_space
-        )
 
 
 # Helper function

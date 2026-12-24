@@ -9,13 +9,13 @@
 from __future__ import annotations  # To avoid cyclic import when type-hinting.
 
 import numbers
-from collections.abc import Iterable, Sequence
+from collections.abc import Hashable, Iterable, Sequence
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from ufl.core.expr import Expr
     from ufl.finiteelement import AbstractFiniteElement  # To avoid cyclic import when type-hinting.
-    from ufl.form import Form
+    from ufl.form import BaseForm, Form
     from ufl.integral import Integral
 
 from ufl.cell import AbstractCell, CellSequence
@@ -28,7 +28,7 @@ from ufl.sobolevspace import H1
 __all_classes__ = ["AbstractDomain", "Mesh", "MeshView"]
 
 
-class AbstractDomain(UFLObject):
+class AbstractDomain:
     """Symbolic representation of a geometric domain.
 
     Domain has only a geometric and a topological dimension.
@@ -66,9 +66,27 @@ class AbstractDomain(UFLObject):
         """Return UFL sort key."""
         raise NotImplementedError("_ufl_sort_key_() method not implemented")
 
-    def _ufl_signature_data_(self, renumbering):
-        """Return UFL signature data."""
-        raise NotImplementedError("_ufl_signature_data_() method not implemented")
+    if TYPE_CHECKING:
+        # Declared for type checking only. The concrete domains are UFLObjects,
+        # which provide these.
+
+        def _ufl_hash_data_(self) -> Hashable:
+            """Return hashable data that uniquely defines this domain."""
+
+        def _ufl_signature_data_(self, renumbering: dict[AbstractDomain, int]) -> Hashable:
+            """Return the signature data of this domain."""
+
+    def ufl_cell(self) -> AbstractCell:
+        """Get the cell."""
+        raise NotImplementedError("ufl_cell() method not implemented")
+
+    def ufl_coordinate_element(self) -> AbstractFiniteElement:
+        """Get the coordinate element."""
+        raise NotImplementedError("ufl_coordinate_element() method not implemented")
+
+    def is_piecewise_linear_simplex_domain(self) -> bool:
+        """Check if the domain is a piecewise linear simplex."""
+        raise NotImplementedError("is_piecewise_linear_simplex_domain() method not implemented")
 
     @property
     def meshes(self) -> tuple[Mesh, ...]:
@@ -89,18 +107,6 @@ class AbstractDomain(UFLObject):
         """Return iterable component meshes."""
         return iter(self.meshes)
 
-    def ufl_cell(self) -> AbstractCell:
-        """Return the cell of this domain."""
-        raise NotImplementedError("ufl_cell() method not implemented")
-
-    def ufl_coordinate_element(self) -> AbstractFiniteElement:
-        """Return the coordinate element of this domain."""
-        raise NotImplementedError("ufl_coordinate_element() method not implemented")
-
-    def is_piecewise_linear_simplex_domain(self) -> bool:
-        """Check if the domain is a piecewise linear simplex domain."""
-        raise NotImplementedError("is_piecewise_linear_simplex_domain() method not implemented")
-
     def iterable_like(self, element: AbstractFiniteElement) -> Iterable[Mesh] | MeshSequence:
         """Return iterable object that is iterable like ``element``."""
         raise NotImplementedError("iterable_like() method not implemented")
@@ -118,7 +124,7 @@ class AbstractDomain(UFLObject):
 
 
 @attach_ufl_id
-class Mesh(UFLIdMixin, AbstractDomain):
+class Mesh(UFLIdMixin, AbstractDomain, UFLObject):
     """Symbolic representation of a mesh."""
 
     def __init__(self, coordinate_element, ufl_id=None, cargo=None):
@@ -201,7 +207,7 @@ class Mesh(UFLIdMixin, AbstractDomain):
         return True
 
 
-class MeshSequence(AbstractDomain):
+class MeshSequence(AbstractDomain, UFLObject):
     """Symbolic representation of a mixed mesh.
 
     This class represents a collection of meshes that, along with
@@ -288,7 +294,7 @@ class MeshSequence(AbstractDomain):
 
 
 @attach_ufl_id
-class MeshView(UFLIdMixin, AbstractDomain):
+class MeshView(UFLIdMixin, AbstractDomain, UFLObject):
     """Symbolic representation of a mesh."""
 
     def __init__(self, mesh, topological_dimension, ufl_id=None):
@@ -463,6 +469,27 @@ def extract_domains(
             for t in traverse_unique_terminals(e):
                 domainlist.extend(t.ufl_domains())
         return sort_domains(join_domains(domainlist, expand_mesh_sequence=expand_mesh_sequence))
+
+
+def collect_domains(operands: Iterable[Expr | BaseForm]) -> tuple[AbstractDomain, ...]:
+    """Return the unique domains of a collection of operands in canonical ordering.
+
+    Args:
+        operands: Operands of a BaseForm, each of which is a BaseForm or an Expr.
+
+    Returns:
+        `tuple` of sorted domains.
+
+    """
+    from ufl.form import BaseForm
+
+    domains: list[AbstractDomain] = []
+    for operand in operands:
+        if isinstance(operand, BaseForm):
+            domains.extend(operand.ufl_domains())
+        else:
+            domains.extend(extract_domains(operand))
+    return sort_domains(join_domains(domains))
 
 
 def extract_unique_domain(

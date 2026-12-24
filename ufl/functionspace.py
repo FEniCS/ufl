@@ -78,7 +78,7 @@ class BaseFunctionSpace(AbstractFunctionSpace, UFLObject):
         else:
             try:
                 domain_cell = domain.ufl_cell()
-            except (AttributeError, NotImplementedError):
+            except NotImplementedError:
                 raise ValueError(
                     "Expected non-abstract domain for initalization of function space."
                 )

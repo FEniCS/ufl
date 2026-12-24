@@ -32,10 +32,12 @@ __all_classes__ = ["TestFunction", "TrialFunction", "TestFunctions", "TrialFunct
 
 
 class BaseArgument:
-    """UFL value: Representation of an argument to a form."""
+    """UFL value: Representation of an argument to a form.
+
+    Abstract base of Argument and Coargument.
+    """
 
     __slots__ = ()
-    _ufl_is_abstract_ = True
 
     def __getnewargs__(self):
         """Get new args."""
@@ -156,7 +158,7 @@ class BaseArgument:
         )
 
 
-@ufl_type()
+@ufl_type
 class Argument(FormArgument, BaseArgument):
     """UFL value: Representation of an argument to a form."""
 
@@ -189,10 +191,6 @@ class Argument(FormArgument, BaseArgument):
 
         self._repr = f"Argument({self._ufl_function_space!r}, {self._number!r}, {self._part!r})"
 
-    def ufl_function_space(self) -> BaseFunctionSpace:
-        """Get the function space of this Argument."""
-        return BaseArgument.ufl_function_space(self)
-
     def ufl_domains(self) -> tuple[AbstractDomain, ...]:
         """Return UFL domains."""
         return BaseArgument.ufl_domains(self)
@@ -202,7 +200,7 @@ class Argument(FormArgument, BaseArgument):
         return self._repr
 
 
-@ufl_type()
+@ufl_type
 class Coargument(BaseForm, BaseArgument):
     """UFL value: Representation of an argument to a form in a dual space."""
 
@@ -253,11 +251,11 @@ class Coargument(BaseForm, BaseArgument):
         """Return the UFL domain."""
         return BaseArgument.ufl_domain(self)
 
-    def ufl_domains(self) -> tuple[AbstractDomain, ...]:
+    def ufl_domains(self):
         """Return UFL domains."""
         return BaseArgument.ufl_domains(self)
 
-    def equals(self, other: object) -> bool:
+    def equals(self, other):
         """Check equality."""
         if type(other) is not Coargument:
             return False

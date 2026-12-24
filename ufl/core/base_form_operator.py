@@ -14,14 +14,15 @@ ExternalOperator or Interpolate.
 # Modified by Nacime Bouziani, 2021-2022
 
 from collections import OrderedDict
-from numbers import Number
+from typing import TYPE_CHECKING
 
 from ufl.argument import Argument, Coargument
 from ufl.constantvalue import as_ufl
 from ufl.core.expr import Expr
 from ufl.core.operator import Operator
 from ufl.core.ufl_type import ufl_type
-from ufl.form import BaseForm, _operand_domains
+from ufl.domain import collect_domains
+from ufl.form import BaseForm
 from ufl.functionspace import AbstractFunctionSpace
 from ufl.utils.counted import Counted
 
@@ -67,7 +68,7 @@ def _number_contracted_argument(N, A, others):
     return replace(A, {contracted: contracted.reconstruct(number=number)})
 
 
-@ufl_type(num_ops="varying", is_differential=True)
+@ufl_type
 class BaseFormOperator(Operator, BaseForm, Counted):
     """Base form operator ``N(u; v*, uhat)``.
 
@@ -103,10 +104,6 @@ class BaseFormOperator(Operator, BaseForm, Counted):
     """
 
     ufl_operands: tuple[Expr, ...]
-
-    # Slots are disabled here because they cause trouble in PyDOLFIN
-    # multiple inheritance pattern:
-    _ufl_noslots_ = True
 
     def __init__(self, *operands, function_space, derivatives=None, argument_slots=()):
         """Initialise.
@@ -191,8 +188,10 @@ class BaseFormOperator(Operator, BaseForm, Counted):
         self._domains = None
 
     # BaseFormOperators don't have free indices.
-    ufl_free_indices = ()
-    ufl_index_dimensions = ()
+    if not TYPE_CHECKING:
+        # Declared as read-only properties on Expr for the type checker.
+        ufl_free_indices = ()
+        ufl_index_dimensions = ()
 
     def argument_slots(self):
         """Returns a tuple of expressions containing argument and coefficient based expressions.
@@ -207,7 +206,13 @@ class BaseFormOperator(Operator, BaseForm, Counted):
 
     def _analyze_domains(self) -> None:
         """Analyze domains in the operands and the argument slots."""
-        self._domains = _operand_domains((*self.ufl_operands, *self.argument_slots()))
+        self._domains = collect_domains((*self.ufl_operands, *self.argument_slots()))
+
+    def ufl_domains(self):
+        """Return all domains found in the operands and the argument slots."""
+        if self._domains is None:
+            self._analyze_domains()
+        return self._domains
 
     def coefficients(self):
         """Return all BaseCoefficient objects found in base form operator."""
@@ -301,10 +306,17 @@ class BaseFormOperator(Operator, BaseForm, Counted):
         return hash(hashdata)
 
     def __eq__(self, other):
-        """Check for equality."""
-        if isinstance(other, Number) and other == 0:  # type: ignore[comparison-overlap]
-            return self.empty()
-        raise NotImplementedError()
+        """Check for structural equality, over the same data as the hash."""
+        if self is other:
+            return True
+        return (
+            type(self) is type(other)
+            and hash(self) == hash(other)
+            and self.ufl_operands == other.ufl_operands
+            and self._argument_slots == other._argument_slots
+            and self.derivatives == other.derivatives
+            and self._function_space == other._function_space
+        )
 
     def equals(self, other: object) -> bool:
         """Check for equality. Unlike for a form, ``==`` is not delayed for an operator."""
