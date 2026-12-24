@@ -133,7 +133,11 @@ class Expr(UFLType):
     def __float__(self):
         """Try to evaluate as scalar and cast to float."""
         try:
-            v = float(self._ufl_evaluate_scalar_())
+            v = self._ufl_evaluate_scalar_()
+            # Evaluation returns an expression if a terminal has no value
+            if isinstance(v, Expr) and type(v).__float__ is Expr.__float__:
+                return NotImplemented
+            v = float(v)
         except Exception:
             v = NotImplemented
         return v
@@ -141,7 +145,11 @@ class Expr(UFLType):
     def __complex__(self):
         """Try to evaluate as scalar and cast to complex."""
         try:
-            v = complex(self._ufl_evaluate_scalar_())
+            v = self._ufl_evaluate_scalar_()
+            # Evaluation returns an expression if a terminal has no value
+            if isinstance(v, Expr) and type(v).__complex__ is Expr.__complex__:
+                return NotImplemented
+            v = complex(v)
         except TypeError:
             v = NotImplemented
         return v
