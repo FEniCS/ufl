@@ -306,10 +306,14 @@ def extract_component_element(
 
 
 def extract_component_element_and_domain(
-    element: AbstractFiniteElement, domain: AbstractDomain | None, component: int
+    element: AbstractFiniteElement,
+    domain: AbstractDomain | None,
+    component: int,
+    num_components: int = 1,
 ) -> tuple[AbstractFiniteElement, AbstractDomain | None]:
     """Extract the sub-element holding a flat physical component of an element, and its domain.
 
+    For a range of components, this is the smallest sub-element holding all of them.
     Recurses into sub-elements that tile the physical value of the
     element, as those of mixed and blocked elements do. Sizes are
     physical, so a Piola-mapped sub-element on a manifold is counted with
@@ -323,9 +327,10 @@ def extract_component_element_and_domain(
             element on one, or ``None`` for a function space without a
             domain.
         component: Flat index into the physical value of the element.
+        num_components: Number of consecutive components, starting from ``component``.
 
     Returns:
-        The sub-element holding the component and its domain, which is
+        The sub-element holding the components and its domain, which is
         the mesh of the sub-element for an element on a mesh sequence, or
         ``element`` and ``domain`` if it has no sub-elements tiling its
         value.
@@ -351,7 +356,9 @@ def extract_component_element_and_domain(
         return element, domain
     for e, d, size in zip(element.sub_elements, domains, sizes):
         if component < size:
-            return extract_component_element_and_domain(e, d, component)
+            if component + num_components > size:
+                return element, domain
+            return extract_component_element_and_domain(e, d, component, num_components)
         component -= size
     raise IndexError(f"Component out of range for {element}.")
 
