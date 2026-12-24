@@ -77,6 +77,10 @@ def test_index_replacer_bound_indices():
     expr = as_vector(v[i] * (v[i] * v[i]), i)[0]
     assert remove_component_tensors(expr)(()) == 5 * 61
 
+    # Only j is replaced in the inner sum over i, its bound i is kept.
+    expr = as_matrix(v[i] * (M[j, i] * v[i]), (i, j))[0, 1]
+    assert remove_component_tensors(expr)(()) == 5 * 39
+
     # Row i of M becomes row j, for a tensor whose bound index is already j.
     row = IndexReplacer({i: j})(as_vector(M[i, j], j))
     assert row.ufl_shape == (2,)
