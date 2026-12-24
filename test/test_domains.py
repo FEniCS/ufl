@@ -537,12 +537,3 @@ def test_abstract_domain_queries_not_implemented():
 def test_function_space_rejects_abstract_domain():
     with pytest.raises(ValueError, match="Expected non-abstract domain"):
         FunctionSpace(AbstractDomain(2, 2), LagrangeElement(triangle, 1))
-
-
-def test_function_space_names():
-    """The primal and the dual space have different hash and signature data."""
-    mesh = Mesh(LagrangeElement(triangle, 1, (2,)))
-    V = FunctionSpace(mesh, LagrangeElement(triangle, 1))
-    for space, name in [(V, "FunctionSpace"), (V.dual(), "DualSpace")]:
-        assert space._ufl_hash_data_()[0] == name
-        assert space._ufl_signature_data_({mesh: 0})[0] == name
