@@ -59,6 +59,30 @@ def test_remove_component_tensors_reused_summation_index():
     assert normalized.ufl_free_indices == ()
     assert normalized(()) == 1810
 
+    # M*v = [17, 39] against [7, 8]
+    assert remove_component_tensors(z[j] * as_vector([7, 8])[j])(()) == 431
+
     domain = Mesh(LagrangeElement(triangle, 1, (2,)))
     data = compute_form_data(expr * dx(domain=domain), do_remove_component_tensors=True)
     assert data.preprocessed_form.integrals()[0].integrand()(()) == 1810
+
+
+def test_index_replacer_bound_indices():
+    """Bound indices are neither replaced nor allowed to capture a replacement."""
+    M = as_matrix([[1, 2], [3, 4]])
+    v = as_vector([5, 6])
+    i, j, k = indices(3)
+
+    # The inner sum over i is not affected by replacing the outer i.
+    expr = as_vector(v[i] * (v[i] * v[i]), i)[0]
+    assert remove_component_tensors(expr)(()) == 5 * 61
+
+    # Row i of M becomes row j, for a tensor whose bound index is already j.
+    row = IndexReplacer({i: j})(as_vector(M[i, j], j))
+    assert row.ufl_shape == (2,)
+    assert row.ufl_free_indices == (j.count(),)
+    assert as_matrix(row[k], (j, k))[1, 0](()) == 3
+
+    # A sum without the replaced index is reused.
+    S = v[j] * v[j]
+    assert IndexReplacer({i: j})(S) is S

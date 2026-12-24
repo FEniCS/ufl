@@ -48,16 +48,18 @@ class IndexReplacer(DAGTraverser):
     def _(self, o: ComponentTensor | IndexSum) -> Expr:
         """Replace free indices while respecting bound index scopes."""
         expr, multiindex = o.ufl_operands
-        fimap = {i: j for i, j in self.fimap.items() if i not in multiindex}
-        for i in multiindex:
-            if i in fimap.values():
-                # Rename bound indices that would capture a replacement.
-                fimap[i] = Index()
+        free_indices = set(map(Index, o.ufl_free_indices))
+        fimap = {i: j for i, j in self.fimap.items() if i in free_indices}
+        if not fimap:
+            # Reuse if untouched
+            return o
 
-        if fimap == self.fimap:
+        # Rename bound indices that would capture a replacement.
+        renamed = {i: Index() for i in multiindex if i in fimap.values()}
+        if not renamed and not any(i in self.fimap for i in multiindex):
             return self.reuse_if_untouched(o)
 
-        rule = IndexReplacer(fimap)
+        rule = IndexReplacer({**fimap, **renamed})
         return o._ufl_expr_reconstruct_(rule(expr), rule(multiindex))
 
     @process.register
