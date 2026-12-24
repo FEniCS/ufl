@@ -204,6 +204,19 @@ def test_comparison_checker(self):
     assert do_comparison_check(g) == min_value(real(sin(pow(u, 3))), real(cos(abs(v))))
 
 
+@pytest.mark.filterwarnings("error")
+def test_comparison_checker_coefficient_exponent():
+    """A power with a coefficient in its exponent is complex, and is not evaluated."""
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    f = Coefficient(FunctionSpace(domain, LagrangeElement(triangle, 1)))
+
+    for exponent in (f, sin(f), f + 1):
+        power = as_ufl(2) ** exponent
+        assert do_comparison_check(power) == power
+        with pytest.raises(ComplexComparisonError):
+            do_comparison_check(conditional(gt(power, 1), 1, 0))
+
+
 def test_comparison_checker_real_matrix_after_lowering(self):
     cell = triangle
     domain = Mesh(LagrangeElement(cell, 1, (2,)))

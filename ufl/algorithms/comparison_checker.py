@@ -4,8 +4,10 @@ from functools import singledispatchmethod
 from typing import Any
 
 from ufl.algebra import Abs, Imag, Power, Real
+from ufl.algorithms.analysis import has_type
 from ufl.algorithms.map_integrands import map_integrands
 from ufl.argument import Argument
+from ufl.coefficient import Coefficient
 from ufl.conditional import GE, GT, LE, LT, MaxValue, MinValue
 from ufl.constantvalue import RealValue, Zero
 from ufl.core.expr import Expr
@@ -112,16 +114,18 @@ class CheckComparisons(DAGTraverser):
     def _(self, o: Power, base: Expr, exponent: Expr, **kwargs: Any) -> Expr:
         """Apply to power."""
         result = self._reuse_if_untouched(o, base, exponent)
-        try:
-            # Attempt to diagnose circumstances in which the result must be real.
-            value = float(exponent)
-            if self.nodetype[base] == "real" and int(value) == value:
-                self.nodetype[result] = "real"
-                return result
-        except TypeError:
-            pass
-
         self.nodetype[result] = "complex"
+
+        # The result is real for a real base and an integer exponent. An
+        # exponent with a coefficient has no value to check.
+        if self.nodetype[base] == "real" and not has_type(exponent, Coefficient):
+            try:
+                value = float(exponent)
+                if int(value) == value:
+                    self.nodetype[result] = "real"
+            except TypeError:
+                pass
+
         return result
 
     @process.register
