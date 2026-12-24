@@ -308,6 +308,7 @@ class BaseFormOperator(Operator, BaseForm, Counted):
             return True
         return (
             type(self) is type(other)
+            and hash(self) == hash(other)
             and self.ufl_operands == other.ufl_operands
             and self._argument_slots == other._argument_slots
             and self.derivatives == other.derivatives
