@@ -32,7 +32,12 @@ from ufl import (
     triangle,
     zero,
 )
-from ufl.pullback import contravariant_piola, covariant_piola, identity_pullback
+from ufl.pullback import (
+    contravariant_piola,
+    covariant_piola,
+    double_contravariant_piola,
+    identity_pullback,
+)
 from ufl.sobolevspace import (
     DirectionalSobolevSpace,
     SobolevSpace,  # noqa: F401
@@ -300,6 +305,23 @@ def test_exterior_derivative_mesh_sequence():
     u, p = split(Coefficient(FunctionSpace(MeshSequence(meshes), element)))
     assert exterior_derivative(u) == div(u)
     assert exterior_derivative(p) == grad(p)
+
+
+def test_exterior_derivative_tensor_valued_hdiv():
+    """Each row of a tensor-valued H(div) function is a form, so the derivative acts on the rows."""
+    mesh = Mesh(LagrangeElement(triangle, 1, (2,)))
+    rt = FiniteElement("RT", triangle, 1, (2,), contravariant_piola, HDiv)
+    stress = FiniteElement("AWc", triangle, 2, (2, 2), double_contravariant_piola, HDiv)
+    rows = FiniteElement("RTxRT", triangle, 1, (2, 2), contravariant_piola, HDiv, [rt, rt])
+    for element in (stress, rows):
+        sigma = Coefficient(FunctionSpace(mesh, element))
+        assert sigma.ufl_shape == (2, 2)
+        assert exterior_derivative(sigma) == div(sigma)
+
+    w = Coefficient(FunctionSpace(mesh, MixedElement([stress, LagrangeElement(triangle, 1)])))
+    sigma = split(w)[0]
+    assert sigma.ufl_shape == (2, 2)
+    assert exterior_derivative(sigma) == div(sigma)
 
 
 def test_exterior_derivative_undefined():
