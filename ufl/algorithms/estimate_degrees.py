@@ -107,27 +107,17 @@ class SumDegreeEstimator(DAGTraverser):
             return max(ops + (0,))
 
     def integrand_degree(self, integrand: Expr) -> _Degree:
-        """Return the degree of an integrand, with room to differentiate it.
+        """Estimate the integrand degree with a lower bound for its second variation.
 
-        A form and its derivatives use the same quadrature, so the degree estimated here
-        must also suffice for the derivatives.
+        The second derivative of ``f(u)`` contains ``f''(u)*v*w``. If ``u`` has
+        degree r, require at least 2*r to integrate the product ``v*w``.
+        Apply this bound to the whole integrand so nested functions do not
+        accumulate it and taking the action of a form preserves it.
 
-        - Polynomials need nothing extra. The derivative of ``u**k`` is ``k*u**(k-1)*v``,
-          where the direction ``v`` replaces a factor ``u``, so the degree is preserved.
-        - The derivative of a non-polynomial ``f(u)`` is ``f'(u)*v``, where ``v`` is an
-          extra factor. We assume that ``f'(u)`` has the degree of ``f(u)``, and require at
-          least the degree of ``f(u)*v``, with ``v`` in the space of ``u``.
-
-        For example, ``exp(u)*dx`` gets the degree of ``exp(u)*v*dx``. With ``u`` of degree
-        p this is 2*p + 2. The estimate p + 2 for ``exp(u)`` alone does not integrate the
-        product ``v*w`` in the second derivative, and can make the Hessian singular.
-
-        This is a lower bound for the whole integrand, and not an increment for each
-        function. Nested functions do not accumulate it, and ``exp(u)*v*dx`` already
-        satisfies it.
-
-        The bound also applies to integrands with arguments. The action of a form replaces
-        an argument by a coefficient, which must not change the degree.
+        For a scalar field on an affine cell, a positive rule exact for
+        products of two basis functions samples every field mode. Hence
+        a pointwise positive second derivative gives a positive definite
+        discrete mass matrix.
         """
         degree = self(integrand)
         if isinstance(integrand, ufl.classes.Derivative):
@@ -142,15 +132,12 @@ class SumDegreeEstimator(DAGTraverser):
             stack.extend(o.ufl_operands)
             f = _nonpolynomial_part(o)
             if f is not None:
-                degrees.append(self._add_degrees(o, self(f), self._coefficient_degree(f)))
+                r = self._coefficient_degree(f)
+                degrees.append(self._add_degrees(o, r, r))
         return self._max_degrees(integrand, *degrees)
 
     def _coefficient_degree(self, f: Expr) -> _Degree:
-        """Return the degree of a test function for the derivative of ``f``.
-
-        This is the largest degree of a coefficient in ``f``. Spatial derivatives count, so
-        a function of ``grad(u)`` gets the degree of ``grad(v)``.
-        """
+        """Return the largest coefficient degree in ``f`` after spatial differentiation."""
         degrees = []
         stack, visited = [f], set()
         while stack:

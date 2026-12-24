@@ -405,6 +405,7 @@ def test_tuple_degree_estimation(degree):
     # Scalars are broadcast over the tuple
     heuristic_add = 2
     assert etpd(sin(u)) == tuple(d + heuristic_add for d in degree)
+    assert etpd(2**u * dx) == tuple(2 * d for d in degree)
     # The degree is not reduced for non-simplex cells
     assert etpd(grad(u)) == degree
 
@@ -530,11 +531,12 @@ def test_gradient_and_hessian_have_degree_of_energy(P4):
 @pytest.mark.parametrize(
     "energy, degree",
     [
-        (lambda u: exp(u), 10),
+        (lambda u: exp(u), 8),
+        (lambda u: exp(grad(u)[0]), 6),
         (lambda u: 1 / (2 + u), 8),
-        (lambda u: (2 + u) ** 0.5, 10),
-        (lambda u: exp(sin(u)), 12),
-        (lambda u: sqrt(1 + inner(grad(u), grad(u))), 11),
+        (lambda u: (2 + u) ** 0.5, 8),
+        (lambda u: exp(sin(u)), 8),
+        (lambda u: sqrt(1 + inner(grad(u), grad(u))), 8),
         (lambda u: u * exp(u), 10),
         (lambda u: (u + exp(u)) ** 2, 12),
         (lambda u: exp(u) + u**4, 16),
@@ -542,8 +544,8 @@ def test_gradient_and_hessian_have_degree_of_energy(P4):
         (lambda u: u, 4),
     ],
 )
-def test_energy_degree_includes_test_function(P4, energy, degree):
-    """A non-polynomial term has at least its degree plus that of one test function."""
+def test_energy_degree_includes_variation_products(P4, energy, degree):
+    """A nonlinear input contributes a lower bound for products of two variations."""
     u = Coefficient(P4)
     E = energy(u) * dx
     dE = derivative(E, u)
@@ -553,10 +555,18 @@ def test_energy_degree_includes_test_function(P4, energy, degree):
         assert estimated_degrees(derivative(dE, u)) == estimated_degrees(E)
 
 
-def test_exponential_energy_has_degree_of_residual(P4):
-    """The energy has the degree of the residual written by hand."""
-    u = Coefficient(P4)
-    assert estimated_degrees(exp(u) * dx) == estimated_degrees(exp(u) * TestFunction(P4) * dx)
+@pytest.mark.parametrize("p", [1, 2, 4, 6])
+def test_variable_exponent_degree(p):
+    """The exponent can carry all the spatial variation."""
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    V = FunctionSpace(domain, LagrangeElement(triangle, p))
+    u = Coefficient(V)
+    E = 2**u * dx
+    dE = derivative(E, u)
+    H = derivative(dE, u)
+    assert estimate_total_polynomial_degree(E) >= 2 * p
+    assert estimated_degrees(E) == estimated_degrees(dE) == estimated_degrees(H)
+    assert estimated_degrees(action(H, Coefficient(V))) == estimated_degrees(E)
 
 
 @pytest.mark.parametrize("test_degree", [1, 4, 6])
