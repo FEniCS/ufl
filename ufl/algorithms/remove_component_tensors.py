@@ -36,7 +36,7 @@ class IndexReplacer(DAGTraverser):
         """Process an expression node."""
         return super().process(o)
 
-    @process.register(Expr)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: Expr, *ops: Expr) -> Expr:
         """Reuse an expression if none of its operands changed."""
@@ -44,9 +44,8 @@ class IndexReplacer(DAGTraverser):
             return o
         return o._ufl_expr_reconstruct_(*ops)
 
-    @process.register(IndexSum)
-    @process.register(ComponentTensor)
-    def _(self, o: Expr) -> Expr:
+    @process.register
+    def _(self, o: ComponentTensor | IndexSum) -> Expr:
         """Replace free indices while respecting bound index scopes."""
         expr, multiindex = o.ufl_operands
         fimap = {i: j for i, j in self.fimap.items() if i not in multiindex}
@@ -61,7 +60,7 @@ class IndexReplacer(DAGTraverser):
         rule = IndexReplacer(fimap)
         return o._ufl_expr_reconstruct_(rule(expr), rule(multiindex))
 
-    @process.register(Zero)
+    @process.register
     def _(self, o: Zero) -> Zero:
         """Handle Zero."""
         indices = tuple(map(Index, o.ufl_free_indices))
@@ -88,7 +87,7 @@ class IndexReplacer(DAGTraverser):
             index_dimensions=index_dimensions,
         )
 
-    @process.register(MultiIndex)
+    @process.register
     def _(self, o: MultiIndex) -> MultiIndex:
         """Handle MultiIndex."""
         if not any(i in self.fimap for i in o):
@@ -112,7 +111,7 @@ class IndexRemover(DAGTraverser):
         """Process an expression node."""
         return super().process(o)
 
-    @process.register(Expr)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: Expr, *ops: Expr) -> Expr:
         """Reuse an expression if none of its operands changed."""
@@ -120,7 +119,7 @@ class IndexRemover(DAGTraverser):
             return o
         return o._ufl_expr_reconstruct_(*ops)
 
-    @process.register(Indexed)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: Indexed, o1: Expr, i1: MultiIndex) -> Expr:
         """Simplify Indexed."""

@@ -13,9 +13,7 @@ from functools import singledispatchmethod
 
 from ufl.algorithms.map_integrands import map_integrands
 from ufl.classes import (
-    Argument,
     Coargument,
-    Coefficient,
     Expr,
     FormArgument,
     Interpolate,
@@ -42,14 +40,13 @@ class FunctionPullbackApplier(DAGTraverser):
         """
         return super().process(o)
 
-    @process.register(Expr)
-    @process.register(BaseForm)
+    @process.register
     def _(self, o: Expr | BaseForm) -> Expr | BaseForm:
         """Handle Expr and BaseForm."""
         return self.reuse_if_untouched(o)
 
-    @process.register(FormArgument)
-    def _(self, o: Argument | Coefficient) -> Expr:
+    @process.register
+    def _(self, o: FormArgument) -> Expr:
         """Represent 0-derivatives of a form argument on the reference element."""
         r = ReferenceValue(o)
         space = o.ufl_function_space()
@@ -70,7 +67,7 @@ class FunctionPullbackApplier(DAGTraverser):
         assert f.ufl_shape == o.ufl_shape
         return f
 
-    @process.register(Interpolate)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: Interpolate, operand: Expr) -> Expr:
         """Evaluate an interpolation on the reference cell of its target element."""

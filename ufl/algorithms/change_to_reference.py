@@ -9,8 +9,6 @@
 from functools import singledispatchmethod
 
 import ufl.classes
-from ufl.algorithms.apply_function_pullbacks import apply_function_pullbacks
-from ufl.algorithms.apply_geometry_lowering import apply_geometry_lowering
 from ufl.checks import is_cellwise_constant
 from ufl.classes import Grad, JacobianInverse, ReferenceGrad, ReferenceValue, Restricted
 from ufl.core.multiindex import indices
@@ -113,21 +111,24 @@ class ChangeToReferenceGrad(DAGTraverser):
     """Change to reference grad."""
 
     @singledispatchmethod
-    def process(self, o: ufl.classes.Expr) -> ufl.classes.Expr:
+    def process(
+        self, o: ufl.classes.Expr | ufl.classes.BaseForm
+    ) -> ufl.classes.Expr | ufl.classes.BaseForm:
         """Process ``o``."""
         return super().process(o)
 
-    @process.register(ufl.classes.Expr)
-    @process.register(ufl.classes.BaseForm)
-    def _(self, o: ufl.classes.Expr) -> ufl.classes.Expr:
+    @process.register
+    def _(
+        self, o: ufl.classes.Expr | ufl.classes.BaseForm
+    ) -> ufl.classes.Expr | ufl.classes.BaseForm:
         return self.reuse_if_untouched(o)
 
-    @process.register(ufl.classes.Terminal)
+    @process.register
     def _(self, o: ufl.classes.Terminal) -> ufl.classes.Terminal:
         """Apply to terminal."""
         return o
 
-    @process.register(ufl.classes.Grad)
+    @process.register
     def _(self, o: ufl.classes.Grad) -> ufl.classes.Expr:
         """Apply to grad."""
         # Peel off the Grads and count them, and get restriction if
@@ -147,7 +148,7 @@ class ChangeToReferenceGrad(DAGTraverser):
                 rv = True
                 (current,) = current.ufl_operands
             else:
-                raise ValueError(f"Invalid type {current._ufl_class_.__name__}")
+                raise ValueError(f"Invalid type {type(current).__name__}")
         f = current
         if rv:
             assert isinstance(current, ufl.classes.FormArgument | ufl.classes.Interpolate)
@@ -211,12 +212,12 @@ class ChangeToReferenceGrad(DAGTraverser):
 
         return jinv_lgrad_f
 
-    @process.register(ufl.classes.ReferenceGrad)
+    @process.register
     def _(self, o: ufl.classes.ReferenceGrad) -> ufl.classes.Expr:
         """Apply to reference_grad."""
         raise ValueError("Not expecting reference grad while applying change to reference grad.")
 
-    @process.register(ufl.classes.CoefficientDerivative)
+    @process.register
     def _(self, o: ufl.classes.CoefficientDerivative) -> ufl.classes.Expr:
         """Apply to coefficient_derivative."""
         raise ValueError(
@@ -235,20 +236,3 @@ def change_to_reference_grad(e):
     """
     mf = ChangeToReferenceGrad()
     return mf(e)
-
-
-def change_integrand_geometry_representation(integrand, scale, integral_type):
-    """Change integrand geometry to the right representations."""
-    integrand = apply_function_pullbacks(integrand)
-
-    integrand = change_to_reference_grad(integrand)
-
-    integrand = integrand * scale
-
-    if integral_type == "quadrature":
-        physical_coordinates_known = True
-    else:
-        physical_coordinates_known = False
-    integrand = apply_geometry_lowering(integrand, physical_coordinates_known)
-
-    return integrand

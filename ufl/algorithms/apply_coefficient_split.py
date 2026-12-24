@@ -93,7 +93,7 @@ class CoefficientSplitter(DAGTraverser):
         """
         return super().process(o)
 
-    @process.register(Expr)
+    @process.register
     def _(
         self,
         o: Expr,
@@ -109,7 +109,7 @@ class CoefficientSplitter(DAGTraverser):
             restricted=restricted,
         )
 
-    @process.register(ReferenceValue)
+    @process.register
     def _(
         self,
         o: ReferenceValue,
@@ -129,7 +129,7 @@ class CoefficientSplitter(DAGTraverser):
             restricted=restricted,
         )
 
-    @process.register(ReferenceGrad)
+    @process.register
     def _(
         self,
         o: ReferenceGrad,
@@ -147,7 +147,7 @@ class CoefficientSplitter(DAGTraverser):
             restricted=restricted,
         )
 
-    @process.register(Restricted)
+    @process.register
     def _(
         self,
         o: Restricted,
@@ -167,7 +167,7 @@ class CoefficientSplitter(DAGTraverser):
             restricted=o._side,
         )
 
-    @process.register(Interpolate)
+    @process.register
     def _(
         self,
         o: Interpolate,
@@ -186,7 +186,7 @@ class CoefficientSplitter(DAGTraverser):
             restricted=restricted,
         )
 
-    @process.register(Terminal)
+    @process.register
     def _(
         self,
         o: Terminal,
@@ -202,7 +202,7 @@ class CoefficientSplitter(DAGTraverser):
             restricted=restricted,
         )
 
-    @process.register(Coefficient)
+    @process.register
     def _(
         self,
         o: Coefficient,

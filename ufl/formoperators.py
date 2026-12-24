@@ -351,13 +351,12 @@ def _handle_derivative_arguments(form, coefficient, argument):
             arguments = tuple(argument)
         else:
             n = len(coefficients)
-            if n == 1:
+            if n == 1 and not isinstance(coefficient, ListTensor):
                 arguments = (argument,)
+            elif all(c.ufl_shape == () for c in coefficients) and np.prod(argument.ufl_shape) == n:
+                arguments = tuple(argument[i] for i in np.ndindex(argument.ufl_shape))
             else:
-                if argument.ufl_shape == (n,):
-                    arguments = tuple(argument[i] for i in range(n))
-                else:
-                    arguments = split(argument)
+                arguments = split(argument)
 
     # Build mapping from coefficient to argument
     m = {}
