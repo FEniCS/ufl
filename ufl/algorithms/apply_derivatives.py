@@ -11,6 +11,7 @@ from __future__ import annotations
 import warnings
 from functools import singledispatchmethod
 from math import pi
+from typing import Any
 
 import numpy as np
 
@@ -1994,6 +1995,13 @@ class DerivativeRuleDispatcher(DAGTraverser):
         self._gateaux_preserve_types = tuple(
             cls for cls in preserve_types if issubclass(cls, CompoundDerivative)
         )
+        # Spatial and variable derivatives and base form operators need their
+        # operands fully expanded, even when outer coefficient derivatives are kept.
+        self._expand_inner = None
+        if CoefficientDerivative in preserve_types:
+            self._expand_inner = DerivativeRuleDispatcher(
+                preserve_types=tuple(t for t in preserve_types if t is not CoefficientDerivative)
+            )
         # Create DAGTraverser caches.
         self._dag_traverser_cache: dict[
             tuple[type, Expr | BaseForm]
@@ -2001,6 +2009,24 @@ class DerivativeRuleDispatcher(DAGTraverser):
             | tuple[type, Expr | BaseForm, Expr | BaseForm, Expr | BaseForm, Expr | BaseForm],
             DAGTraverser,
         ] = {}
+
+    def __call__(self, node: Expr | BaseForm, **kwargs: Any) -> Expr | BaseForm:
+        """Preserve only outer coefficient derivatives during degree estimation."""
+        if self._expand_inner is None or not isinstance(node, Derivative | BaseFormOperator):
+            return super().__call__(node, **kwargs)
+        if type(node) not in (CoefficientDerivative, CoordinateDerivative):
+            return self._expand_inner(node, **kwargs)
+
+        result = super().__call__(node, **kwargs)
+        if type(result) is CoefficientDerivative:
+            # Coordinate derivatives must be outermost when grouping integrals.
+            f, *direction = result.ufl_operands
+            if isinstance(f, CoordinateDerivative):
+                g, *coordinate_direction = f.ufl_operands
+                return CoordinateDerivative(
+                    self(CoefficientDerivative(g, *direction)), *coordinate_direction
+                )
+        return result
 
     @singledispatchmethod
     def process(self, o: Expr | BaseForm) -> Expr | BaseForm:
@@ -2071,10 +2097,10 @@ class DerivativeRuleDispatcher(DAGTraverser):
         expressed with grads, which the variable rules differentiate.
         """
         f, op = o.ufl_operands
-        f = self(apply_algebra_lowering(f))
+        lowered = self(apply_algebra_lowering(f))
         key = (VariableRuleset, op)
         dag_traverser = self._dag_traverser_cache.setdefault(key, VariableRuleset(op))
-        return dag_traverser(f)
+        return dag_traverser(lowered)
 
     @process.register
     @DAGTraverser.postorder_only_children([0])
@@ -2133,27 +2159,23 @@ class DerivativeRuleDispatcher(DAGTraverser):
         return op
 
 
-def _apply_derivative_rules(
-    rules: DerivativeRuleDispatcher, expression: Expr | BaseForm
-) -> Expr | BaseForm:
-    """Apply derivative rules, and keep the arguments of a form that vanishes."""
+def apply_derivatives(expression, *, preserve_types=()):
+    """Apply derivatives to an expression.
+
+    Args:
+        expression: A Form, an Expr or a BaseFormOperator to be differentiated
+        preserve_types: Operators to preserve while expanding derivatives in their operands.
+
+    Returns:
+        A differentiated expression
+    """
+    rules = DerivativeRuleDispatcher(preserve_types=preserve_types)
+    # Keep the arguments of a form that vanishes.
     dexpression = map_integrands(rules, expression)
     if isinstance(expression, BaseForm) and not expression.empty():
         if isinstance(dexpression, Form) and dexpression.empty():
             return ZeroBaseForm(expression.arguments())
     return dexpression
-
-
-def apply_derivatives(expression):
-    """Apply derivatives to an expression.
-
-    Args:
-        expression: A Form, an Expr or a BaseFormOperator to be differentiated
-
-    Returns:
-        A differentiated expression
-    """
-    return _apply_derivative_rules(DerivativeRuleDispatcher(), expression)
 
 
 class CoordinateDerivativeRuleset(GenericDerivativeRuleset):
@@ -2408,6 +2430,4 @@ def apply_coefficient_derivatives(expression: Expr | BaseForm) -> Expr | BaseFor
     preserve_types = tuple(
         cls for cls in classes if preserve(cls) and not any(issubclass(e, cls) for e in expanded)
     )
-    return _apply_derivative_rules(
-        DerivativeRuleDispatcher(preserve_types=preserve_types), expression
-    )
+    return apply_derivatives(expression, preserve_types=preserve_types)

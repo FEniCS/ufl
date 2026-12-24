@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import numbers
 from collections import defaultdict
+from collections.abc import Iterable
 from typing import TYPE_CHECKING, Any, Literal
 
 if TYPE_CHECKING:
@@ -436,11 +437,23 @@ def group_form_integrals(form, domains, do_append_everywhere_integrals=True):
                             integral = attach_coordinate_derivatives(integral, samecd_integrals[0])
                             integrals.append(integral)
 
-    # Group integrals by common integrand
-    # u.dx(0)*dx(1) + u.dx(0)*dx(2) -> u.dx(0)*dx((1,2))
-    # to avoid duplicate kernels generated after geometry lowering
-    unique_integrals = defaultdict(tuple)
-    metadata_table = defaultdict(dict)
+    return merge_integrals_with_same_integrand(integrals)
+
+
+def merge_integrals_with_same_integrand(integrals: Iterable[Integral]) -> Form:
+    """Merge integrals that differ only in their subdomains.
+
+    For example, u.dx(0)*dx(1) + u.dx(0)*dx(2) -> u.dx(0)*dx((1,2)).
+    This avoids duplicate kernels.
+
+    Args:
+        integrals: The integrals to merge.
+
+    Returns:
+        A Form in which every subdomain_id is a tuple.
+    """
+    unique_integrals: dict[tuple[Any, ...], tuple[Any, ...]] = defaultdict(tuple)
+    metadata_table: dict[tuple[Any, ...], dict[str, Any]] = defaultdict(dict)
     for integral in integrals:
         integral_type = integral.integral_type()
         ufl_domain = integral.ufl_domain()
@@ -458,7 +471,9 @@ def group_form_integrals(form, domains, do_append_everywhere_integrals=True):
             subdomain_data,
             extra_domain_integral_type_tuple,
         )
-        unique_integrals[key] += (subdomain_id,)
+        unique_integrals[key] += (
+            subdomain_id if isinstance(subdomain_id, tuple) else (subdomain_id,)
+        )
         metadata_table[key] = metadata
 
     grouped_integrals = []

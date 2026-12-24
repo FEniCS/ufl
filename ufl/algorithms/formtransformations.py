@@ -19,7 +19,7 @@ from ufl.algorithms.formsplitter import extract_blocks
 
 # Other algorithms:
 from ufl.algorithms.map_integrands import map_integrands
-from ufl.algorithms.replace import replace
+from ufl.algorithms.replace import replace, replace_arguments
 from ufl.classes import (
     Argument,
     CellAvg,
@@ -477,7 +477,7 @@ def compute_form_action(form, coefficient):
         coefficient = Coefficient(fs)
     elif coefficient.ufl_function_space() != fs:
         logger.debug("Computing action of form on a coefficient in a different function space.")
-    return replace(form, {u: coefficient})
+    return replace_arguments(form, {u: coefficient})
 
 
 def compute_energy_norm(form, coefficient):
@@ -586,7 +586,7 @@ def compute_form_adjoint(
 
         validate_mapping(v, u, new_v, new_u, check_parts=True)
 
-        return map_integrands(Conj, replace(form, {v: new_v, u: new_u}))
+        return map_integrands(Conj, replace_arguments(form, {v: new_v, u: new_u}))
     else:
         form_blocked = extract_blocks(form, arity=2)
         # Apply mapping block-by-block and sum

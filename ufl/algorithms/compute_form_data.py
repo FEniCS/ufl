@@ -12,7 +12,10 @@ generation to preprocess/simplify a raw input form given by a user.
 from ufl.algorithms.apply_algebra_lowering import apply_algebra_lowering
 
 # These are the main symbolic processing steps:
-from ufl.algorithms.apply_derivatives import apply_coordinate_derivatives, apply_derivatives
+from ufl.algorithms.apply_derivatives import (
+    apply_coordinate_derivatives,
+    apply_derivatives,
+)
 from ufl.algorithms.apply_function_pullbacks import (
     apply_function_pullbacks,
 )
@@ -25,12 +28,13 @@ from ufl.algorithms.comparison_checker import do_comparison_check
 from ufl.algorithms.domain_analysis import (
     build_integral_data,
     group_form_integrals,
+    merge_integrals_with_same_integrand,
 )
 from ufl.algorithms.estimate_degrees import estimate_total_polynomial_degree
 from ufl.algorithms.formdata import FormData
 from ufl.algorithms.remove_complex_nodes import remove_complex_nodes
 from ufl.algorithms.remove_component_tensors import remove_component_tensors
-from ufl.classes import Form, Jacobian, JacobianDeterminant, JacobianInverse
+from ufl.classes import CoefficientDerivative, Form, Jacobian, JacobianDeterminant, JacobianInverse
 from ufl.coefficient import Coefficient
 
 
@@ -49,14 +53,18 @@ def attach_estimated_degrees(form):
     for integral in integrals:
         md = {}
         md.update(integral.metadata())
-        degree = estimate_total_polynomial_degree(integral.integrand())
+        degree = estimate_total_polynomial_degree(integral)
         md["estimated_polynomial_degree"] = degree
         new_integrals.append(integral.reconstruct(metadata=md))
     return Form(new_integrals)
 
 
 def preprocess_form(form, complex_mode):
-    """Preprocess a form."""
+    """Preprocess a form.
+
+    Coefficient and coordinate derivatives are left in the form, so that the degree of
+    the undifferentiated integrand can still be estimated.
+    """
     # Note: Default behaviour here will process form the way that is
     # currently expected by vanilla FFC
 
@@ -77,13 +85,46 @@ def preprocess_form(form, complex_mode):
     if not complex_mode:
         form = remove_complex_nodes(form)
 
-    # Apply differentiation before function pullbacks, because for
-    # example coefficient derivatives are more complicated to derive
-    # after coefficients are rewritten, and in particular for
-    # user-defined coefficient relations it just gets too messy
-    form = apply_derivatives(form)
+    # Spatial and variable derivatives are part of the integrand that the
+    # user wrote, and a form and its coefficient derivative share them.
+    form = apply_derivatives(form, preserve_types=(CoefficientDerivative,))
 
     return form
+
+
+def lower_geometry(expression, preserve_types=(), do_cancel_jacobian_products=False):
+    """Lower geometric quantities, and expand the derivatives that this produces.
+
+    Args:
+        expression: The Form or Expr to lower.
+        preserve_types: Geometric quantities to preserve.
+        do_cancel_jacobian_products: Cancel contractions of the Jacobian
+            with its inverse before the inverse is expanded.
+
+    Returns:
+        The lowered expression.
+    """
+    # Keep the Jacobian, its inverse, and its determinant as opaque
+    # terminals while derivatives are expanded, so that contractions
+    # of the Jacobian with its inverse can be cancelled out before the
+    # inverse is expanded into individual matrix entries.
+    opaque_types = set(preserve_types)
+    if do_cancel_jacobian_products:
+        opaque_types |= {Jacobian, JacobianInverse, JacobianDeterminant}
+
+    # Derivatives introduce new inverse Jacobians, which need a second pass
+    for _ in range(2):
+        expression = apply_geometry_lowering(expression, opaque_types)
+        expression = apply_derivatives(expression)
+
+    if do_cancel_jacobian_products:
+        # Component tensors hide the contractions
+        expression = remove_component_tensors(expression)
+        expression = cancel_jacobian_products(expression)
+        # Lower the Jacobian quantities that were preserved above
+        expression = apply_geometry_lowering(expression, set(preserve_types))
+        expression = apply_derivatives(expression)
+    return expression
 
 
 def compute_form_data(
@@ -158,9 +199,20 @@ def compute_form_data(
 
     # Estimate polynomial degree of integrands now, before applying
     # any pullbacks and geometric lowering.  Otherwise quad degrees
-    # blow up horrifically.
+    # blow up horrifically.  Coefficient derivatives are not expanded
+    # yet, so that a form and its derivative get the same degree.
     if do_estimate_degrees:
         form = attach_estimated_degrees(form)
+
+    # Apply coefficient derivatives before function pullbacks, because
+    # they are more complicated to derive after coefficients are
+    # rewritten, and in particular for user-defined coefficient
+    # relations it just gets too messy
+    form = apply_derivatives(form)
+
+    # Terms that vanish under differentiation can leave the same
+    # integrand on several subdomains
+    form = merge_integrals_with_same_integrand(form.integrals())
 
     if do_apply_function_pullbacks:
         # Rewrite coefficients and arguments in terms of their
@@ -176,47 +228,15 @@ def compute_form_data(
     if do_apply_integral_scaling:
         form = apply_integral_scaling(form)
 
-    # Keep the Jacobian, its inverse, and its determinant as opaque
-    # terminals while derivatives are expanded, so that contractions
-    # of the Jacobian with its inverse can be cancelled out before the
-    # inverse is expanded into individual matrix entries.
-    if do_cancel_jacobian_products:
-        lowering_preserve_types = set(preserve_geometry_types) | {
-            Jacobian,
-            JacobianInverse,
-            JacobianDeterminant,
-        }
-    else:
-        lowering_preserve_types = set(preserve_geometry_types)
-
     # Lower abstractions for geometric quantities into a smaller set
     # of quantities, allowing the form compiler to deal with a smaller
     # set of types and treating geometric quantities like any other
     # expressions w.r.t. loop-invariant code motion etc.
     if do_apply_geometry_lowering:
-        form = apply_geometry_lowering(form, lowering_preserve_types)
-
-    # Apply differentiation again, because the algorithms above can
-    # generate new derivatives or rewrite expressions inside
-    # derivatives
-    if do_apply_function_pullbacks or do_apply_geometry_lowering:
+        form = lower_geometry(form, preserve_geometry_types, do_cancel_jacobian_products)
+    elif do_apply_function_pullbacks:
+        # Pullbacks can rewrite expressions inside derivatives
         form = apply_derivatives(form)
-
-        # Neverending story: apply_derivatives introduces new Jinvs,
-        # which needs more geometry lowering
-        if do_apply_geometry_lowering:
-            form = apply_geometry_lowering(form, lowering_preserve_types)
-            # Lower derivatives that may have appeared
-            form = apply_derivatives(form)
-
-            if do_cancel_jacobian_products:
-                # Cancel contractions of the Jacobian with its inverse,
-                # which requires component tensors to be removed first
-                form = remove_component_tensors(form)
-                form = cancel_jacobian_products(form)
-                # Lower the Jacobian quantities that were preserved above
-                form = apply_geometry_lowering(form, preserve_geometry_types)
-                form = apply_derivatives(form)
 
     form = apply_coordinate_derivatives(form)
 
