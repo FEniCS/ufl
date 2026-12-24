@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from ufl.integral import Integral
 
 from ufl.cell import AbstractCell, CellSequence
-from ufl.core.ufl_id import UFLIdMixin, attach_ufl_id
+from ufl.core.ufl_id import attach_ufl_id
 from ufl.core.ufl_type import UFLObject
 from ufl.corealg.traversal import traverse_unique_terminals
 from ufl.sobolevspace import H1
@@ -124,8 +124,17 @@ class AbstractDomain:
 
 
 @attach_ufl_id
-class Mesh(UFLIdMixin, AbstractDomain, UFLObject):
+class Mesh(AbstractDomain, UFLObject):
     """Symbolic representation of a mesh."""
+
+    if TYPE_CHECKING:
+        # Declared for type checking only: attach_ufl_id provides these.
+
+        def ufl_id(self) -> int:
+            """Return the ufl_id of this object."""
+
+        def _init_ufl_id(self, ufl_id: int | None) -> int:
+            """Initialize new ufl_id for the object under construction."""
 
     def __init__(self, coordinate_element, ufl_id=None, cargo=None):
         """Initialise."""
@@ -294,8 +303,17 @@ class MeshSequence(AbstractDomain, UFLObject):
 
 
 @attach_ufl_id
-class MeshView(UFLIdMixin, AbstractDomain, UFLObject):
+class MeshView(AbstractDomain, UFLObject):
     """Symbolic representation of a mesh."""
+
+    if TYPE_CHECKING:
+        # Declared for type checking only: attach_ufl_id provides these.
+
+        def ufl_id(self) -> int:
+            """Return the ufl_id of this object."""
+
+        def _init_ufl_id(self, ufl_id: int | None) -> int:
+            """Initialize new ufl_id for the object under construction."""
 
     def __init__(self, mesh, topological_dimension, ufl_id=None):
         """Initialise."""

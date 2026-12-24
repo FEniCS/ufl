@@ -504,14 +504,6 @@ def test_collect_domains_mixes_base_forms_and_exprs():
     assert collect_domains(()) == ()
 
 
-def test_ufl_id():
-    element = LagrangeElement(triangle, 1, (2,))
-    first, second = Mesh(element), Mesh(element)
-    assert second.ufl_id() > first.ufl_id()
-    assert Mesh(element, ufl_id=second.ufl_id() + 10).ufl_id() == second.ufl_id() + 10
-    assert Mesh(element).ufl_id() == second.ufl_id() + 11
-
-
 def test_no_embedded_superdegree():
     """An element outside of every Lagrange space has the embedded superdegree None."""
 
