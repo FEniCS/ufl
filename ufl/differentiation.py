@@ -6,8 +6,6 @@
 #
 # SPDX-License-Identifier:    LGPL-3.0-or-later
 
-from numbers import Number
-
 from ufl.argument import Argument, Coargument
 from ufl.checks import is_cellwise_constant
 from ufl.coefficient import Coefficient
@@ -17,7 +15,7 @@ from ufl.core.expr import Expr
 from ufl.core.operator import Operator
 from ufl.core.terminal import Terminal
 from ufl.core.ufl_type import ufl_type
-from ufl.domain import collect_domains, extract_unique_domain, find_geometric_dimension
+from ufl.domain import collect_domains, find_geometric_dimension, require_unique_domain
 from ufl.exprcontainers import ExprList, ExprMapping
 from ufl.exprequals import expr_equals
 from ufl.form import BaseForm
@@ -252,8 +250,6 @@ class BaseFormOperatorDerivative(BaseFormOperator, BaseFormDerivative):
 
     def __eq__(self, other):
         """Check for equality using the derivative operands."""
-        if isinstance(other, Number):
-            return BaseFormOperator.__eq__(self, other)
         if type(other) is not type(self):
             return False
         return self is other or self.ufl_operands == other.ufl_operands
@@ -398,7 +394,7 @@ class ReferenceGrad(CompoundDerivative):
         # Return zero if expression is trivially constant
         if is_cellwise_constant(f):
             # TODO: Use max topological dimension if there are multiple topological dimensions.
-            dim = extract_unique_domain(f, expand_mesh_sequence=False).topological_dimension
+            dim = require_unique_domain(f, expand_mesh_sequence=False).topological_dimension
             return Zero(f.ufl_shape + (dim,), f.ufl_free_indices, f.ufl_index_dimensions)
         return CompoundDerivative.__new__(cls)
 
@@ -406,7 +402,7 @@ class ReferenceGrad(CompoundDerivative):
         """Initalise."""
         CompoundDerivative.__init__(self, (f,))
         # TODO: Use max topological dimension if there are multiple topological dimensions.
-        self._dim = extract_unique_domain(f, expand_mesh_sequence=False).topological_dimension
+        self._dim = require_unique_domain(f, expand_mesh_sequence=False).topological_dimension
 
     def _ufl_expr_reconstruct_(self, op):
         """Return a new object of the same type with new operands."""
