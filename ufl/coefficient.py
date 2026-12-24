@@ -16,7 +16,7 @@ from ufl.core.terminal import FormArgument
 from ufl.core.ufl_type import UFLType, ufl_type
 from ufl.duals import is_dual, is_primal
 from ufl.form import BaseForm
-from ufl.functionspace import AbstractFunctionSpace, MixedFunctionSpace
+from ufl.functionspace import BaseFunctionSpace, MixedFunctionSpace
 from ufl.split_functions import split
 from ufl.utils.counted import Counted
 
@@ -39,8 +39,10 @@ class BaseCoefficient(UFLType, Counted):
         """Initalise."""
         Counted.__init__(self, count, Coefficient)
 
-        if not isinstance(function_space, AbstractFunctionSpace):
-            raise ValueError("Expecting a FunctionSpace.")
+        if not isinstance(function_space, BaseFunctionSpace):
+            raise ValueError(
+                "Expecting a FunctionSpace. For a MixedFunctionSpace, use Coefficients."
+            )
 
         self._ufl_function_space = function_space
         self._ufl_shape = function_space.value_shape
