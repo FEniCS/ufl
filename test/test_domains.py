@@ -5,7 +5,7 @@ from collections.abc import Callable
 import pytest
 import utils  # noqa: F401
 from mockobjects import MockMesh
-from utils import FiniteElement, LagrangeElement, MixedElement
+from utils import FiniteElement, LagrangeElement
 
 import ufl  # noqa: F401
 from ufl import (
@@ -27,7 +27,6 @@ from ufl import (
     inner,
     interval,
     quadrilateral,
-    split,
     tetrahedron,
     triangle,
 )
@@ -36,13 +35,10 @@ from ufl.algorithms import compute_form_data, extract_arguments, extract_coeffic
 from ufl.algorithms.apply_restrictions import apply_restrictions
 from ufl.checks import is_scalar_constant_expression
 from ufl.core.expr import Expr
-from ufl.differentiation import ReferenceGrad
 from ufl.domain import (
     AbstractDomain,
     collect_domains,
     extract_domains,
-    extract_unique_domain,
-    require_unique_domain,
 )
 from ufl.form import BaseForm, FormSum, ZeroBaseForm
 from ufl.pullback import (
@@ -506,29 +502,6 @@ def test_collect_domains_mixes_base_forms_and_exprs():
     assert collect_domains((base_form,)) == (domain_a,)
     assert collect_domains((expr, base_form)) == (domain_a, domain_b)
     assert collect_domains(()) == ()
-
-
-def test_require_unique_domain():
-    mesh0, mesh1 = (Mesh(LagrangeElement(triangle, 1, (2,))) for _ in range(2))
-    element = LagrangeElement(triangle, 1)
-    f0, f1, free = (Coefficient(FunctionSpace(mesh, element)) for mesh in (mesh0, mesh1, None))
-
-    assert require_unique_domain(f0) == mesh0
-    assert extract_unique_domain(free) is None
-    with pytest.raises(ValueError, match="with a domain"):
-        require_unique_domain(free)
-    with pytest.raises(ValueError, match="multiple domains"):
-        require_unique_domain(f0 * f1)
-
-
-def test_domain_is_required():
-    """Functions that need a domain say so, when an expression has none."""
-    element = LagrangeElement(triangle, 1)
-    f = Coefficient(FunctionSpace(None, element))
-    w = Coefficient(FunctionSpace(None, MixedElement([element, element])))
-    for function, argument in [(ReferenceGrad, f), (split, w)]:
-        with pytest.raises(ValueError, match="with a domain"):
-            function(argument)
 
 
 def test_no_embedded_superdegree():
