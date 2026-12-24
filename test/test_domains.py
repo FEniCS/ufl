@@ -35,7 +35,11 @@ from ufl.algorithms import compute_form_data, extract_arguments, extract_coeffic
 from ufl.algorithms.apply_restrictions import apply_restrictions
 from ufl.checks import is_scalar_constant_expression
 from ufl.core.expr import Expr
-from ufl.domain import AbstractDomain, collect_domains, extract_domains
+from ufl.domain import (
+    AbstractDomain,
+    collect_domains,
+    extract_domains,
+)
 from ufl.form import BaseForm, FormSum, ZeroBaseForm
 from ufl.pullback import (
     IdentityPullback,  # noqa: F401
