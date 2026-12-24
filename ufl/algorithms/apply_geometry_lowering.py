@@ -46,7 +46,7 @@ from ufl.compound_expressions import cross_expr, determinant_expr, inverse_expr
 from ufl.core.multiindex import Index, indices
 from ufl.core.ufl_type import registry
 from ufl.corealg.dag_traverser import DAGTraverser
-from ufl.domain import extract_unique_domain
+from ufl.domain import require_unique_domain
 from ufl.measure import custom_integral_types, point_integral_types
 from ufl.operators import conj, max_value, min_value, real, sqrt
 from ufl.tensors import as_tensor, as_vector
@@ -82,8 +82,7 @@ class GeometryLoweringApplier(DAGTraverser):
         """Apply to jacobian."""
         if self._preserve_types[o._ufl_typecode_]:
             return o
-        domain = extract_unique_domain(o)
-        assert domain is not None
+        domain = require_unique_domain(o)
         if not domain.ufl_coordinate_element().pullback.is_identity:
             raise ValueError("Piola mapped coordinates are not implemented.")
         # Note: No longer supporting domain.coordinates(), always
@@ -107,7 +106,7 @@ class GeometryLoweringApplier(DAGTraverser):
         if self._preserve_types[o._ufl_typecode_]:
             return o
 
-        domain = extract_unique_domain(o)
+        domain = require_unique_domain(o)
         J = self(Jacobian(domain))
         # TODO: This could in principle use
         # preserve_types[JacobianDeterminant] with minor refactoring:
@@ -120,8 +119,7 @@ class GeometryLoweringApplier(DAGTraverser):
         if self._preserve_types[o._ufl_typecode_]:
             return o
 
-        domain = extract_unique_domain(o)
-        assert domain is not None
+        domain = require_unique_domain(o)
         J = self(Jacobian(domain))
         detJ = determinant_expr(J)
 
@@ -139,7 +137,7 @@ class GeometryLoweringApplier(DAGTraverser):
         if self._preserve_types[o._ufl_typecode_]:
             return o
 
-        domain = extract_unique_domain(o)
+        domain = require_unique_domain(o)
         J = self(Jacobian(domain))
         RFJ = CellFacetJacobian(domain)
         i, j, k = indices(3)
@@ -151,7 +149,7 @@ class GeometryLoweringApplier(DAGTraverser):
         if self._preserve_types[o._ufl_typecode_]:
             return o
 
-        domain = extract_unique_domain(o)
+        domain = require_unique_domain(o)
         FJ = self(FacetJacobian(domain))
         # This could in principle use
         # preserve_types[JacobianDeterminant] with minor refactoring:
@@ -163,7 +161,7 @@ class GeometryLoweringApplier(DAGTraverser):
         if self._preserve_types[o._ufl_typecode_]:
             return o
 
-        domain = extract_unique_domain(o)
+        domain = require_unique_domain(o)
         FJ = self(FacetJacobian(domain))
         detFJ = determinant_expr(FJ)
 
@@ -182,7 +180,7 @@ class GeometryLoweringApplier(DAGTraverser):
         if self._preserve_types[o._ufl_typecode_]:
             return o
 
-        domain = extract_unique_domain(o)
+        domain = require_unique_domain(o)
         J = self(Jacobian(domain))
         REJ = CellRidgeJacobian(domain)
         i, j, k = indices(3)
@@ -194,7 +192,7 @@ class GeometryLoweringApplier(DAGTraverser):
         if self._preserve_types[o._ufl_typecode_]:
             return o
 
-        domain = extract_unique_domain(o)
+        domain = require_unique_domain(o)
         EJ = self(RidgeJacobian(domain))
         return inverse_expr(EJ)
 
@@ -204,7 +202,7 @@ class GeometryLoweringApplier(DAGTraverser):
         if self._preserve_types[o._ufl_typecode_]:
             return o
 
-        domain = extract_unique_domain(o)
+        domain = require_unique_domain(o)
         EJ = self(RidgeJacobian(domain))
         detEJ = determinant_expr(EJ)
         return detEJ
@@ -217,8 +215,7 @@ class GeometryLoweringApplier(DAGTraverser):
         """
         if self._preserve_types[o._ufl_typecode_]:
             return o
-        domain = extract_unique_domain(o)
-        assert domain is not None
+        domain = require_unique_domain(o)
         if not domain.ufl_coordinate_element().pullback.is_identity:
             raise ValueError("Piola mapped coordinates are not implemented.")
         # No longer supporting domain.coordinates(), always preserving
@@ -234,7 +231,7 @@ class GeometryLoweringApplier(DAGTraverser):
         if self._preserve_types[o._ufl_typecode_]:
             return o
 
-        domain = extract_unique_domain(o)
+        domain = require_unique_domain(o)
         K = self(JacobianInverse(domain))
         x = self(SpatialCoordinate(domain))
         x0 = CellOrigin(domain)
@@ -248,8 +245,7 @@ class GeometryLoweringApplier(DAGTraverser):
         if self._preserve_types[o._ufl_typecode_]:
             return o
 
-        domain = extract_unique_domain(o)
-        assert domain is not None
+        domain = require_unique_domain(o)
         if not domain.is_piecewise_linear_simplex_domain():
             # Don't lower for non-affine cells, instead leave it to
             # form compiler
@@ -266,8 +262,7 @@ class GeometryLoweringApplier(DAGTraverser):
         if self._preserve_types[o._ufl_typecode_]:
             return o
 
-        domain = extract_unique_domain(o)
-        assert domain is not None
+        domain = require_unique_domain(o)
         tdim = domain.topological_dimension
         if not domain.is_piecewise_linear_simplex_domain():
             # Don't lower for non-affine cells, instead leave it to
@@ -289,8 +284,7 @@ class GeometryLoweringApplier(DAGTraverser):
         if self._preserve_types[o._ufl_typecode_]:
             return o
 
-        domain = extract_unique_domain(o)
-        assert domain is not None
+        domain = require_unique_domain(o)
 
         if not domain.is_piecewise_linear_simplex_domain():
             raise ValueError("Circumradius only makes sense for affine simplex cells")
@@ -342,7 +336,7 @@ class GeometryLoweringApplier(DAGTraverser):
         if self._preserve_types[o._ufl_typecode_]:
             return o
 
-        domain = extract_unique_domain(o)
+        domain = require_unique_domain(o)
 
         if domain.ufl_coordinate_element().embedded_subdegree > 1:
             # Don't lower bendy cells, instead leave it to form compiler
@@ -367,8 +361,7 @@ class GeometryLoweringApplier(DAGTraverser):
         if self._preserve_types[o._ufl_typecode_]:
             return o
 
-        domain = extract_unique_domain(o)
-        assert domain is not None
+        domain = require_unique_domain(o)
 
         if domain.ufl_coordinate_element().embedded_subdegree > 1:
             # Don't lower bendy cells, instead leave it to form compiler
@@ -402,7 +395,7 @@ class GeometryLoweringApplier(DAGTraverser):
         if self._preserve_types[o._ufl_typecode_]:
             return o
 
-        domain = extract_unique_domain(o)
+        domain = require_unique_domain(o)
 
         if domain.ufl_cell().topological_dimension < 3:
             raise ValueError("Facet edge lengths only make sense for topological dimension >= 3.")
@@ -426,8 +419,7 @@ class GeometryLoweringApplier(DAGTraverser):
         if self._preserve_types[o._ufl_typecode_]:
             return o
 
-        domain = extract_unique_domain(o)
-        assert domain is not None
+        domain = require_unique_domain(o)
         gdim = domain.geometric_dimension
         tdim = domain.topological_dimension
 
@@ -460,8 +452,7 @@ class GeometryLoweringApplier(DAGTraverser):
         if self._preserve_types[o._ufl_typecode_]:
             return o
 
-        domain = extract_unique_domain(o)
-        assert domain is not None
+        domain = require_unique_domain(o)
         tdim = domain.topological_dimension
 
         if tdim == 1:
