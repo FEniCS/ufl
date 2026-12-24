@@ -16,8 +16,6 @@ This is to avoid circular dependencies between ``Expr`` and its subclasses.
 # Modified by Anders Logg, 2008
 # Modified by Massimiliano Leoni, 2016
 
-from typing import TYPE_CHECKING
-
 from ufl.core.compute_expr_hash import compute_expr_hash
 from ufl.core.ufl_type import UFLType, ufl_type
 
@@ -71,21 +69,24 @@ class Expr(UFLType):
 
     ufl_operands: tuple["Expr", ...]
 
-    if TYPE_CHECKING:
-        # Declared read-only for the type checker only; subclasses provide these
-        # as properties, class attributes or slots. A class that provides slots
-        # declares them again, since it assigns to them.
-        @property
-        def ufl_shape(self) -> tuple[int, ...]:
-            """The value shape of the expression."""
+    @property
+    def ufl_shape(self) -> tuple[int, ...]:
+        """The value shape of the expression."""
+        raise NotImplementedError(f"Missing implementation of ufl_shape in {type(self).__name__}.")
 
-        @property
-        def ufl_free_indices(self) -> tuple[int, ...]:
-            """The counts of the free indices of the expression."""
+    @property
+    def ufl_free_indices(self) -> tuple[int, ...]:
+        """The counts of the free indices of the expression."""
+        raise NotImplementedError(
+            f"Missing implementation of ufl_free_indices in {type(self).__name__}."
+        )
 
-        @property
-        def ufl_index_dimensions(self) -> tuple[int, ...]:
-            """The dimension of each free index of the expression."""
+    @property
+    def ufl_index_dimensions(self) -> tuple[int, ...]:
+        """The dimension of each free index of the expression."""
+        raise NotImplementedError(
+            f"Missing implementation of ufl_index_dimensions in {type(self).__name__}."
+        )
 
     _ufl_is_terminal_modifier_: bool = False
     _ufl_is_in_reference_frame_: bool = False

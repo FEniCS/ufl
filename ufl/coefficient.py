@@ -192,6 +192,11 @@ class Coefficient(FormArgument, BaseCoefficient):
 
         self._repr = f"Coefficient({self._ufl_function_space!r}, {self._count!r})"
 
+    @property
+    def ufl_shape(self) -> tuple[int, ...]:
+        """Return the associated UFL shape."""
+        return self._ufl_shape
+
     def ufl_domains(self) -> tuple[AbstractDomain, ...]:
         """Get the UFL domains."""
         return BaseCoefficient.ufl_domains(self)

@@ -6,8 +6,6 @@
 #
 # SPDX-License-Identifier:    LGPL-3.0-or-later
 
-from typing import TYPE_CHECKING
-
 from ufl.core.terminal import Terminal
 from ufl.core.ufl_type import ufl_type
 from ufl.domain import MeshSequence, as_domain
@@ -136,9 +134,10 @@ class GeometricQuantity(Terminal):
 
     # NB! Geometric quantities are scalar by default. Override if
     # needed.
-    if not TYPE_CHECKING:
-        # Declared as a read-only property on Expr for the type checker.
-        ufl_shape = ()
+    @property
+    def ufl_shape(self) -> tuple[int, ...]:
+        """Geometric quantities are scalar by default."""
+        return ()
 
     def _ufl_signature_data_(self, renumbering):
         """Signature data of geometric quantities depend on the domain numbering."""

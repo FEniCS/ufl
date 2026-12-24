@@ -196,6 +196,11 @@ class Argument(FormArgument, BaseArgument):
 
         self._repr = f"Argument({self._ufl_function_space!r}, {self._number!r}, {self._part!r})"
 
+    @property
+    def ufl_shape(self) -> tuple[int, ...]:
+        """Return the associated UFL shape."""
+        return self._ufl_shape
+
     def ufl_domains(self) -> tuple[AbstractDomain, ...]:
         """Return UFL domains."""
         return BaseArgument.ufl_domains(self)

@@ -14,7 +14,6 @@ ExternalOperator or Interpolate.
 # Modified by Nacime Bouziani, 2021-2022
 
 from collections import OrderedDict
-from typing import TYPE_CHECKING
 
 from ufl.argument import Argument, Coargument
 from ufl.constantvalue import as_ufl
@@ -188,10 +187,15 @@ class BaseFormOperator(Operator, BaseForm, Counted):
         self._domains = None
 
     # BaseFormOperators don't have free indices.
-    if not TYPE_CHECKING:
-        # Declared as read-only properties on Expr for the type checker.
-        ufl_free_indices = ()
-        ufl_index_dimensions = ()
+    @property
+    def ufl_free_indices(self) -> tuple[int, ...]:
+        """A base form operator has no free indices."""
+        return ()
+
+    @property
+    def ufl_index_dimensions(self) -> tuple[int, ...]:
+        """A base form operator has no free indices."""
+        return ()
 
     def argument_slots(self):
         """Returns a tuple of expressions containing argument and coefficient based expressions.

@@ -39,10 +39,16 @@ class Terminal(Expr):
         Expr.__init__(self)
 
     ufl_operands = ()
-    if not TYPE_CHECKING:
-        # Declared as read-only properties on Expr for the type checker.
-        ufl_free_indices = ()
-        ufl_index_dimensions = ()
+
+    @property
+    def ufl_free_indices(self) -> tuple[int, ...]:
+        """A terminal has no free indices, unless a subclass defines them."""
+        return ()
+
+    @property
+    def ufl_index_dimensions(self) -> tuple[int, ...]:
+        """A terminal has no free indices, unless a subclass defines them."""
+        return ()
 
     def ufl_domains(self):
         """Return tuple of domains related to this terminal object."""
