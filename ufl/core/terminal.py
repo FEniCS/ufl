@@ -92,7 +92,7 @@ class Terminal(Expr):
 
     def _evaluate_derivatives(self, x, mapping, component, index_values, derivatives):
         """Evaluate derivatives of the terminal in the given directions."""
-        return self.evaluate(x, mapping, component, index_values, derivatives)
+        return self.evaluate(x, mapping, component, index_values, derivatives=derivatives)
 
     def _ufl_signature_data_(self, renumbering):
         """Default signature data for of terminals just return the repr string."""

@@ -35,14 +35,12 @@ from ufl.conditional import (
     OrCondition,
 )
 from ufl.constantvalue import ComplexValue, RealValue, Zero, as_ufl, zero
-from ufl.core.multiindex import FixedIndex
 from ufl.core.terminal import FormArgument
 from ufl.differentiation import Curl, Div, Grad, NablaDiv, NablaGrad, VariableDerivative
-from ufl.domain import extract_domains, extract_unique_domain, require_unique_domain
+from ufl.domain import extract_domains, extract_unique_domain, find_geometric_dimension
 from ufl.form import Form
 from ufl.functionspace import FunctionSpace
 from ufl.geometry import FacetNormal, SpatialCoordinate
-from ufl.indexed import Indexed
 from ufl.mathfunctions import (
     Acos,
     Asin,
@@ -78,7 +76,7 @@ from ufl.tensoralgebra import (
     Trace,
     Transposed,
 )
-from ufl.tensors import ListTensor, as_matrix, as_tensor, as_vector
+from ufl.tensors import as_matrix, as_tensor, as_vector
 from ufl.variable import Variable
 
 # --- Basic operators ---
@@ -736,58 +734,45 @@ def bessel_K(nu, f):
 # --- Special function for exterior_derivative
 
 
-def _covering_element(domain, element, begin, size):
-    """Return the smallest sub element that covers ``size`` value components from ``begin``."""
-    if FunctionSpace(domain, element).value_size != size:
-        for d, e in zip(domain.iterable_like(element), element.sub_elements):
-            sub_size = FunctionSpace(d, e).value_size
-            if 0 <= begin and begin + size <= sub_size:
-                return _covering_element(d, e, begin, size)
-            begin -= sub_size
-    return element
+def _smallest_sub_space(f):
+    """Return the smallest sub space of a function space that holds ``f``.
 
-
-def _extract_piece_element(f):
-    """Return the finite element of a function, or of a piece of a mixed function.
-
-    A piece is a component ``w[i]`` or a tensor of consecutive components of ``w``, as
-    ``split`` returns.
+    ``f`` consists of consecutive components of a function ``w`` in ``V = V_1 x ... x V_n``.
+    The factors are the spaces ``V_i`` of the sub-elements, their own factors, and ``V`` itself.
     """
-    from ufl.core.base_form_operator import BaseFormOperator  # Avoid cyclic import
+    from ufl.algorithms.analysis import extract_component_element_and_domain, extract_type
 
-    error = ValueError(f"Unable to determine element from {f}")
-    if not isinstance(f, Indexed | ListTensor):
-        try:
-            return f.ufl_element()
-        except Exception:
-            raise error
+    (w,) = extract_type(f, FormArgument)
+    f_components = [f[i] for i in np.ndindex(f.ufl_shape)]
+    w_components = [w[i] for i in np.ndindex(w.ufl_shape)]
+    begin, size = w_components.index(f_components[0]), len(f_components)
+    if w_components[begin : begin + size] != f_components:
+        raise ValueError(f"Expecting consecutive components of {w}, not {f}.")
 
-    # Find the function w and the range of its components that make up the piece
+    V = w.ufl_function_space()
+    element, domain = extract_component_element_and_domain(
+        V.ufl_element(), V.ufl_domain(), begin, size
+    )
+    return FunctionSpace(domain, element)
+
+
+def _sobolev_space(f):
+    """Return the Sobolev space of ``f``, which tells the kind of differential form ``f`` is."""
     components = [f[i] for i in np.ndindex(f.ufl_shape)]
-    if not all(isinstance(c, Indexed) for c in components):
-        raise error
-    w, indices = components[0].ufl_operands
-    if not isinstance(w, FormArgument | BaseFormOperator):
-        raise error
-    if len(indices) > 1:
-        raise NotImplementedError("Components of a tensor-valued function are not supported.")
-    if not isinstance(indices[0], FixedIndex):
-        raise error
-    begin, size = int(indices[0]), len(components)
-    for i, c in enumerate(components, begin):
-        if c.ufl_operands[0] != w or c.ufl_operands[1].indices() != (FixedIndex(i),):
-            raise error
 
-    domain = require_unique_domain(w, expand_mesh_sequence=False)
-    element = _covering_element(domain, w.ufl_element(), begin, size)
-    if FunctionSpace(domain, element).value_size != size:
-        # Only a part of the element, so the derivative must act on each component
-        space = element.sobolev_space
-        if space not in (sobolevspace.L2, sobolevspace.H1, sobolevspace.H2) or any(
-            e.sobolev_space != space for e in element.sub_elements
-        ):
-            raise error
-    return element
+    # 0-forms (H1, H2) and n-forms (L2) are scalar: each component of f is a form of its own
+    spaces = {_smallest_sub_space(c).ufl_element().sobolev_space for c in components}
+    if spaces == {sobolevspace.L2} or spaces <= {sobolevspace.H1, sobolevspace.H2}:
+        return spaces.pop()
+
+    # All other forms are vector-valued: f has to be a whole factor holding forms of one kind.
+    # The last axis is that of the form, so a tensor-valued f holds one form in each row.
+    V = _smallest_sub_space(f)
+    if V.value_size != len(components):
+        raise ValueError(f"Expecting all components of a function in {V}.")
+    if len(spaces) > 1 or V.value_shape[-1:] != (find_geometric_dimension(f),):
+        raise ValueError(f"Expecting differential forms of one kind, not {f}.")
+    return V.ufl_element().sobolev_space
 
 
 def exterior_derivative(f):
@@ -803,9 +788,12 @@ def exterior_derivative(f):
     An integral of this result must use a measure that has a domain,
     such as dx(mesh), or it must be added to other terms before integration.
     """
-    element = _extract_piece_element(f)
-    gdim = require_unique_domain(f).geometric_dimension
-    space = element.sobolev_space
+    try:
+        space = _sobolev_space(f)
+    except ValueError as e:
+        raise ValueError(f"Unable to determine element from {f}") from e
+
+    gdim = find_geometric_dimension(f)
 
     if space == sobolevspace.L2:
         return zero(f.ufl_shape)
@@ -822,4 +810,4 @@ def exterior_derivative(f):
     elif space == sobolevspace.HDiv or space == sobolevspace.H1Div:
         return div(f)
     else:
-        raise ValueError(f"Unable to determine exterior_derivative for element '{element!r}'")
+        raise ValueError(f"Unable to determine exterior_derivative for Sobolev space {space}")

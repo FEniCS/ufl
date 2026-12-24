@@ -15,13 +15,14 @@ classes (functions), including TestFunction and TrialFunction.
 # Modified by Ignacia Fierro-Piccardo 2023.
 
 import numbers
+from typing import cast
 
 from ufl.core.terminal import FormArgument
 from ufl.core.ufl_type import ufl_type
 from ufl.domain import AbstractDomain
 from ufl.duals import is_dual, is_primal
 from ufl.form import BaseForm
-from ufl.functionspace import BaseFunctionSpace, MixedFunctionSpace
+from ufl.functionspace import AbstractFunctionSpace, BaseFunctionSpace, MixedFunctionSpace
 from ufl.split_functions import split
 
 # Export list for ufl.classes (TODO: not actually classes: drop? these are in ufl.*)
@@ -45,11 +46,15 @@ class BaseArgument:
 
     def __init__(self, function_space, number, part=None):
         """Initialise."""
-        if not isinstance(function_space, BaseFunctionSpace):
+        if not isinstance(function_space, AbstractFunctionSpace):
+            raise ValueError("Expecting a FunctionSpace.")
+        if type(function_space) is MixedFunctionSpace:
             raise ValueError(
                 "Expecting a FunctionSpace. "
                 "For a MixedFunctionSpace, use TestFunctions/TrialFunctions."
             )
+        # A subclass of MixedFunctionSpace is accepted, if it defines a value shape.
+        function_space = cast("BaseFunctionSpace", function_space)
 
         # Subclasses provide the slots, since BaseArgument is a mixin without any.
         self._ufl_function_space = function_space  # type: ignore[misc]

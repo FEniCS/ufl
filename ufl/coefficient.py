@@ -11,13 +11,15 @@
 # Modified by Cecile Daversin-Catty, 2018.
 # Modified by Ignacia Fierro-Piccardo 2023.
 
+from typing import cast
+
 from ufl.argument import Argument
 from ufl.core.terminal import FormArgument
 from ufl.core.ufl_type import UFLType, ufl_type
 from ufl.domain import AbstractDomain
 from ufl.duals import is_dual, is_primal
 from ufl.form import BaseForm
-from ufl.functionspace import BaseFunctionSpace, MixedFunctionSpace
+from ufl.functionspace import AbstractFunctionSpace, BaseFunctionSpace, MixedFunctionSpace
 from ufl.split_functions import split
 from ufl.utils.counted import Counted
 
@@ -40,10 +42,14 @@ class BaseCoefficient(UFLType, Counted):
         """Initalise."""
         Counted.__init__(self, count, Coefficient)
 
-        if not isinstance(function_space, BaseFunctionSpace):
+        if not isinstance(function_space, AbstractFunctionSpace):
+            raise ValueError("Expecting a FunctionSpace.")
+        if type(function_space) is MixedFunctionSpace:
             raise ValueError(
                 "Expecting a FunctionSpace. For a MixedFunctionSpace, use Coefficients."
             )
+        # A subclass of MixedFunctionSpace is accepted, if it defines a value shape.
+        function_space = cast("BaseFunctionSpace", function_space)
 
         # Subclasses provide the slots, since BaseCoefficient is a mixin without any.
         self._ufl_function_space = function_space  # type: ignore[misc]
