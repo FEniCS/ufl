@@ -309,7 +309,7 @@ class FormData:
                 # Need the following if block in case not all participating domains
                 # have been included in the Measure (backwards compat).
                 if all(
-                    not integral_type.startswith("interior_facet")
+                    default_restriction_map[integral_type] is None
                     for _, integral_type in itg_data.domain_integral_type_map.items()
                 ):
                     continue

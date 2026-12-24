@@ -21,18 +21,8 @@ from ufl.algorithms.map_integrands import map_integrands
 from ufl.corealg.dag_traverser import DAGTraverser
 from ufl.domain import AbstractDomain, Mesh, extract_unique_domain
 from ufl.integral import Integral
+from ufl.measure import default_restriction_map as default_restriction_map
 from ufl.sobolevspace import H1
-
-default_restriction_map = {
-    "cell": None,
-    "exterior_facet": None,
-    "exterior_facet_top": None,
-    "exterior_facet_bottom": None,
-    "exterior_facet_vert": None,
-    "interior_facet": "+",
-    "interior_facet_horiz": "+",
-    "interior_facet_vert": "+",
-}
 
 
 class RestrictionPropagator(DAGTraverser):

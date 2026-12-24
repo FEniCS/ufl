@@ -218,3 +218,58 @@ def test_list_subdomain_ids_are_copied():
 def test_invalid_list_subdomain_ids(ids):
     with pytest.raises(ValueError, match="Invalid subdomain_id"):
         Measure("dx", subdomain_id=ids)
+
+
+def test_register_integral_type_default_restriction():
+    from ufl.algorithms import compute_form_data
+    from ufl.algorithms.apply_restrictions import (
+        default_restriction_map as apply_default_restriction_map,
+    )
+    from ufl.measure import (
+        default_restriction_map,
+        integral_type_to_measure_name,
+        measure_name_to_integral_type,
+        register_integral_type,
+    )
+
+    assert apply_default_restriction_map is default_restriction_map
+
+    # Register custom types and clean up afterwards to avoid leaking global state.
+    added = [
+        ("interior_facet_custom_test", "dS_ct", None, "+"),
+        ("custom_restricted_test", "dCR_test", "+", "+"),
+        ("custom_unrestricted_test", "dCU_test", None, None),
+    ]
+    try:
+        register_integral_type("interior_facet_custom_test", "dS_ct")
+        register_integral_type("custom_restricted_test", "dCR_test", default_restriction="+")
+        register_integral_type("custom_unrestricted_test", "dCU_test", default_restriction=None)
+
+        for itype, mname, _, expected in added:
+            assert default_restriction_map[itype] == expected
+            assert integral_type_to_measure_name[itype] == mname
+
+        # Re-registering with the same restriction is allowed; conflicting raises.
+        register_integral_type("custom_restricted_test", "dCR_test", default_restriction="+")
+        with pytest.raises(ValueError, match="different default restriction"):
+            register_integral_type("custom_restricted_test", "dCR_test", default_restriction="-")
+        with pytest.raises(ValueError, match="Invalid default_restriction"):
+            register_integral_type(
+                "bad_restriction_test", "dBR_test", default_restriction="invalid"
+            )
+        assert "bad_restriction_test" not in integral_type_to_measure_name
+
+        # Verify compute_form_data works on both custom interior_facet and explicit '+' types.
+        domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+        V = FunctionSpace(domain, LagrangeElement(triangle, 1))
+        u = Coefficient(V)
+        for mname in ("dS_ct", "dCR_test"):
+            fd = compute_form_data(
+                u("+") * Measure(mname, domain=domain), do_apply_restrictions=True
+            )
+            assert len(fd.integral_data) == 1
+    finally:
+        for itype, mname, _, _ in added:
+            integral_type_to_measure_name.pop(itype, None)
+            measure_name_to_integral_type.pop(mname, None)
+            default_restriction_map.pop(itype, None)
