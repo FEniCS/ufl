@@ -4,7 +4,9 @@ import pytest
 from utils import LagrangeElement
 
 from ufl import (
+    CellVolume,
     Coefficient,
+    Constant,
     FunctionSpace,
     Mesh,
     SpatialCoordinate,
@@ -204,17 +206,31 @@ def test_comparison_checker(self):
     assert do_comparison_check(g) == min_value(real(sin(pow(u, 3))), real(cos(abs(v))))
 
 
-@pytest.mark.filterwarnings("error")
-def test_comparison_checker_coefficient_exponent():
-    """A power with a coefficient in its exponent is complex, and is not evaluated."""
+def test_comparison_checker_exponent_without_value(recwarn):
+    """A power with an exponent that has no value is complex, and is not evaluated."""
     domain = Mesh(LagrangeElement(triangle, 1, (2,)))
     f = Coefficient(FunctionSpace(domain, LagrangeElement(triangle, 1)))
+    c = Constant(domain)
 
-    for exponent in (f, sin(f), f + 1):
+    for exponent in (f, sin(f), f + 1, c, c + 1, CellVolume(domain)):
         power = as_ufl(2) ** exponent
         assert do_comparison_check(power) == power
         with pytest.raises(ComplexComparisonError):
             do_comparison_check(conditional(gt(power, 1), 1, 0))
+    # Evaluating the exponent would warn "Couldn't map"
+    assert not recwarn.list
+
+
+def test_comparison_checker_exponent_with_own_conversion():
+    """A power with an integer exponent from a terminal's own conversion is real."""
+
+    class IntegerConstant(Constant):
+        def __float__(self):
+            return 2.0
+
+    power = as_ufl(2) ** IntegerConstant(Mesh(LagrangeElement(triangle, 1, (2,))))
+    # Raises ComplexComparisonError if the power is complex
+    do_comparison_check(conditional(gt(power, 1), 1, 0))
 
 
 def test_comparison_checker_real_matrix_after_lowering(self):

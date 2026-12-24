@@ -4,16 +4,15 @@ from functools import singledispatchmethod
 from typing import Any
 
 from ufl.algebra import Abs, Imag, Power, Real
-from ufl.algorithms.analysis import has_type
 from ufl.algorithms.map_integrands import map_integrands
 from ufl.argument import Argument
-from ufl.coefficient import Coefficient
 from ufl.conditional import GE, GT, LE, LT, MaxValue, MinValue
-from ufl.constantvalue import RealValue, Zero
+from ufl.constantvalue import ConstantValue, RealValue, Zero
 from ufl.core.expr import Expr
 from ufl.core.multiindex import MultiIndex
 from ufl.core.terminal import Terminal
 from ufl.corealg.dag_traverser import DAGTraverser
+from ufl.corealg.traversal import traverse_unique_terminals
 from ufl.geometry import GeometricQuantity
 from ufl.indexed import Indexed
 from ufl.mathfunctions import Sqrt
@@ -116,9 +115,14 @@ class CheckComparisons(DAGTraverser):
         result = self._reuse_if_untouched(o, base, exponent)
         self.nodetype[result] = "complex"
 
-        # The result is real for a real base and an integer exponent. An
-        # exponent with a coefficient has no value to check.
-        if self.nodetype[base] == "real" and not has_type(exponent, Coefficient):
+        # The result is real for a real base and an integer exponent. Only an
+        # exponent whose terminals all have a value can be checked.
+        if self.nodetype[base] == "real" and all(
+            isinstance(t, ConstantValue)
+            or type(t).__float__ is not Expr.__float__
+            or type(t).__complex__ is not Expr.__complex__
+            for t in traverse_unique_terminals(exponent)
+        ):
             try:
                 value = float(exponent)
                 if int(value) == value:
