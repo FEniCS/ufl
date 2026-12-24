@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+import enum
 import numbers
 from typing import Any
 
@@ -28,26 +29,37 @@ __all_classes__ = ["Integral"]
 SubdomainId = numbers.Integral | str | tuple[numbers.Integral | str, ...]
 
 
-def subdomain_id_sort_key(subdomain_id: SubdomainId) -> tuple[int, Any]:
-    """Return a key to sort subdomain ids of different types.
+class _SubdomainIdKind(enum.IntEnum):
+    """Kinds of subdomain id, in sort order."""
+
+    OTHERWISE = enum.auto()
+    INTEGER = enum.auto()
+    EVERYWHERE = enum.auto()
+    NAME = enum.auto()
+    TUPLE = enum.auto()
+
+
+def subdomain_id_sort_key(subdomain_id: SubdomainId) -> tuple[_SubdomainIdKind, Any]:
+    """Return a key to sort subdomain ids of different kinds.
 
     Python cannot compare integers, strings and tuples with each other, so
-    the key starts with a rank for the kind of id. The order is "otherwise",
-    integers, names, and then tuples, which are compared entry by entry.
+    the key starts with the kind of id. Tuples are compared entry by entry.
 
     Args:
         subdomain_id: Integer, name, or tuple of integers and names.
 
     Returns:
-        The rank of the kind of id, and a value to compare ids of that kind.
+        The kind of id, and a value to compare ids of that kind.
     """
     if isinstance(subdomain_id, tuple):
-        return (3, tuple(subdomain_id_sort_key(i) for i in subdomain_id))
+        return (_SubdomainIdKind.TUPLE, tuple(subdomain_id_sort_key(i) for i in subdomain_id))
     if subdomain_id == "otherwise":
-        return (0, subdomain_id)
+        return (_SubdomainIdKind.OTHERWISE, subdomain_id)
+    if subdomain_id == "everywhere":
+        return (_SubdomainIdKind.EVERYWHERE, subdomain_id)
     if isinstance(subdomain_id, str):
-        return (2, subdomain_id)
-    return (1, subdomain_id)
+        return (_SubdomainIdKind.NAME, subdomain_id)
+    return (_SubdomainIdKind.INTEGER, subdomain_id)
 
 
 class Integral:
