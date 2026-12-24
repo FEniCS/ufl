@@ -41,6 +41,10 @@ class BaseCoefficient(UFLType, Counted):
 
         if not isinstance(function_space, AbstractFunctionSpace):
             raise ValueError("Expecting a FunctionSpace.")
+        if type(function_space) is MixedFunctionSpace:
+            raise ValueError(
+                "Expecting a FunctionSpace. For a MixedFunctionSpace, use Coefficients."
+            )
 
         self._ufl_function_space = function_space
         self._ufl_shape = function_space.value_shape
