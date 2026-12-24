@@ -19,7 +19,7 @@ from ufl.permutation import compute_indices
 # --- Classes representing tensors of UFL expressions ---
 
 
-@ufl_type(is_shaping=True, num_ops="varying", inherit_indices_from_operand=0)
+@ufl_type
 class ListTensor(Operator):
     """Wraps a list of expressions into a tensor valued expression of one higher rank."""
 
@@ -119,6 +119,16 @@ class ListTensor(Operator):
         """Get the UFL shape."""
         return (len(self.ufl_operands),) + self.ufl_operands[0].ufl_shape
 
+    @property
+    def ufl_free_indices(self):
+        """Return the free indices of the first operand."""
+        return self.ufl_operands[0].ufl_free_indices
+
+    @property
+    def ufl_index_dimensions(self):
+        """Return the index dimensions of the first operand."""
+        return self.ufl_operands[0].ufl_index_dimensions
+
     def evaluate(self, x, mapping, component, index_values, derivatives=()):
         """Evaluate."""
         if len(component) != len(self.ufl_shape):
@@ -179,7 +189,7 @@ class ListTensor(Operator):
         return substring(self.ufl_operands, 0)
 
 
-@ufl_type(is_shaping=True, num_ops="varying")
+@ufl_type
 class ComponentTensor(Operator):
     """Maps the free indices of a scalar valued expression to tensor axes."""
 

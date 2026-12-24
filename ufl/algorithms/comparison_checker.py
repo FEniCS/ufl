@@ -46,9 +46,9 @@ class CheckComparisons(DAGTraverser):
             return o
         return o._ufl_expr_reconstruct_(*operands)
 
-    @process.register(Expr)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, *operands, **kwargs):
+    def _(self, o: Expr, *operands: Expr, **kwargs: Any) -> Expr:
         """Defaults expressions to complex unless they only act on real quantities.
 
         Overridden for specific operators. Rebuilds objects if necessary.
@@ -64,12 +64,9 @@ class CheckComparisons(DAGTraverser):
         self.nodetype[result] = t
         return result
 
-    @process.register(LT)
-    @process.register(GT)
-    @process.register(LE)
-    @process.register(GE)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, *operands, **kwargs):
+    def _(self, o: LT | GT | LE | GE, *operands: Expr, **kwargs: Any) -> Expr:
         """Compare."""
         types = {self.nodetype[operand] for operand in operands}
 
@@ -80,10 +77,9 @@ class CheckComparisons(DAGTraverser):
             self.nodetype[result] = "bool"
             return result
 
-    @process.register(MaxValue)
-    @process.register(MinValue)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, *operands, **kwargs):
+    def _(self, o: MaxValue | MinValue, *operands: Expr, **kwargs: Any) -> Expr:
         """Apply to max_value."""
         types = {self.nodetype[operand] for operand in operands}
 
@@ -95,32 +91,31 @@ class CheckComparisons(DAGTraverser):
             self.nodetype[result] = "bool"
             return result
 
-    @process.register(Real)
-    @process.register(Imag)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, *operands, **kwargs):
+    def _(self, o: Real | Imag, *operands: Expr, **kwargs: Any) -> Expr:
         """Apply to real."""
         result = self._reuse_if_untouched(o, *operands)
         self.nodetype[result] = "real"
         return result
 
-    @process.register(Sqrt)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, *operands, **kwargs):
+    def _(self, o: Sqrt, *operands: Expr, **kwargs: Any) -> Expr:
         """Apply to sqrt."""
         result = self._reuse_if_untouched(o, *operands)
         self.nodetype[result] = "complex"
         return result
 
-    @process.register(Power)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, base, exponent, **kwargs):
+    def _(self, o: Power, base: Expr, exponent: Expr, **kwargs: Any) -> Expr:
         """Apply to power."""
         result = self._reuse_if_untouched(o, base, exponent)
         try:
             # Attempt to diagnose circumstances in which the result must be real.
-            exponent = float(exponent)
-            if self.nodetype[base] == "real" and int(exponent) == exponent:
+            value = float(exponent)
+            if self.nodetype[base] == "real" and int(value) == value:
                 self.nodetype[result] = "real"
                 return result
         except TypeError:
@@ -129,16 +124,16 @@ class CheckComparisons(DAGTraverser):
         self.nodetype[result] = "complex"
         return result
 
-    @process.register(Abs)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, *operands, **kwargs):
+    def _(self, o: Abs, *operands: Expr, **kwargs: Any) -> Expr:
         """Apply to abs."""
         result = self._reuse_if_untouched(o, *operands)
         self.nodetype[result] = "real"
         return result
 
-    @process.register(Terminal)
-    def _(self, term, **kwargs):
+    @process.register
+    def _(self, term: Terminal, **kwargs: Any) -> Terminal:
         """Apply to terminal."""
         # default terminals to complex, except the ones we *know* are real
         if isinstance(term, RealValue | Zero | Argument | GeometricQuantity):
@@ -147,15 +142,15 @@ class CheckComparisons(DAGTraverser):
             self.nodetype[term] = "complex"
         return term
 
-    @process.register(MultiIndex)
-    def _(self, index, **kwargs):
+    @process.register
+    def _(self, index: MultiIndex, **kwargs: Any) -> MultiIndex:
         """Ignore indexing metadata when determining scalar type."""
         self.nodetype[index] = "real"
         return index
 
-    @process.register(Indexed)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, expr, multiindex, **kwargs):
+    def _(self, o: Indexed, expr: Expr, multiindex: MultiIndex, **kwargs: Any) -> Expr:
         """Apply to indexed."""
         result = self._reuse_if_untouched(o, expr, multiindex)
         self.nodetype[result] = self.nodetype[expr]
