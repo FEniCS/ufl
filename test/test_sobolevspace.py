@@ -310,7 +310,10 @@ def test_exterior_derivative_undefined():
     w = Coefficient(FunctionSpace(mesh, MixedElement([rt, rt, dg])))
     nested = Coefficient(FunctionSpace(mesh, MixedElement([MixedElement([dg, rt]), dg])))
     u = Coefficient(FunctionSpace(mesh, LagrangeElement(triangle, 1, (3,))))
+    p = Coefficient(FunctionSpace(mesh, MixedElement([LagrangeElement(triangle, 1), dg])))
     for f in (
+        w,
+        p,
         w[0],
         w[1],
         as_vector([w[1], w[2]]),

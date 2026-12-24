@@ -765,10 +765,12 @@ def _sobolev_space(f):
     if spaces == {sobolevspace.L2} or spaces <= {sobolevspace.H1, sobolevspace.H2}:
         return spaces.pop()
 
-    # All other forms are vector-valued: f has to be a whole factor
+    # All other forms are vector-valued: f has to be a whole factor holding a single form
     V = _smallest_sub_space(f)
     if V.value_size != len(components):
         raise ValueError(f"Expecting all components of a function in {V}.")
+    if len(spaces) > 1 or V.value_shape != (find_geometric_dimension(f),):
+        raise ValueError(f"Expecting a single differential form, not {f}.")
     return V.ufl_element().sobolev_space
 
 
