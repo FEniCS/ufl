@@ -87,8 +87,10 @@ class FormSplitter(DAGTraverser):
 
             args: list[Expr] = []
             counter = 0
-            for i, sub_elem in enumerate(sub_elements):
-                Q_i = FunctionSpace(dom, sub_elem)
+            for i, (sub_dom, sub_elem) in enumerate(
+                zip(dom.iterable_like(obj.ufl_element()), sub_elements)
+            ):
+                Q_i = FunctionSpace(sub_dom, sub_elem)
                 a = Argument(Q_i, obj.number(), part=obj.part())
                 if self.replace_argument:
                     if i == self.idx[obj.number()]:
