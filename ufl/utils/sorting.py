@@ -8,28 +8,44 @@
 
 import typing
 import warnings
-from collections import Counter, deque
+from collections import deque
+from collections.abc import Hashable, Mapping, Sequence
 
 import numpy as np
 
+_T = typing.TypeVar("_T", bound=Hashable)
 
-def topological_sorting(nodes, edges):
-    """Return a topologically sorted list of the nodes.
 
-    Count incoming edges once, without consuming the adjacency lists.
-    Nodes blocked by a cycle are omitted.
+def topological_sorting(nodes: Sequence[_T], edges: Mapping[_T, Sequence[_T]]) -> list[_T]:
+    """Sort nodes so that each node comes before the targets of its edges.
+
+    Args:
+        nodes: The nodes.
+        edges: The targets of the edges from each node, with an entry for every node.
+
+    Returns:
+        The sorted nodes. Nodes on a cycle, or reachable from one, are omitted.
     """
-    incoming = Counter(target for targets in edges.values() for target in targets)
-    ready = deque(node for node in nodes if not incoming[node])
-    result = []
+    # Work with node numbers to avoid hashing the nodes in the main loop.
+    keys = list(edges)
+    number = {node: i for i, node in enumerate(keys)}
+    targets = [[number[target] for target in ts] for ts in edges.values()]
+    incoming = [0] * len(keys)
+    for ts in targets:
+        for j in ts:
+            incoming[j] += 1
+
+    ready = deque(number[node] for node in nodes if not incoming[number[node]])
+    result: list[_T] = []
     while ready:
-        node = ready.popleft()
-        result.append(node)
-        for target in edges[node]:
-            incoming[target] -= 1
-            if not incoming[target]:
-                # Newly available sub-elements take priority over earlier roots.
-                ready.appendleft(target)
+        i = ready.popleft()
+        result.append(keys[i])
+        for j in targets[i]:
+            incoming[j] -= 1
+            if not incoming[j]:
+                # A node that has just become free comes before the waiting ones. Knuth's
+                # Algorithm T puts it last, which is also valid but gives a different order.
+                ready.appendleft(j)
 
     return result
 
