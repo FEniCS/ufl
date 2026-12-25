@@ -110,7 +110,7 @@ class Index(IndexBase, Counted):
         return f"Index({self._count})"
 
 
-@ufl_type()
+@ufl_type
 class MultiIndex(Terminal):
     """Represents a sequence of indices, either fixed or free."""
 
@@ -168,7 +168,7 @@ class MultiIndex(Terminal):
         """Check equality."""
         return isinstance(other, MultiIndex) and self._indices == other._indices
 
-    def evaluate(self, x, mapping, component, index_values):
+    def evaluate(self, x, mapping, component, index_values, derivatives=()):
         """Evaluate index."""
         # Build component from index values
         component = []

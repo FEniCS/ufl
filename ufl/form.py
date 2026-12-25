@@ -24,9 +24,14 @@ from ufl.constantvalue import Zero
 from ufl.core.expr import Expr, ufl_err_str
 from ufl.core.terminal import FormArgument
 from ufl.core.ufl_type import UFLType, ufl_type
-from ufl.domain import extract_unique_domain, sort_domains
+from ufl.domain import (
+    AbstractDomain,
+    collect_domains,
+    extract_unique_domain,
+    sort_domains,
+)
 from ufl.equation import Equation
-from ufl.integral import Integral
+from ufl.integral import Integral, SubdomainId, subdomain_id_sort_key
 from ufl.utils.counted import Counted
 from ufl.utils.sorting import sorted_by_count
 
@@ -49,7 +54,7 @@ def _sorted_integrals(integrals: typing.Iterable[Integral]) -> tuple[Integral, .
     # [domain][integral_type][subdomain_id]
     integrals_dict: dict[
         AbstractDomain,
-        dict[str, dict[tuple[typing.Any, ...], dict[int | tuple[int, ...], list[Integral]]]],
+        dict[str, dict[tuple[typing.Any, ...], dict[SubdomainId, list[Integral]]]],
     ] = defaultdict(lambda: defaultdict(lambda: defaultdict(lambda: defaultdict(list))))
     for integral in integrals:
         d = integral.ufl_domain()
@@ -68,19 +73,13 @@ def _sorted_integrals(integrals: typing.Iterable[Integral]) -> tuple[Integral, .
 
     all_integrals = []
 
-    def keyfunc(item):
-        if isinstance(item, numbers.Integral):
-            sid_int = item
-        else:
-            # As subdomain ids can be either int or tuples, we need to compare them
-            sid_int = tuple(-1 if i == "otherwise" else i for i in item)
-        return (type(item).__name__, sid_int)
-
     # Order integrals canonically to increase signature stability
     for d in sort_domains(integrals_dict):
         for it in sorted(integrals_dict[d]):  # str is sortable
             for extra_domain_itype_sortable in sorted(integrals_dict[d][it]):
-                for si in sorted(integrals_dict[d][it][extra_domain_itype_sortable], key=keyfunc):
+                for si in sorted(
+                    integrals_dict[d][it][extra_domain_itype_sortable], key=subdomain_id_sort_key
+                ):
                     unsorted_integrals = integrals_dict[d][it][extra_domain_itype_sortable][si]
                     # TODO: At this point we could order integrals by
                     #       metadata and integrand, or even add the
@@ -94,8 +93,8 @@ def _sorted_integrals(integrals: typing.Iterable[Integral]) -> tuple[Integral, .
     return tuple(all_integrals)  # integrals_dict
 
 
-@ufl_type()
-class BaseForm(metaclass=UFLType):
+@ufl_type
+class BaseForm(UFLType):
     """Description of an object containing arguments."""
 
     ufl_operands: tuple["Expr | BaseForm", ...]
@@ -103,18 +102,17 @@ class BaseForm(metaclass=UFLType):
     # Slots is kept empty to enable multiple inheritance with other
     # classes
     __slots__ = ()
-    _ufl_is_abstract_ = True
-    _ufl_required_methods_: tuple[str, ...] = (
-        "_analyze_form_arguments",
-        "_analyze_domains",
-        "ufl_domains",
-    )
 
     def __init__(self):
         """Initialise."""
         # Internal variables for caching form argument/coefficient data
         self._arguments = None
         self._coefficients = None
+
+    @property
+    def _parent_type(self):
+        """The type whose arithmetic this object follows: ``BaseForm``, or an expression type."""
+        return BaseForm
 
     # --- Accessor interface ---
     def arguments(self):
@@ -134,6 +132,10 @@ class BaseForm(metaclass=UFLType):
         if self._geometric_quantities is None:
             self._analyze_form_arguments()
         return self._geometric_quantities
+
+    def ufl_domains(self) -> tuple[AbstractDomain, ...]:
+        """Return all domains found in the base form."""
+        raise NotImplementedError
 
     def ufl_domain(self):
         """Return the single geometric integration domain occuring in the base form.
@@ -283,7 +285,7 @@ class BaseForm(metaclass=UFLType):
         return type(self)(*operands)
 
 
-@ufl_type()
+@ufl_type
 class Form(BaseForm):
     """Description of a weak form consisting of a sum of integrals over subdomains."""
 
@@ -724,7 +726,7 @@ def as_form(form):
     return form
 
 
-@ufl_type()
+@ufl_type
 class FormSum(BaseForm):
     """Form sum.
 
@@ -743,7 +745,6 @@ class FormSum(BaseForm):
         "_weights",
         "ufl_operands",
     )
-    _ufl_required_methods_ = "_analyze_form_arguments"  # type: ignore
 
     def __new__(cls, *args, **kwargs):
         """Create a new FormSum."""
@@ -851,12 +852,7 @@ class FormSum(BaseForm):
 
     def _analyze_domains(self):
         """Analyze which domains can be found in FormSum."""
-        from ufl.domain import join_domains, sort_domains
-
-        # Collect unique domains
-        self._domains = sort_domains(
-            join_domains(chain.from_iterable(c.ufl_domains() for c in self.components()))
-        )
+        self._domains = collect_domains(self.components())
 
     def ufl_domains(self):
         """Return all domains found in the base form."""
@@ -908,7 +904,7 @@ class FormSum(BaseForm):
         return r
 
 
-@ufl_type()
+@ufl_type
 class ZeroBaseForm(BaseForm):
     """Description of a zero base form.
 
@@ -960,12 +956,7 @@ class ZeroBaseForm(BaseForm):
 
     def _analyze_domains(self):
         """Analyze which domains can be found in ZeroBaseForm."""
-        from ufl.domain import join_domains, sort_domains
-
-        # Collect unique domains
-        self._domains = sort_domains(
-            join_domains(chain.from_iterable(e.ufl_domains() for e in self.ufl_operands))
-        )
+        self._domains = collect_domains(self.ufl_operands)
 
     def ufl_domains(self):
         """Return all domains found in the base form."""
@@ -1003,6 +994,10 @@ class ZeroBaseForm(BaseForm):
         """Overwrite BaseForm.__neq__ which relies on `equals`."""
         return not self == other
 
+    def equals(self, other):
+        """Check whether the other object is a ZeroBaseForm with equal arguments, or zero."""
+        return self == other
+
     def __eq__(self, other):
         """Check equality."""
         if type(other) is ZeroBaseForm:
@@ -1014,6 +1009,12 @@ class ZeroBaseForm(BaseForm):
         else:
             return False
 
+    def __hash__(self):
+        """Hash."""
+        if self._hash is None:
+            self._hash = hash(("ZeroBaseForm", hash(self._arguments)))
+        return self._hash
+
     def __str__(self):
         """Format as a string."""
         return "ZeroBaseForm({})".format(", ".join(str(arg) for arg in self._arguments))
@@ -1021,9 +1022,3 @@ class ZeroBaseForm(BaseForm):
     def __repr__(self):
         """Representation."""
         return "ZeroBaseForm({})".format(", ".join(repr(arg) for arg in self._arguments))
-
-    def __hash__(self):
-        """Hash."""
-        if self._hash is None:
-            self._hash = hash(("ZeroBaseForm", hash(self._arguments)))
-        return self._hash

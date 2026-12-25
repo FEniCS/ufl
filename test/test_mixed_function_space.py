@@ -7,12 +7,15 @@ from utils import LagrangeElement, MixedElement
 from ufl import (
     Argument,
     Coefficient,
+    Coefficients,
+    Cofunction,
     Constant,
     FunctionSpace,
     Measure,
     Mesh,
     MeshSequence,
     MixedFunctionSpace,
+    TestFunction,
     TestFunctions,
     TrialFunctions,
     action,
@@ -300,3 +303,29 @@ def test_mixed_functionspace_mesh_sequence_domain():
     for W in [MixedFunctionSpace(V), MixedFunctionSpace(V, Q)]:
         assert W.ufl_domains() == (meshes,)
         assert W.ufl_domain() == meshes
+
+
+def test_functions_in_mixed_function_space():
+    """A single function cannot be in a MixedFunctionSpace, but one per sub space can."""
+    mesh = Mesh(LagrangeElement(triangle, 1, (2,)))
+    V = FunctionSpace(mesh, LagrangeElement(triangle, 1))
+    Q = FunctionSpace(mesh, LagrangeElement(triangle, 2))
+    W = MixedFunctionSpace(V, Q.dual())
+
+    with pytest.raises(ValueError, match="use TestFunctions/TrialFunctions"):
+        TestFunction(W)
+    with pytest.raises(ValueError, match="use Coefficients"):
+        Coefficient(W)
+
+    assert [f.ufl_function_space() for f in Coefficients(W)] == [V, Q.dual()]
+
+
+def test_coefficients_mixed_function_space():
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    V = FunctionSpace(domain, LagrangeElement(triangle, 1))
+    Q = FunctionSpace(domain, LagrangeElement(triangle, 2))
+    f, c = Coefficients(MixedFunctionSpace(V, Q.dual()))
+    assert isinstance(f, Coefficient)
+    assert f.ufl_function_space() == V
+    assert isinstance(c, Cofunction)
+    assert c.ufl_function_space() == Q.dual()

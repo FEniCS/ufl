@@ -10,8 +10,20 @@ from functools import singledispatchmethod
 from typing import Any
 
 import ufl
+import ufl.core.expr
 from ufl.algorithms.remove_component_tensors import remove_component_tensors
 from ufl.corealg.dag_traverser import DAGTraverser
+
+_Result = (
+    ufl.classes.Expr
+    | list[
+        tuple[
+            ufl.classes.Expr,
+            ufl.classes.Expr | ufl.classes.BaseForm | ufl.coefficient.BaseCoefficient,
+        ]
+    ]
+)
+"""A scalar weight, or the ``(weight, function)`` pairs of a linear combination."""
 
 
 class LinearCombinationExtractor(DAGTraverser):
@@ -48,35 +60,34 @@ class LinearCombinationExtractor(DAGTraverser):
         super().__init__(**kwargs)
 
     @singledispatchmethod
-    def process(
-        self, o: ufl.classes.Expr, **kwargs: Any
-    ) -> ufl.classes.Expr | list[tuple[ufl.classes.Expr, ufl.classes.Expr | ufl.classes.BaseForm]]:
+    def process(self, o: ufl.classes.Expr, **kwargs: Any) -> _Result:
         """Fallback for any unsupported node types."""
         raise ValueError(f"Unsupported UFL node type for linear combinations: {type(o)}")
 
     # ---------------------------------------------------------
     # 1. Terminals (Leaves) - No children to evaluate
     # ---------------------------------------------------------
-    @process.register(ufl.classes.IntValue)
-    @process.register(ufl.classes.FloatValue)
-    @process.register(ufl.classes.ScalarValue)
-    def _(self, o, **kwargs):
+    @process.register
+    def _(
+        self,
+        o: ufl.classes.IntValue | ufl.classes.FloatValue | ufl.classes.ScalarValue,
+        **kwargs: Any,
+    ) -> _Result:
         # Return the UFL expression itself
         return o
 
-    @process.register(ufl.classes.Zero)
-    def _(self, o, **kwargs):
+    @process.register
+    def _(self, o: ufl.classes.Zero, **kwargs: Any) -> _Result:
         return o if o.ufl_shape == () else []
 
-    @process.register(ufl.Constant)
-    def _(self, o, **kwargs):
+    @process.register
+    def _(self, o: ufl.Constant, **kwargs: Any) -> _Result:
         if o.ufl_shape == ():
             return o
         raise ValueError(f"Only scalar constants are supported, got shape {o.ufl_shape}")
 
-    @process.register(ufl.Matrix)
-    @process.register(ufl.coefficient.BaseCoefficient)
-    def _(self, o, **kwargs):
+    @process.register
+    def _(self, o: ufl.Matrix | ufl.coefficient.BaseCoefficient, **kwargs: Any) -> _Result:
         # Check for real-valued elements
         if isinstance(o, ufl.core.expr.Expr) and ufl.checks.is_scalar_constant_expression(o):
             return o
@@ -85,9 +96,9 @@ class LinearCombinationExtractor(DAGTraverser):
     # ---------------------------------------------------------
     # 2. Operators - Use @postorder to evaluate operands first
     # ---------------------------------------------------------
-    @process.register(ufl.classes.Sum)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, *operands, **kwargs):
+    def _(self, o: ufl.classes.Sum, *operands: _Result, **kwargs: Any) -> _Result:
         # If no operands are lists, this is a pure scalar addition.
         # We construct a new UFL expression by safely summing them.
         if all(not isinstance(op, list) for op in operands):
@@ -107,15 +118,14 @@ class LinearCombinationExtractor(DAGTraverser):
                 )
         return res
 
-    @process.register(ufl.Action)
-    def _(self, o, **kwargs):
+    @process.register
+    def _(self, o: ufl.Action, **kwargs: Any) -> _Result:
         # An Action node represents a matrix-vector product (e.g., A * u).
         # This cannot be reduced to a simple algebraic linear combination of arrays.
         raise ValueError("Non-linear expression detected: product of two spatial functions.")
 
-    @process.register(ufl.classes.FormSum)
-    @process.register(ufl.form.FormSum)
-    def _(self, o, **kwargs):
+    @process.register
+    def _(self, o: ufl.classes.FormSum, **kwargs: Any) -> _Result:
         res = []
         components = o.components()
         weights = o.weights()
@@ -136,9 +146,9 @@ class LinearCombinationExtractor(DAGTraverser):
 
         return res
 
-    @process.register(ufl.classes.Product)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, *operands, **kwargs):
+    def _(self, o: ufl.classes.Product, *operands: _Result, **kwargs: Any) -> _Result:
         op1_res, op2_res = operands
         # Each of the operands are either a scalar UFL expression (float, Constant, etc.)
         # or a list of (weight, function) tuples.
@@ -146,20 +156,19 @@ class LinearCombinationExtractor(DAGTraverser):
         # 1. Both operands are scalars: return the product of the two UFL expressions.
         # 2. One operand is a scalar, the other is a list: distribute the scalar across the list.
         # 3. Both operands are lists: this is a non-linear operation and should raise an error.
-        is_list1 = isinstance(op1_res, list)
-        is_list2 = isinstance(op2_res, list)
-        if not is_list1 and not is_list2:
-            return op1_res * op2_res  # UFL operator overloading takes over
-        elif not is_list1 and is_list2:
-            return [(op1_res * w, f) for w, f in op2_res]
-        elif not is_list2 and is_list1:
+        if isinstance(op1_res, list):
+            if isinstance(op2_res, list):
+                raise ValueError(
+                    "Non-linear expression detected: product of two spatial functions."
+                )
             return [(op2_res * w, f) for w, f in op1_res]
-        else:
-            raise ValueError("Non-linear expression detected: product of two spatial functions.")
+        if isinstance(op2_res, list):
+            return [(op1_res * w, f) for w, f in op2_res]
+        return op1_res * op2_res  # UFL operator overloading takes over
 
-    @process.register(ufl.classes.Division)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, *operands, **kwargs):
+    def _(self, o: ufl.classes.Division, *operands: _Result, **kwargs: Any) -> _Result:
         num_res, den_res = operands
         if isinstance(den_res, list):
             raise ValueError("Non-linear expression detected: division by a spatial function.")
@@ -168,9 +177,9 @@ class LinearCombinationExtractor(DAGTraverser):
             return num_res / den_res
         return [(w / den_res, f) for w, f in num_res]
 
-    @process.register(ufl.classes.Power)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, *operands, **kwargs):
+    def _(self, o: ufl.classes.Power, *operands: _Result, **kwargs: Any) -> _Result:
         base_res, exp_res = operands
         if isinstance(base_res, list) or isinstance(exp_res, list):
             raise ValueError("Non-linear expression detected: power involving a spatial function.")
@@ -179,13 +188,13 @@ class LinearCombinationExtractor(DAGTraverser):
     # ---------------------------------------------------------
     # 3. Tensor Components (Vector-Scalar multiplication & Slicing)
     # ---------------------------------------------------------
-    @process.register(ufl.classes.MultiIndex)
-    def _(self, o, **kwargs):
+    @process.register
+    def _(self, o: ufl.classes.MultiIndex, **kwargs: Any) -> _Result:
         return o
 
-    @process.register(ufl.classes.Indexed)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, *operands, **kwargs):
+    def _(self, o: ufl.classes.Indexed, *operands: _Result, **kwargs: Any) -> _Result:
         base_res, indices_res = operands
 
         if isinstance(base_res, list):
@@ -194,9 +203,9 @@ class LinearCombinationExtractor(DAGTraverser):
 
         return ufl.classes.Indexed(base_res, indices_res)
 
-    @process.register(ufl.classes.ComponentTensor)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, *operands, **kwargs):
+    def _(self, o: ufl.classes.ComponentTensor, *operands: _Result, **kwargs: Any) -> _Result:
         expr_res, indices_res = operands
 
         if isinstance(expr_res, list):

@@ -4,11 +4,11 @@ from utils import LagrangeElement, MixedElement
 import ufl
 
 
-def epsilon(u):
+def epsilon(u: ufl.Expr) -> ufl.Expr:
     return ufl.sym(ufl.grad(u))
 
 
-def sigma(u, p):
+def sigma(u: ufl.Expr, p: ufl.Expr) -> ufl.Expr:
     return epsilon(u) - p * ufl.Identity(u.ufl_shape[0])
 
 

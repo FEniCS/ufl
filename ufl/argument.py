@@ -31,10 +31,12 @@ __all_classes__ = ["TestFunction", "TrialFunction", "TestFunctions", "TrialFunct
 
 
 class BaseArgument:
-    """UFL value: Representation of an argument to a form."""
+    """UFL value: Representation of an argument to a form.
+
+    Abstract base of Argument and Coargument.
+    """
 
     __slots__ = ()
-    _ufl_is_abstract_ = True
 
     def __getnewargs__(self):
         """Get new args."""
@@ -44,6 +46,11 @@ class BaseArgument:
         """Initialise."""
         if not isinstance(function_space, AbstractFunctionSpace):
             raise ValueError("Expecting a FunctionSpace.")
+        if type(function_space) is MixedFunctionSpace:
+            raise ValueError(
+                "Expecting a FunctionSpace. "
+                "For a MixedFunctionSpace, use TestFunctions/TrialFunctions."
+            )
 
         self._ufl_function_space = function_space
         self._ufl_shape = function_space.value_shape
@@ -151,7 +158,7 @@ class BaseArgument:
         )
 
 
-@ufl_type()
+@ufl_type
 class Argument(FormArgument, BaseArgument):
     """UFL value: Representation of an argument to a form."""
 
@@ -193,7 +200,7 @@ class Argument(FormArgument, BaseArgument):
         return self._repr
 
 
-@ufl_type()
+@ufl_type
 class Coargument(BaseForm, BaseArgument):
     """UFL value: Representation of an argument to a form in a dual space."""
 
@@ -243,6 +250,10 @@ class Coargument(BaseForm, BaseArgument):
     def ufl_domain(self):
         """Return the UFL domain."""
         return BaseArgument.ufl_domain(self)
+
+    def ufl_domains(self):
+        """Return UFL domains."""
+        return BaseArgument.ufl_domains(self)
 
     def equals(self, other):
         """Check equality."""

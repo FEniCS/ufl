@@ -54,7 +54,7 @@ class FormSplitter(DAGTraverser):
         """Process an expression."""
         return super().process(o)
 
-    @process.register(Expr)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: Expr, *operands: Expr) -> Expr:
         """Reconstruct an expression if any operand changed."""
@@ -62,7 +62,7 @@ class FormSplitter(DAGTraverser):
             return o
         return o._ufl_expr_reconstruct_(*operands)
 
-    @process.register(Argument)
+    @process.register
     def _(self, obj: Argument) -> Expr:
         """Apply to argument."""
         if obj.part() is not None:
@@ -114,7 +114,7 @@ class FormSplitter(DAGTraverser):
                     counter += int(np.prod(a.ufl_shape))
             return as_vector(args)
 
-    @process.register(Indexed)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: Indexed, child: Expr, multiindex: MultiIndex) -> Expr:
         """Extract indexed entry if multindices are fixed.
@@ -135,12 +135,12 @@ class FormSplitter(DAGTraverser):
             return o
         return o._ufl_expr_reconstruct_(child, multiindex)
 
-    @process.register(MultiIndex)
+    @process.register
     def _(self, obj: MultiIndex) -> MultiIndex:
         """Apply to multi_index."""
         return obj
 
-    @process.register(Restricted)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: Restricted, op_split: Expr) -> Expr:
         """Apply to a restricted function."""

@@ -12,18 +12,20 @@ Terminal the superclass for all types that are terminal nodes in an expression t
 # Modified by Massimiliano Leoni, 2016
 
 import warnings
+from typing import TYPE_CHECKING
 
 from ufl.core.expr import Expr
 from ufl.core.ufl_type import ufl_type
 
 
-@ufl_type(is_abstract=True, is_terminal=True)
+@ufl_type
 class Terminal(Expr):
     """Base class for terminal objects.
 
     A terminal node in the UFL expression tree.
     """
 
+    _ufl_is_terminal_ = True
     __slots__ = ()
 
     def __init__(self):
@@ -31,8 +33,8 @@ class Terminal(Expr):
         Expr.__init__(self)
 
     ufl_operands = ()
-    ufl_free_indices = ()
-    ufl_index_dimensions = ()
+    ufl_free_indices: tuple[int, ...] = ()
+    ufl_index_dimensions: tuple[int, ...] = ()
 
     def ufl_domains(self):
         """Return tuple of domains related to this terminal object."""
@@ -80,6 +82,10 @@ class Terminal(Expr):
             f = f[c]
         return f
 
+    def _evaluate_derivatives(self, x, mapping, component, index_values, derivatives):
+        """Evaluate derivatives of the terminal in the given directions."""
+        return self.evaluate(x, mapping, component, index_values, derivatives=derivatives)
+
     def _ufl_signature_data_(self, renumbering):
         """Default signature data for of terminals just return the repr string."""
         return repr(self)
@@ -96,7 +102,7 @@ class Terminal(Expr):
 # --- Subgroups of terminals ---
 
 
-@ufl_type(is_abstract=True)
+@ufl_type
 class FormArgument(Terminal):
     """An abstract class for a form argument (a thing in a primal finite element space)."""
 
@@ -105,3 +111,14 @@ class FormArgument(Terminal):
     def __init__(self):
         """Initialise the form argument."""
         Terminal.__init__(self)
+
+    if TYPE_CHECKING:
+        # Declared for type checking only. The concrete form arguments inherit these
+        # from ``BaseArgument`` and ``BaseCoefficient``, which follow this class in
+        # their method resolution order, so defining them here would shadow them.
+
+        def ufl_function_space(self):
+            """Get the function space of this form argument."""
+
+        def ufl_element(self):
+            """Get the finite element of the function space of this form argument."""

@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from ufl.core.expr import Expr
     from ufl.finiteelement import AbstractFiniteElement  # To avoid cyclic import when type-hinting.
-    from ufl.form import Form
+    from ufl.form import BaseForm, Form
     from ufl.integral import Integral
 
 from ufl.cell import AbstractCell, CellSequence
@@ -65,6 +65,18 @@ class AbstractDomain:
     def _ufl_sort_key_(self):
         """Return UFL sort key."""
         raise NotImplementedError("_ufl_sort_key_() method not implemented")
+
+    def ufl_cell(self):
+        """Get the cell."""
+        raise NotImplementedError("ufl_cell() method not implemented")
+
+    def ufl_coordinate_element(self):
+        """Get the coordinate element."""
+        raise NotImplementedError("ufl_coordinate_element() method not implemented")
+
+    def is_piecewise_linear_simplex_domain(self):
+        """Check if the domain is a piecewise linear simplex."""
+        raise NotImplementedError("is_piecewise_linear_simplex_domain() method not implemented")
 
     @property
     def meshes(self):
@@ -449,6 +461,27 @@ def extract_domains(
         return sort_domains(join_domains(domainlist, expand_mesh_sequence=expand_mesh_sequence))
 
 
+def collect_domains(operands: Iterable[Expr | BaseForm]) -> tuple[AbstractDomain, ...]:
+    """Return the unique domains of a collection of operands in canonical ordering.
+
+    Args:
+        operands: Operands of a BaseForm, each of which is a BaseForm or an Expr.
+
+    Returns:
+        `tuple` of sorted domains.
+
+    """
+    from ufl.form import BaseForm
+
+    domains: list[AbstractDomain] = []
+    for operand in operands:
+        if isinstance(operand, BaseForm):
+            domains.extend(operand.ufl_domains())
+        else:
+            domains.extend(extract_domains(operand))
+    return sort_domains(join_domains(domains))
+
+
 def extract_unique_domain(
     expr: Expr | Form, expand_mesh_sequence: bool = True
 ) -> AbstractDomain | None:
@@ -487,6 +520,30 @@ def extract_unique_domain(
         raise ValueError("Found multiple domains, cannot return just one.")
     else:
         return None
+
+
+def require_unique_domain(expr: Expr | Form, expand_mesh_sequence: bool = True) -> AbstractDomain:
+    """Return the single unique domain of an expression that must have one.
+
+    Use this instead of :py:func:`extract_unique_domain` where the result cannot be ``None``.
+
+    Args:
+        expr: UFL-expression or form to extract domain from.
+        expand_mesh_sequence: If True, :py:class:`ufl.MeshSequence` components are expanded.
+
+    Returns:
+        domain.
+
+    Raises:
+        ValueError: If the expression has no domain, or more than one.
+
+    """
+    domain = extract_unique_domain(expr, expand_mesh_sequence=expand_mesh_sequence)
+    if domain is None:
+        from ufl.core.expr import ufl_err_str  # Avoid cyclic import
+
+        raise ValueError(f"Expecting an expression with a domain, not {ufl_err_str(expr)}.")
+    return domain
 
 
 def find_geometric_dimension(expr):
