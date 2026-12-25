@@ -265,6 +265,7 @@ class Conditional(Operator):
     """
 
     __slots__ = ("_initialised",)
+    _initialised: bool
 
     def __new__(cls, condition, true_value, false_value):
         """Create a new Conditional."""

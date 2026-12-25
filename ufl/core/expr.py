@@ -68,9 +68,25 @@ class Expr(UFLType):
     """
 
     ufl_operands: tuple["Expr", ...]
-    ufl_shape: tuple[int, ...]
-    ufl_free_indices: tuple[int, ...]
-    ufl_index_dimensions: tuple[int, ...]
+
+    @property
+    def ufl_shape(self) -> tuple[int, ...]:
+        """The value shape of the expression."""
+        raise NotImplementedError(f"Missing implementation of ufl_shape in {type(self).__name__}.")
+
+    @property
+    def ufl_free_indices(self) -> tuple[int, ...]:
+        """The counts of the free indices of the expression."""
+        raise NotImplementedError(
+            f"Missing implementation of ufl_free_indices in {type(self).__name__}."
+        )
+
+    @property
+    def ufl_index_dimensions(self) -> tuple[int, ...]:
+        """The dimension of each free index of the expression."""
+        raise NotImplementedError(
+            f"Missing implementation of ufl_index_dimensions in {type(self).__name__}."
+        )
 
     _ufl_is_terminal_modifier_: bool = False
     _ufl_is_in_reference_frame_: bool = False
@@ -92,7 +108,7 @@ class Expr(UFLType):
         """
         super().__init_subclass__(**kwargs)
         if cls.__dict__.get("__hash__", Expr.__hash__) is None:
-            cls.__hash__ = Expr.__hash__
+            cls.__hash__ = Expr.__hash__  # type: ignore[method-assign]
 
     def __getnewargs__(self):
         """Get newargs tuple.
@@ -247,8 +263,8 @@ class Expr(UFLType):
             val = float(self._ufl_evaluate_scalar_())
             val = round(val, n)
         except TypeError:
-            val = complex(self._ufl_evaluate_scalar_())
-            val = round(val.real, n) + round(val.imag, n) * 1j
+            cval = complex(self._ufl_evaluate_scalar_())
+            val = round(cval.real, n) + round(cval.imag, n) * 1j
         except TypeError:
             val = NotImplemented
         return val

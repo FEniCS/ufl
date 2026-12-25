@@ -65,6 +65,9 @@ class Zero(ConstantValue):
 
     _ufl_is_literal_ = True
     __slots__ = ("ufl_free_indices", "ufl_index_dimensions", "ufl_shape")
+    ufl_shape: tuple[int, ...]
+    ufl_free_indices: tuple[int, ...]
+    ufl_index_dimensions: tuple[int, ...]
 
     _cache: dict[tuple[int], "Zero"] = {}
 
@@ -77,9 +80,9 @@ class Zero(ConstantValue):
         if free_indices:
             self = ConstantValue.__new__(cls)
         else:
-            self = Zero._cache.get(shape)
-            if self is not None:
-                return self
+            cached = Zero._cache.get(shape)
+            if cached is not None:
+                return cached
             self = ConstantValue.__new__(cls)
             Zero._cache[shape] = self
         self._init(shape, free_indices, index_dimensions)
@@ -415,6 +418,7 @@ class Identity(ConstantValue):
     """Representation of an identity matrix."""
 
     __slots__ = ("_dim", "ufl_shape")
+    ufl_shape: tuple[int, ...]
 
     def __init__(self, dim):
         """Initialise."""
@@ -462,6 +466,7 @@ class PermutationSymbol(ConstantValue):
     """
 
     __slots__ = ("_dim", "ufl_shape")
+    ufl_shape: tuple[int, ...]
 
     def __init__(self, dim):
         """Initialise."""

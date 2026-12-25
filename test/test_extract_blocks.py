@@ -172,3 +172,20 @@ def test_extract_blocks_cell_sequence():
     p_ref = ufl.TrialFunction(ufl.FunctionSpace(domain, el_p))
     v_ref = ufl.TestFunction(ufl.FunctionSpace(domain, el_u))
     assert a_blocked == ((None, ufl.inner(p_ref, ufl.div(v_ref)) * ufl.dx), (None, None))
+
+
+def test_extract_blocks_without_domain():
+    """Blocks of a mixed element without a domain have no domain either."""
+    cell = ufl.triangle
+    domain = ufl.Mesh(LagrangeElement(cell, 1, (2,)))
+    el_u = LagrangeElement(cell, 2, (2,))
+    el_p = LagrangeElement(cell, 1)
+    V = ufl.FunctionSpace(None, MixedElement([el_u, el_p]))
+    u = ufl.TrialFunction(V)
+    v = ufl.TestFunction(V)
+    dx = ufl.dx(domain)
+
+    a_blocked = ufl.extract_blocks(u[2] * v[0] * dx)
+    p_ref = ufl.TrialFunction(ufl.FunctionSpace(None, el_p))
+    v_ref = ufl.TestFunction(ufl.FunctionSpace(None, el_u))
+    assert a_blocked == ((None, p_ref * v_ref[0] * dx), (None, None))

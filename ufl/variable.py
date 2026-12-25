@@ -82,6 +82,7 @@ class Variable(Operator):
     ufl_free_indices = ()
     ufl_index_dimensions = ()
     __slots__ = ()
+    ufl_operands: tuple[Expr, Label]
 
     def __init__(self, expression, label=None):
         """Initalise."""

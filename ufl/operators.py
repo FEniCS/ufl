@@ -144,18 +144,18 @@ def elem_op(op, *args):
     Take the element-wise application of operator op on scalar values
     from one or more tensor arguments.
     """
-    args = [as_ufl(arg) for arg in args]
-    sh = args[0].ufl_shape
-    if not all(sh == x.ufl_shape for x in args):
+    ufl_args = [as_ufl(arg) for arg in args]
+    sh = ufl_args[0].ufl_shape
+    if not all(sh == x.ufl_shape for x in ufl_args):
         raise ValueError("Cannot take element-wise operation with different shapes.")
 
     if sh == ():
-        return op(*args)
+        return op(*ufl_args)
 
     def op_ind(ind, *args):
         return op(*[x[ind] for x in args])
 
-    return as_tensor(elem_op_items(op_ind, (), *args))
+    return as_tensor(elem_op_items(op_ind, (), *ufl_args))
 
 
 def elem_mult(A, B):

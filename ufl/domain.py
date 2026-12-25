@@ -9,7 +9,7 @@
 from __future__ import annotations  # To avoid cyclic import when type-hinting.
 
 import numbers
-from collections.abc import Iterable, Sequence
+from collections.abc import Hashable, Iterable, Sequence
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -66,20 +66,30 @@ class AbstractDomain:
         """Return UFL sort key."""
         raise NotImplementedError("_ufl_sort_key_() method not implemented")
 
-    def ufl_cell(self):
+    if TYPE_CHECKING:
+        # Declared for type checking only. The concrete domains are UFLObjects,
+        # which provide these.
+
+        def _ufl_hash_data_(self) -> Hashable:
+            """Return hashable data that uniquely defines this domain."""
+
+        def _ufl_signature_data_(self, renumbering: dict[AbstractDomain, int]) -> Hashable:
+            """Return the signature data of this domain."""
+
+    def ufl_cell(self) -> AbstractCell:
         """Get the cell."""
         raise NotImplementedError("ufl_cell() method not implemented")
 
-    def ufl_coordinate_element(self):
+    def ufl_coordinate_element(self) -> AbstractFiniteElement:
         """Get the coordinate element."""
         raise NotImplementedError("ufl_coordinate_element() method not implemented")
 
-    def is_piecewise_linear_simplex_domain(self):
+    def is_piecewise_linear_simplex_domain(self) -> bool:
         """Check if the domain is a piecewise linear simplex."""
         raise NotImplementedError("is_piecewise_linear_simplex_domain() method not implemented")
 
     @property
-    def meshes(self):
+    def meshes(self) -> tuple[Mesh, ...]:
         """Return the component meshes."""
         raise NotImplementedError("meshes() method not implemented")
 
@@ -117,6 +127,15 @@ class AbstractDomain:
 class Mesh(AbstractDomain, UFLObject):
     """Symbolic representation of a mesh."""
 
+    if TYPE_CHECKING:
+        # Declared for type checking only: attach_ufl_id provides these.
+
+        def ufl_id(self) -> int:
+            """Return the ufl_id of this object."""
+
+        def _init_ufl_id(self, ufl_id: int | None) -> int:
+            """Initialize new ufl_id for the object under construction."""
+
     def __init__(self, coordinate_element, ufl_id=None, cargo=None):
         """Initialise."""
         self._ufl_id = self._init_ufl_id(ufl_id)
@@ -144,15 +163,15 @@ class Mesh(AbstractDomain, UFLObject):
         """Return carried object that will not be used by UFL."""
         return self._ufl_cargo
 
-    def ufl_coordinate_element(self):
+    def ufl_coordinate_element(self) -> AbstractFiniteElement:
         """Get the coordinate element."""
         return self._ufl_coordinate_element
 
-    def ufl_cell(self):
+    def ufl_cell(self) -> AbstractCell:
         """Get the cell."""
         return self._ufl_coordinate_element.cell
 
-    def is_piecewise_linear_simplex_domain(self):
+    def is_piecewise_linear_simplex_domain(self) -> bool:
         """Check if the domain is a piecewise linear simplex."""
         ce = self._ufl_coordinate_element
         degree = ce.embedded_superdegree
@@ -183,7 +202,7 @@ class Mesh(AbstractDomain, UFLObject):
         return (self.geometric_dimension, self.topological_dimension, "Mesh", typespecific)
 
     @property
-    def meshes(self):
+    def meshes(self) -> tuple[Mesh, ...]:
         """Return the component meshes."""
         return (self,)
 
@@ -238,7 +257,7 @@ class MeshSequence(AbstractDomain, UFLObject):
         AbstractDomain.__init__(self, tdim, gdim)
         self._meshes = tuple(meshes)
 
-    def ufl_cell(self):
+    def ufl_cell(self) -> AbstractCell:
         """Get the cell."""
         return self._ufl_cell
 
@@ -264,7 +283,7 @@ class MeshSequence(AbstractDomain, UFLObject):
         return (self.geometric_dimension, self.topological_dimension, "MeshSequence", typespecific)
 
     @property
-    def meshes(self):
+    def meshes(self) -> tuple[Mesh, ...]:
         """Return the component meshes."""
         return self._meshes
 
@@ -287,6 +306,15 @@ class MeshSequence(AbstractDomain, UFLObject):
 class MeshView(AbstractDomain, UFLObject):
     """Symbolic representation of a mesh."""
 
+    if TYPE_CHECKING:
+        # Declared for type checking only: attach_ufl_id provides these.
+
+        def ufl_id(self) -> int:
+            """Return the ufl_id of this object."""
+
+        def _init_ufl_id(self, ufl_id: int | None) -> int:
+            """Initialize new ufl_id for the object under construction."""
+
     def __init__(self, mesh, topological_dimension, ufl_id=None):
         """Initialise."""
         self._ufl_id = self._init_ufl_id(ufl_id)
@@ -304,11 +332,11 @@ class MeshView(AbstractDomain, UFLObject):
         """Get the mesh."""
         return self._ufl_mesh
 
-    def ufl_cell(self):
+    def ufl_cell(self) -> AbstractCell:
         """Get the cell."""
         return self._ufl_mesh.ufl_cell()
 
-    def is_piecewise_linear_simplex_domain(self):
+    def is_piecewise_linear_simplex_domain(self) -> bool:
         """Check if the domain is a piecewise linear simplex."""
         return self._ufl_mesh.is_piecewise_linear_simplex_domain()
 
@@ -369,7 +397,7 @@ def sort_domains(domains: Iterable[AbstractDomain]) -> tuple[AbstractDomain, ...
 
 
 def join_domains(
-    domains: Sequence[AbstractDomain], expand_mesh_sequence: bool = True
+    domains: Iterable[AbstractDomain], expand_mesh_sequence: bool = True
 ) -> set[AbstractDomain]:
     """Take a list of domains and return a set with only unique domain objects.
 
@@ -384,7 +412,7 @@ def join_domains(
     # Use hashing to join domains, ignore None
     joined_domains = set(domains) - set((None,))
     if expand_mesh_sequence:
-        unrolled_joined_domains = set()
+        unrolled_joined_domains: set[AbstractDomain] = set()
         for domain in joined_domains:
             unrolled_joined_domains.update(domain.meshes)
         joined_domains = unrolled_joined_domains

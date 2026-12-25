@@ -138,6 +138,7 @@ class BaseFormDerivative(CoefficientDerivative, BaseForm):
         from ufl.algorithms.analysis import extract_coefficients, extract_type
 
         base_form, _, arguments, _ = self.ufl_operands
+        assert isinstance(base_form, BaseForm)
 
         def arg_type(x):
             if isinstance(x, BaseForm):
@@ -225,9 +226,10 @@ class BaseFormOperatorDerivative(BaseFormOperator, BaseFormDerivative):
 
         return Operator._ufl_expr_reconstruct_(self, *operands)
 
-    def _analyze_form_arguments(self):
+    def _analyze_form_arguments(self) -> None:
         """Collect the arguments of the derivative, which must have distinct numbers."""
         BaseFormDerivative._analyze_form_arguments(self)
+        assert self._arguments is not None
         numbers = [a.number() for a in self._arguments]
         if len(set(numbers)) != len(numbers):
             raise ValueError("Same argument numbers in the operator and the derivative direction.")
@@ -243,6 +245,7 @@ class BaseFormOperatorDerivative(BaseFormOperator, BaseFormDerivative):
         from ufl.algorithms.analysis import extract_arguments
 
         base_form, _, arguments, _ = self.ufl_operands
+        assert isinstance(base_form, BaseForm)
         argument_slots = base_form.argument_slots() + tuple(
             arg for a in arguments for arg in extract_arguments(a)
         )
@@ -275,6 +278,9 @@ class VariableDerivative(Derivative):
         "ufl_index_dimensions",
         "ufl_shape",
     )
+    ufl_shape: tuple[int, ...]
+    ufl_free_indices: tuple[int, ...]
+    ufl_index_dimensions: tuple[int, ...]
 
     def __new__(cls, f, v):
         """Create a new VariableDerivative."""
@@ -577,6 +583,7 @@ class Curl(CompoundDerivative):
 
     _ufl_is_terminal_modifier_ = True
     __slots__ = ("ufl_shape",)
+    ufl_shape: tuple[int, ...]
 
     def __new__(cls, f):
         """Create a new CompoundDerivative."""
@@ -610,6 +617,7 @@ class ReferenceCurl(CompoundDerivative):
     _ufl_is_terminal_modifier_ = True
     _ufl_is_in_reference_frame_ = True
     __slots__ = ("ufl_shape",)
+    ufl_shape: tuple[int, ...]
 
     def __new__(cls, f):
         """Create a new ReferenceCurl."""

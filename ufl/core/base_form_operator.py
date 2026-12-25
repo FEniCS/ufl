@@ -187,8 +187,15 @@ class BaseFormOperator(Operator, BaseForm, Counted):
         self._domains = None
 
     # BaseFormOperators don't have free indices.
-    ufl_free_indices = ()
-    ufl_index_dimensions = ()
+    @property
+    def ufl_free_indices(self) -> tuple[int, ...]:
+        """A base form operator has no free indices."""
+        return ()
+
+    @property
+    def ufl_index_dimensions(self) -> tuple[int, ...]:
+        """A base form operator has no free indices."""
+        return ()
 
     def argument_slots(self):
         """Returns a tuple of expressions containing argument and coefficient based expressions.
@@ -217,7 +224,7 @@ class BaseFormOperator(Operator, BaseForm, Counted):
             self._analyze_form_arguments()
         return self._coefficients
 
-    def _analyze_form_arguments(self):
+    def _analyze_form_arguments(self) -> None:
         """Analyze which Argument and Coefficient objects can be found in the base form."""
         from ufl.algorithms.analysis import extract_coefficients, extract_type
 
@@ -315,7 +322,7 @@ class BaseFormOperator(Operator, BaseForm, Counted):
             and self._function_space == other._function_space
         )
 
-    def equals(self, other):
+    def equals(self, other: object) -> bool:
         """Check for equality. Unlike for a form, ``==`` is not delayed for an operator."""
         return self == other
 
