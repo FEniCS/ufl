@@ -35,8 +35,12 @@ from ufl.algorithms import compute_form_data, extract_arguments, extract_coeffic
 from ufl.algorithms.apply_restrictions import apply_restrictions
 from ufl.checks import is_scalar_constant_expression
 from ufl.core.expr import Expr
-from ufl.domain import extract_domains
-from ufl.form import FormSum, ZeroBaseForm
+from ufl.domain import (
+    AbstractDomain,
+    collect_domains,
+    extract_domains,
+)
+from ufl.form import BaseForm, FormSum, ZeroBaseForm
 from ufl.pullback import (
     IdentityPullback,  # noqa: F401
     identity_pullback,
@@ -363,6 +367,14 @@ def test_everywhere_integrals_with_backwards_compatibility():
     assert itg1.ufl_element() == itg2.ufl_element()
 
 
+def test_named_subdomains():
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    c = Constant(domain)
+    form = c * dx((1, "wall")) + 2 * c * dx("fluid")
+    data = compute_form_data(form).integral_data
+    assert {itg.subdomain_id for itg in data} == {(1, "wall"), ("fluid",)}
+
+
 def test_merge_sort_integral_data():
     D = Mesh(LagrangeElement(triangle, 1, (2,)))
 
@@ -402,6 +414,15 @@ def test_merge_sort_integral_data():
     assert form_data[4].subdomain_id[0] == 2
     assert form_data[4].subdomain_id[1] == 4
     assert form_data[4].metadata == {}
+
+
+def test_compute_form_data_coefficient_without_domain():
+    """A coefficient without a domain is renumbered like any other."""
+    mesh = Mesh(LagrangeElement(triangle, 1, (2,)))
+    space = FunctionSpace(None, LagrangeElement(triangle, 1))
+    f = Coefficient(space)
+    form_data = compute_form_data(f * dx(mesh))
+    assert form_data.function_replace_map[f] == Coefficient(space, count=0)
 
 
 def test_extract_domains():
@@ -483,6 +504,23 @@ def test_extract_domains_nested_base_form():
     assert set(extract_coefficients(fs)) == {f, g, h}
 
 
+def test_collect_domains_mixes_base_forms_and_exprs():
+    """Operands are BaseForms or Exprs, their domains are joined and sorted."""
+    element = LagrangeElement(triangle, 1)
+    domain_a = Mesh(LagrangeElement(triangle, 1, (2,)), ufl_id=1)
+    domain_b = Mesh(LagrangeElement(triangle, 1, (2,)), ufl_id=2)
+    V_a = FunctionSpace(domain_a, element)
+    V_b = FunctionSpace(domain_b, element)
+
+    base_form = Matrix(V_a, V_a)
+    expr = Coefficient(V_b) * Coefficient(V_a)
+    assert not isinstance(expr, BaseForm)
+
+    assert collect_domains((base_form,)) == (domain_a,)
+    assert collect_domains((expr, base_form)) == (domain_a, domain_b)
+    assert collect_domains(()) == ()
+
+
 def test_no_embedded_superdegree():
     """An element outside of every Lagrange space has the embedded superdegree None."""
 
@@ -501,3 +539,18 @@ def test_no_embedded_superdegree():
     assert not n.is_cellwise_constant()
     # Not rewritten to -n("+"), as for an affine mesh
     assert apply_restrictions(n("-")) == n("-")
+
+
+def test_abstract_domain_queries_not_implemented():
+    domain = AbstractDomain(2, 2)
+    with pytest.raises(NotImplementedError):
+        domain.ufl_cell()
+    with pytest.raises(NotImplementedError):
+        domain.ufl_coordinate_element()
+    with pytest.raises(NotImplementedError):
+        domain.is_piecewise_linear_simplex_domain()
+
+
+def test_function_space_rejects_abstract_domain():
+    with pytest.raises(ValueError, match="Expected non-abstract domain"):
+        FunctionSpace(AbstractDomain(2, 2), LagrangeElement(triangle, 1))

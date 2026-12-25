@@ -30,7 +30,7 @@ from ufl.classes import (
 )
 from ufl.core.multiindex import indices
 from ufl.corealg.dag_traverser import DAGTraverser, VisitedCacheKey
-from ufl.domain import extract_unique_domain
+from ufl.domain import require_unique_domain
 from ufl.form import BaseForm
 from ufl.tensors import as_tensor
 
@@ -93,7 +93,7 @@ class CoefficientSplitter(DAGTraverser):
         """
         return super().process(o)
 
-    @process.register(Expr)
+    @process.register
     def _(
         self,
         o: Expr,
@@ -109,7 +109,7 @@ class CoefficientSplitter(DAGTraverser):
             restricted=restricted,
         )
 
-    @process.register(ReferenceValue)
+    @process.register
     def _(
         self,
         o: ReferenceValue,
@@ -129,7 +129,7 @@ class CoefficientSplitter(DAGTraverser):
             restricted=restricted,
         )
 
-    @process.register(ReferenceGrad)
+    @process.register
     def _(
         self,
         o: ReferenceGrad,
@@ -147,7 +147,7 @@ class CoefficientSplitter(DAGTraverser):
             restricted=restricted,
         )
 
-    @process.register(Restricted)
+    @process.register
     def _(
         self,
         o: Restricted,
@@ -167,7 +167,7 @@ class CoefficientSplitter(DAGTraverser):
             restricted=o._side,
         )
 
-    @process.register(Interpolate)
+    @process.register
     def _(
         self,
         o: Interpolate,
@@ -186,7 +186,7 @@ class CoefficientSplitter(DAGTraverser):
             restricted=restricted,
         )
 
-    @process.register(Terminal)
+    @process.register
     def _(
         self,
         o: Terminal,
@@ -202,7 +202,7 @@ class CoefficientSplitter(DAGTraverser):
             restricted=restricted,
         )
 
-    @process.register(Coefficient)
+    @process.register
     def _(
         self,
         o: Coefficient,
@@ -317,8 +317,7 @@ def build_coefficient_split(
     """
     coefficient_split = {}
     for c in coefficients_to_split:
-        mesh = extract_unique_domain(c, expand_mesh_sequence=False)
-        assert mesh is not None
+        mesh = require_unique_domain(c, expand_mesh_sequence=False)
         elem = c.ufl_element()
         coefficient_split[c] = [
             Coefficient(FunctionSpace(m, e))

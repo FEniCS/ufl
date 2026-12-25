@@ -146,7 +146,12 @@ in ``ufl.corealg.dag_traverser``. Calling a ``DAGTraverser`` on an
 expression calls its ``process`` method on the expression.
 ``process`` is a ``functools.singledispatchmethod``, so you register a
 handler for each type you wish to handle, and the handler registered
-for the closest base class of a node is used.
+for the closest base class of a node is used. ``register`` takes the
+type from the first annotated parameter of the handler, so annotate the
+node parameter: if only an operand is annotated, the handler is
+registered for the type of that operand instead. A handler is
+registered for several types by annotating the node with their union,
+as in ``o: Sum | Product``.
 
 Shown here is maybe the simplest traverser possible::
 
@@ -160,15 +165,15 @@ Shown here is maybe the simplest traverser possible::
       def process(self, o):
           return super().process(o)
 
-      @process.register(Expr)
+      @process.register
       @DAGTraverser.postorder
-      def _(self, o, *operands):
+      def _(self, o: Expr, *operands):
           print("Visiting", o, "with operands:")
           print(", ".join(map(str, operands)))
           return o
 
-      @process.register(Terminal)
-      def _(self, o):
+      @process.register
+      def _(self, o: Terminal):
           return o
 
   p = Printer()
@@ -193,12 +198,12 @@ Here is a simple example of a transformation::
       def process(self, o):
           return super().process(o)
 
-      @process.register(Expr)
-      def _(self, o):
+      @process.register
+      def _(self, o: Expr):
           return self.reuse_if_untouched(o)
 
-      @process.register(Coefficient)
-      def _(self, o):
+      @process.register
+      def _(self, o: Coefficient):
           return FloatValue(3.14)
 
   r = CoefficientReplacer()
@@ -233,12 +238,12 @@ Here is an example of a handler that processes its operands itself::
       def process(self, o):
           return super().process(o)
 
-      @process.register(Expr)
-      def _(self, o):
+      @process.register
+      def _(self, o: Expr):
           return self.reuse_if_untouched(o)
 
-      @process.register(Sum)
-      def _(self, o):
+      @process.register
+      def _(self, o: Sum):
           return sum(self(e) for e in o.ufl_operands)
 
   g = Coefficient(V)
