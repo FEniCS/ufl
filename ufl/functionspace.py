@@ -15,8 +15,9 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
+from ufl.cell import CellSequence
 from ufl.core.ufl_type import UFLObject
-from ufl.domain import join_domains, sort_domains
+from ufl.domain import Mesh, MeshSequence, join_domains, sort_domains
 from ufl.duals import is_dual, is_primal
 from ufl.utils.sequences import product
 
@@ -70,7 +71,17 @@ class BaseFunctionSpace(AbstractFunctionSpace, UFLObject):
     """Base function space."""
 
     def __init__(self, domain, element, label=""):
-        """Initialise."""
+        """Initialise.
+
+        Args:
+            domain: The domain. If `element` is defined on a `CellSequence`, a
+                single `Mesh` stands for a `MeshSequence` that repeats the mesh
+                for each sub-element.
+            element: The finite element.
+            label: Label to distinguish spaces with the same domain and element.
+        """
+        if isinstance(domain, Mesh) and isinstance(element.cell, CellSequence):
+            domain = MeshSequence(tuple(domain.iterable_like(element)))
         if domain is None:
             # DOLFIN hack
             # TODO: Is anything expected from element.cell in this case?
@@ -119,7 +130,7 @@ class BaseFunctionSpace(AbstractFunctionSpace, UFLObject):
         return components
 
     def label(self):
-        """Return label of boundary domains to differentiate restricted and unrestricted."""
+        """Return the label that distinguishes spaces with the same domain and element."""
         return self._label
 
     def ufl_sub_spaces(self):

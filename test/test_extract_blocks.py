@@ -156,3 +156,19 @@ def test_part_extract():
     assert len(a1_blocked) == 1
     assert len(a1_blocked[0]) == 1
     assert a1_blocked[0][0] == a_ref[0][0]
+
+
+def test_extract_blocks_cell_sequence():
+    """Blocks of a mixed element on a cell sequence are on the component meshes."""
+    cell = ufl.triangle
+    domain = ufl.Mesh(LagrangeElement(cell, 1, (2,)))
+    el_u = LagrangeElement(cell, 2, (2,))
+    el_p = LagrangeElement(cell, 1)
+    V = ufl.FunctionSpace(domain, MixedElement([el_u, el_p], make_cell_sequence=True))
+    _, p = ufl.TrialFunctions(V)
+    v, _ = ufl.TestFunctions(V)
+
+    a_blocked = ufl.extract_blocks(ufl.inner(p, ufl.div(v)) * ufl.dx)
+    p_ref = ufl.TrialFunction(ufl.FunctionSpace(domain, el_p))
+    v_ref = ufl.TestFunction(ufl.FunctionSpace(domain, el_u))
+    assert a_blocked == ((None, ufl.inner(p_ref, ufl.div(v_ref)) * ufl.dx), (None, None))
