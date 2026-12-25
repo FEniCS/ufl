@@ -9,7 +9,7 @@
 # Modified by Anders Logg, 2009-2010
 
 from functools import singledispatchmethod
-from typing import cast, overload
+from typing import overload
 
 import ufl.classes
 from ufl.algorithms.map_integrands import map_integrands
@@ -33,71 +33,70 @@ class LowerCompoundAlgebra(DAGTraverser[ufl.classes.Expr | ufl.classes.BaseForm]
         """Process ``o``."""
         return super().process(o)
 
-    @process.register(ufl.classes.Expr)
-    @process.register(ufl.classes.BaseForm)
+    @process.register
     def _(
         self, o: ufl.classes.Expr | ufl.classes.BaseForm
     ) -> ufl.classes.Expr | ufl.classes.BaseForm:
         return self.reuse_if_untouched(o)
 
-    @process.register(Form)
+    @process.register
     def _(self, o: Form) -> Form:
         """Lower tensor algebra in the integrands of a nested Form."""
         return map_integrands(self, o)
 
-    @process.register(BaseFormOperator)
+    @process.register
     def _(self, o: BaseFormOperator) -> BaseFormOperator:
         """Lower tensor algebra in an operator's operands and argument slots."""
-        operands = tuple(cast(ufl.classes.Expr, self(op)) for op in o.ufl_operands)
+        operands = tuple(self(op) for op in o.ufl_operands)
         slots = tuple(self(slot) for slot in o.argument_slots())
         if operands == o.ufl_operands and slots == o.argument_slots():
             return o
         return o._ufl_expr_reconstruct_(*operands, argument_slots=slots)
 
-    @process.register(BaseFormOperatorDerivative)
+    @process.register
     def _(self, o: BaseFormOperatorDerivative) -> ufl.classes.Expr:
         """Traverse the operands that define an operator derivative."""
         return self.reuse_if_untouched(o)
 
     # ------------ Compound tensor operators
 
-    @process.register(ufl.classes.Trace)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, A):
+    def _(self, o: ufl.classes.Trace, A: ufl.classes.Expr) -> ufl.classes.Expr:
         """Lower a trace."""
         i = Index()
         return A[i, i]
 
-    @process.register(ufl.classes.Transposed)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, A):
+    def _(self, o: ufl.classes.Transposed, A: ufl.classes.Expr) -> ufl.classes.Expr:
         """Lower a transposed."""
         i, j = indices(2)
         return as_tensor(A[i, j], (j, i))
 
-    @process.register(ufl.classes.Deviatoric)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, A):
+    def _(self, o: ufl.classes.Deviatoric, A: ufl.classes.Expr) -> ufl.classes.Expr:
         """Lower a deviatoric."""
         return deviatoric_expr(A)
 
-    @process.register(ufl.classes.Skew)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, A):
+    def _(self, o: ufl.classes.Skew, A: ufl.classes.Expr) -> ufl.classes.Expr:
         """Lower a skew."""
         i, j = indices(2)
         return as_matrix((A[i, j] - A[j, i]) / 2, (i, j))
 
-    @process.register(ufl.classes.Sym)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, A):
+    def _(self, o: ufl.classes.Sym, A: ufl.classes.Expr) -> ufl.classes.Expr:
         """Lower a sym."""
         i, j = indices(2)
         return as_matrix((A[i, j] + A[j, i]) / 2, (i, j))
 
-    @process.register(ufl.classes.Cross)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, a, b):
+    def _(self, o: ufl.classes.Cross, a: ufl.classes.Expr, b: ufl.classes.Expr) -> ufl.classes.Expr:
         """Lower a cross."""
 
         def c(i, j):
@@ -105,15 +104,15 @@ class LowerCompoundAlgebra(DAGTraverser[ufl.classes.Expr | ufl.classes.BaseForm]
 
         return as_vector((c(1, 2), c(2, 0), c(0, 1)))
 
-    @process.register(ufl.classes.Perp)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, a):
+    def _(self, o: ufl.classes.Perp, a: ufl.classes.Expr) -> ufl.classes.Expr:
         """Lower a perp."""
         return as_vector([-a[1], a[0]])
 
-    @process.register(ufl.classes.Dot)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, a, b):
+    def _(self, o: ufl.classes.Dot, a: ufl.classes.Expr, b: ufl.classes.Expr) -> ufl.classes.Expr:
         """Lower a dot."""
         ai = indices(len(a.ufl_shape) - 1)
         bi = indices(len(b.ufl_shape) - 1)
@@ -122,9 +121,9 @@ class LowerCompoundAlgebra(DAGTraverser[ufl.classes.Expr | ufl.classes.BaseForm]
         s = a[ai + k] * b[k + bi]
         return as_tensor(s, ai + bi)
 
-    @process.register(ufl.classes.Inner)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, a, b):
+    def _(self, o: ufl.classes.Inner, a: ufl.classes.Expr, b: ufl.classes.Expr) -> ufl.classes.Expr:
         """Lower an inner."""
         ash = a.ufl_shape
         bsh = b.ufl_shape
@@ -135,9 +134,9 @@ class LowerCompoundAlgebra(DAGTraverser[ufl.classes.Expr | ufl.classes.BaseForm]
         s = a[ii] * Conj(b[ii])
         return s
 
-    @process.register(ufl.classes.Outer)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, a, b):
+    def _(self, o: ufl.classes.Outer, a: ufl.classes.Expr, b: ufl.classes.Expr) -> ufl.classes.Expr:
         """Lower an outer."""
         ii = indices(len(a.ufl_shape))
         jj = indices(len(b.ufl_shape))
@@ -145,43 +144,43 @@ class LowerCompoundAlgebra(DAGTraverser[ufl.classes.Expr | ufl.classes.BaseForm]
         s = Conj(a[ii]) * b[jj]
         return as_tensor(s, ii + jj)
 
-    @process.register(ufl.classes.Determinant)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, A):
+    def _(self, o: ufl.classes.Determinant, A: ufl.classes.Expr) -> ufl.classes.Expr:
         """Lower a determinant."""
         return determinant_expr(A)
 
-    @process.register(ufl.classes.Cofactor)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, A):
+    def _(self, o: ufl.classes.Cofactor, A: ufl.classes.Expr) -> ufl.classes.Expr:
         """Lower a cofactor."""
         return cofactor_expr(A)
 
-    @process.register(ufl.classes.Inverse)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, A):
+    def _(self, o: ufl.classes.Inverse, A: ufl.classes.Expr) -> ufl.classes.Expr:
         """Lower an inverse."""
         return inverse_expr(A)
 
     # ------------ Compound differential operators
 
-    @process.register(ufl.classes.Div)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, a):
+    def _(self, o: ufl.classes.Div, a: ufl.classes.Expr) -> ufl.classes.Expr:
         """Lower a div."""
         i = Index()
         return a[..., i].dx(i)
 
-    @process.register(ufl.classes.NablaDiv)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, a):
+    def _(self, o: ufl.classes.NablaDiv, a: ufl.classes.Expr) -> ufl.classes.Expr:
         """Lower a nabla_div."""
         i = Index()
         return a[i, ...].dx(i)
 
-    @process.register(ufl.classes.NablaGrad)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, a):
+    def _(self, o: ufl.classes.NablaGrad, a: ufl.classes.Expr) -> ufl.classes.Expr:
         """Lower a nabla_grad."""
         sh = a.ufl_shape
         if sh == ():
@@ -191,15 +190,15 @@ class LowerCompoundAlgebra(DAGTraverser[ufl.classes.Expr | ufl.classes.BaseForm]
             ii = tuple(indices(len(sh)))
             return as_tensor(a[ii].dx(j), (j,) + ii)
 
-    @process.register(ufl.classes.Curl)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, a):
+    def _(self, o: ufl.classes.Curl, a: ufl.classes.Expr) -> ufl.classes.Expr:
         """Lower a curl."""
 
         # o = curl a = "[a.dx(1), -a.dx(0)]"            if a.ufl_shape == ()
         # o = curl a = "cross(nabla, (a0, a1, 0))[2]" if a.ufl_shape == (2,)
         # o = curl a = "cross(nabla, a)"              if a.ufl_shape == (3,)
-        def c(i, j):
+        def c(i: int, j: int) -> ufl.classes.Expr:
             """A component of curl."""
             return a[j].dx(i) - a[i].dx(j)
 

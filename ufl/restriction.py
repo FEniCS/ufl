@@ -13,18 +13,13 @@ from ufl.precedence import parstr
 # --- Restriction operators ---
 
 
-@ufl_type(
-    is_abstract=True,
-    num_ops=1,
-    inherit_shape_from_operand=0,
-    inherit_indices_from_operand=0,
-    is_restriction=True,
-)
+@ufl_type
 class Restricted(Operator):
     """Restriction."""
 
     __slots__ = ()
     _side: str
+    _ufl_is_terminal_modifier_ = True
 
     def __new__(cls, expression):
         """Create a new Restricted."""
@@ -37,7 +32,22 @@ class Restricted(Operator):
         """Initialise."""
         Operator.__init__(self, (f,))
 
-    def side(self):
+    @property
+    def ufl_shape(self):
+        """Return the shape of the first operand."""
+        return self.ufl_operands[0].ufl_shape
+
+    @property
+    def ufl_free_indices(self):
+        """Return the free indices of the first operand."""
+        return self.ufl_operands[0].ufl_free_indices
+
+    @property
+    def ufl_index_dimensions(self):
+        """Return the index dimensions of the first operand."""
+        return self.ufl_operands[0].ufl_index_dimensions
+
+    def side(self) -> str:
         """Get the side."""
         return self._side
 
@@ -50,7 +60,7 @@ class Restricted(Operator):
         return f"{parstr(self.ufl_operands[0], self)}({self._side})"
 
 
-@ufl_type(is_terminal_modifier=True)
+@ufl_type
 class PositiveRestricted(Restricted):
     """Positive restriction."""
 
@@ -58,7 +68,7 @@ class PositiveRestricted(Restricted):
     _side = "+"
 
 
-@ufl_type(is_terminal_modifier=True)
+@ufl_type
 class NegativeRestricted(Restricted):
     """Negative restriction."""
 

@@ -16,14 +16,14 @@ ExternalOperator or Interpolate.
 from __future__ import annotations
 
 from collections import OrderedDict
-from itertools import chain
-from numbers import Number
+from typing import Any
 
 from ufl.argument import Argument, Coargument
 from ufl.constantvalue import as_ufl
 from ufl.core.expr import Expr
 from ufl.core.operator import Operator
 from ufl.core.ufl_type import ufl_type
+from ufl.domain import collect_domains
 from ufl.form import BaseForm
 from ufl.functionspace import AbstractFunctionSpace
 from ufl.utils.counted import Counted
@@ -70,7 +70,7 @@ def _number_contracted_argument(N, A, others):
     return replace(A, {contracted: contracted.reconstruct(number=number)})
 
 
-@ufl_type(num_ops="varying", is_differential=True)
+@ufl_type
 class BaseFormOperator(Operator, BaseForm, Counted):
     """Base form operator ``N(u; v*, uhat)``.
 
@@ -106,12 +106,6 @@ class BaseFormOperator(Operator, BaseForm, Counted):
     """
 
     ufl_operands: tuple[Expr, ...]
-
-    # Slots are disabled here because they cause trouble in PyDOLFIN
-    # multiple inheritance pattern:
-    _ufl_noslots_ = True
-
-    _argument_slots: tuple[BaseForm, *tuple[Expr | BaseForm, ...]]
 
     def __init__(self, *operands, function_space, derivatives=None, argument_slots=()):
         """Initialise.
@@ -196,10 +190,17 @@ class BaseFormOperator(Operator, BaseForm, Counted):
         self._domains = None
 
     # BaseFormOperators don't have free indices.
-    ufl_free_indices = ()
-    ufl_index_dimensions = ()
+    @property
+    def ufl_free_indices(self) -> tuple[int, ...]:
+        """A base form operator has no free indices."""
+        return ()
 
-    def argument_slots(self) -> tuple[BaseForm, *tuple[Expr | BaseForm, ...]]:
+    @property
+    def ufl_index_dimensions(self) -> tuple[int, ...]:
+        """A base form operator has no free indices."""
+        return ()
+
+    def argument_slots(self):
         """Returns a tuple of expressions containing argument and coefficient based expressions.
 
         We get an argument uhat when we take the Gateaux derivative in
@@ -212,17 +213,7 @@ class BaseFormOperator(Operator, BaseForm, Counted):
 
     def _analyze_domains(self) -> None:
         """Analyze domains in the operands and the argument slots."""
-        from ufl.domain import extract_domains, join_domains, sort_domains
-
-        def extract(expression):
-            if isinstance(expression, BaseForm):
-                return expression.ufl_domains()
-            return extract_domains(expression)
-
-        expressions = (*self.ufl_operands, *self.argument_slots())
-        self._domains = sort_domains(
-            join_domains(list(chain.from_iterable(extract(e) for e in expressions)))
-        )
+        self._domains = collect_domains((*self.ufl_operands, *self.argument_slots()))
 
     def ufl_domains(self):
         """Return all domains found in the operands and the argument slots."""
@@ -236,7 +227,7 @@ class BaseFormOperator(Operator, BaseForm, Counted):
             self._analyze_form_arguments()
         return self._coefficients
 
-    def _analyze_form_arguments(self):
+    def _analyze_form_arguments(self) -> None:
         """Analyze which Argument and Coefficient objects can be found in the base form."""
         from ufl.algorithms.analysis import extract_coefficients, extract_type
 
@@ -292,10 +283,10 @@ class BaseFormOperator(Operator, BaseForm, Counted):
 
     def _ufl_expr_reconstruct_(
         self,
-        *operands: Expr,
+        *operands: Any,
         function_space: AbstractFunctionSpace | None = None,
         derivatives: tuple[int, ...] | None = None,
-        argument_slots: tuple[Expr | BaseForm, ...] | None = None,
+        argument_slots: tuple[Any, ...] | None = None,
     ) -> BaseFormOperator:
         """Return a new object of the same type with new operands."""
         return type(self)(
@@ -326,10 +317,21 @@ class BaseFormOperator(Operator, BaseForm, Counted):
         return hash(hashdata)
 
     def __eq__(self, other):
-        """Check for equality."""
-        if isinstance(other, Number) and other == 0:
-            return self.empty()
-        raise NotImplementedError()
+        """Check for structural equality, over the same data as the hash."""
+        if self is other:
+            return True
+        return (
+            type(self) is type(other)
+            and hash(self) == hash(other)
+            and self.ufl_operands == other.ufl_operands
+            and self._argument_slots == other._argument_slots
+            and self.derivatives == other.derivatives
+            and self._function_space == other._function_space
+        )
+
+    def equals(self, other: object) -> bool:
+        """Check for equality. Unlike for a form, ``==`` is not delayed for an operator."""
+        return bool(self == other)
 
     @property
     def _contracts_output(self) -> bool:

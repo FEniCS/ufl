@@ -16,7 +16,7 @@ from ufl.utils.counted import Counted
 # --- The Matrix class represents a matrix, an assembled two form ---
 
 
-@ufl_type()
+@ufl_type
 class Matrix(BaseForm, Counted):
     """An assemble linear operator between two function spaces."""
 
@@ -68,7 +68,7 @@ class Matrix(BaseForm, Counted):
         """Get the tuple of function spaces of this coefficient."""
         return self._ufl_function_spaces
 
-    def _analyze_form_arguments(self):
+    def _analyze_form_arguments(self) -> None:
         """Define arguments of a matrix when considered as a form."""
         self._arguments = (
             Argument(self._ufl_function_spaces[0], 0),
@@ -76,12 +76,13 @@ class Matrix(BaseForm, Counted):
         )
         self._coefficients = ()
 
-    def _analyze_domains(self):
+    def _analyze_domains(self) -> None:
         """Analyze which domains can be found in a Matrix."""
-        from ufl.domain import join_domains
+        from ufl.domain import join_domains, sort_domains
 
         # Collect unique domains
-        self._domains = join_domains([fs.ufl_domain() for fs in self._ufl_function_spaces])
+        domains = (fs.ufl_domain() for fs in self._ufl_function_spaces)
+        self._domains = sort_domains(join_domains([d for d in domains if d is not None]))
 
     def ufl_domains(self):
         """Return all domains found in the base form."""
@@ -107,7 +108,7 @@ class Matrix(BaseForm, Counted):
             self._hash = hash(self._repr)
         return self._hash
 
-    def equals(self, other):
+    def equals(self, other: object) -> bool:
         """Compare the concrete type, count and function spaces."""
         if type(other) is not type(self):
             return False

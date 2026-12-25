@@ -3,6 +3,7 @@ __date__ = "2009-02-17 -- 2009-02-17"
 
 from itertools import chain
 
+import pytest
 from utils import FiniteElement, LagrangeElement, MixedElement, SymmetricElement
 
 from ufl import (
@@ -507,12 +508,13 @@ def test_single_vector_coefficient_derivative(self):
     assertEqualBySampling(actual, expected)
 
 
-def test_multiple_coefficient_derivative(self):
-    cell = triangle
+@pytest.mark.parametrize("cell", [interval, triangle, tetrahedron], ids=str)
+def test_multiple_coefficient_derivative(self, cell):
+    dim = cell.topological_dimension
     V = LagrangeElement(cell, 1)
-    W = LagrangeElement(cell, 1, (2,))
+    W = LagrangeElement(cell, 1, (dim,))
     M = MixedElement([V, W])
-    domain = Mesh(LagrangeElement(cell, 1, (2,)))
+    domain = Mesh(LagrangeElement(cell, 1, (dim,)))
     v_space = FunctionSpace(domain, V)
     w_space = FunctionSpace(domain, W)
     m_space = FunctionSpace(domain, M)
@@ -530,6 +532,25 @@ def test_multiple_coefficient_derivative(self):
     actual = derivative(a, (uv, uw), v)
     expected = cos(uv) * vv * (uw[i] * uw[i]) + (uw[j] * vw[j]) * 2 * sin(uv)
     assertEqualBySampling(actual, expected)
+
+
+def test_multiple_coefficient_derivative_without_embedded_superdegree():
+    """The direction of a derivative has no superdegree if one of its parts has none."""
+
+    class RationalElement(FiniteElement):
+        embedded_superdegree = None
+
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    u = Coefficient(FunctionSpace(domain, LagrangeElement(triangle, 2)))
+    w = Coefficient(
+        FunctionSpace(domain, RationalElement("Rational", triangle, 1, (), identity_pullback, H1))
+    )
+
+    (direction,) = derivative(u * w * dx(domain), (u, w)).arguments()
+    assert direction.ufl_element().embedded_superdegree is None
+
+    (direction,) = derivative(u * u * dx(domain), (u, u)).arguments()
+    assert direction.ufl_element().embedded_superdegree == 2
 
 
 def test_indexed_coefficient_derivative(self):
@@ -574,12 +595,13 @@ def test_multiple_indexed_coefficient_derivative(self):
     assertEqualBySampling(actual, expected)
 
 
-def test_split_tensor_coefficient_derivative(self):
-    cell = triangle
-    dim = 2
+@pytest.mark.parametrize("cell", [interval, triangle, tetrahedron], ids=str)
+def test_split_tensor_coefficient_derivative(self, cell):
+    dim = cell.topological_dimension
     domain = Mesh(LagrangeElement(cell, 1, (dim,)))
-    symmetry = {(0, 0): 0, (0, 1): 1, (1, 0): 1, (1, 1): 2}
-    ncomp = (dim * (dim + 1)) // 2
+    upper = [(i, j) for i in range(dim) for j in range(i, dim)]
+    symmetry = {index: k for k, (i, j) in enumerate(upper) for index in [(i, j), (j, i)]}
+    ncomp = len(upper)
 
     S = SymmetricElement(symmetry, [LagrangeElement(cell, 1)] * ncomp)
     V = LagrangeElement(cell, 1, (dim,))

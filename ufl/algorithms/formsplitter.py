@@ -9,7 +9,7 @@
 # Modified by Cecile Daversin-Catty, 2018
 # Modified by Jørgen S. Dokken, 2025
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from functools import singledispatchmethod
 from typing import Any
 
@@ -20,6 +20,7 @@ from ufl.argument import Argument
 from ufl.classes import Expr, FixedIndex, Indexed, ListTensor, MultiIndex, Restricted
 from ufl.constantvalue import Zero
 from ufl.corealg.dag_traverser import DAGTraverser
+from ufl.domain import AbstractDomain
 from ufl.form import Form
 from ufl.functionspace import FunctionSpace
 from ufl.tensors import as_vector
@@ -56,7 +57,7 @@ class FormSplitter(DAGTraverser[Expr]):
         """Process an expression."""
         return super().process(o)
 
-    @process.register(Expr)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: Expr, *operands: Expr) -> Expr:
         """Reconstruct an expression if any operand changed."""
@@ -64,7 +65,7 @@ class FormSplitter(DAGTraverser[Expr]):
             return o
         return o._ufl_expr_reconstruct_(*operands)
 
-    @process.register(Argument)
+    @process.register
     def _(self, obj: Argument) -> Expr:
         """Apply to argument."""
         if obj.part() is not None:
@@ -87,10 +88,16 @@ class FormSplitter(DAGTraverser[Expr]):
             if len(sub_elements) == 0:
                 return obj
 
+            sub_domains: Iterable[AbstractDomain | None]
+            if dom is None:
+                sub_domains = [None] * len(sub_elements)
+            else:
+                sub_domains = dom.iterable_like(obj.ufl_element())
+
             args: list[Expr] = []
             counter = 0
-            for i, sub_elem in enumerate(sub_elements):
-                Q_i = FunctionSpace(dom, sub_elem)
+            for i, (sub_dom, sub_elem) in enumerate(zip(sub_domains, sub_elements)):
+                Q_i = FunctionSpace(sub_dom, sub_elem)
                 a = Argument(Q_i, obj.number(), part=obj.part())
                 if self.replace_argument:
                     if i == self.idx[obj.number()]:
@@ -114,7 +121,7 @@ class FormSplitter(DAGTraverser[Expr]):
                     counter += int(np.prod(a.ufl_shape))
             return as_vector(args)
 
-    @process.register(Indexed)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: Indexed, child: Expr, multiindex: MultiIndex) -> Expr:
         """Extract indexed entry if multindices are fixed.
@@ -135,12 +142,12 @@ class FormSplitter(DAGTraverser[Expr]):
             return o
         return o._ufl_expr_reconstruct_(child, multiindex)
 
-    @process.register(MultiIndex)
+    @process.register
     def _(self, obj: MultiIndex) -> MultiIndex:
         """Apply to multi_index."""
         return obj
 
-    @process.register(Restricted)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: Restricted, op_split: Expr) -> Expr:
         """Apply to a restricted function."""

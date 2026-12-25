@@ -36,7 +36,7 @@ class IndexReplacer(DAGTraverser[Expr]):
         """Process an expression node."""
         return super().process(o)
 
-    @process.register(Expr)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: Expr, *ops: Expr) -> Expr:
         """Reuse an expression if none of its operands changed."""
@@ -44,7 +44,7 @@ class IndexReplacer(DAGTraverser[Expr]):
             return o
         return o._ufl_expr_reconstruct_(*ops)
 
-    @process.register(Zero)
+    @process.register
     def _(self, o: Zero) -> Zero:
         """Handle Zero."""
         indices = tuple(map(Index, o.ufl_free_indices))
@@ -71,7 +71,7 @@ class IndexReplacer(DAGTraverser[Expr]):
             index_dimensions=index_dimensions,
         )
 
-    @process.register(MultiIndex)
+    @process.register
     def _(self, o: MultiIndex) -> MultiIndex:
         """Handle MultiIndex."""
         if not any(i in self.fimap for i in o):
@@ -95,7 +95,7 @@ class IndexRemover(DAGTraverser[Expr]):
         """Process an expression node."""
         return super().process(o)
 
-    @process.register(Expr)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: Expr, *ops: Expr) -> Expr:
         """Reuse an expression if none of its operands changed."""
@@ -103,7 +103,7 @@ class IndexRemover(DAGTraverser[Expr]):
             return o
         return o._ufl_expr_reconstruct_(*ops)
 
-    @process.register(Indexed)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: Indexed, o1: Expr, i1: MultiIndex) -> Expr:
         """Simplify Indexed."""

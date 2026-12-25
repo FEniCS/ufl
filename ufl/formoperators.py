@@ -66,9 +66,8 @@ class _MixedElement(AbstractFiniteElement):
         """Initialise a mixed element."""
         for e in sub_elements:
             assert e.cell == sub_elements[0].cell
-        self._pullback: AbstractPullback
         if all(isinstance(e.pullback, IdentityPullback) for e in sub_elements):
-            self._pullback = IdentityPullback()
+            self._pullback: AbstractPullback = IdentityPullback()
         else:
             self._pullback = MixedPullback(self)
         self._sub_elements = sub_elements
@@ -304,6 +303,7 @@ def default_direction_number(form: Expr | BaseForm) -> int:
 
 def _handle_derivative_arguments(form, coefficient, argument):
     """Handle derivative arguments."""
+    coefficients: tuple[Any, ...]
     # Wrap single coefficient in tuple for uniform treatment below
     if isinstance(coefficient, ListTensor):
         coefficients = tuple(coefficient[i] for i in np.ndindex(coefficient.ufl_shape))
@@ -357,16 +357,15 @@ def _handle_derivative_arguments(form, coefficient, argument):
             arguments = tuple(argument)
         else:
             n = len(coefficients)
-            if n == 1:
+            if n == 1 and not isinstance(coefficient, ListTensor):
                 arguments = (argument,)
+            elif all(c.ufl_shape == () for c in coefficients) and np.prod(argument.ufl_shape) == n:
+                arguments = tuple(argument[i] for i in np.ndindex(argument.ufl_shape))
             else:
-                if argument.ufl_shape == (n,):
-                    arguments = tuple(argument[i] for i in range(n))
-                else:
-                    arguments = split(argument)
+                arguments = split(argument)
 
     # Build mapping from coefficient to argument
-    m = {}
+    m: dict[Any, Any] = {}
     for c, a in zip(coefficients, arguments):
         if c.ufl_shape != a.ufl_shape:
             raise ValueError("Coefficient and argument shapes do not match!")
@@ -380,10 +379,10 @@ def _handle_derivative_arguments(form, coefficient, argument):
                 raise ValueError(f"Expecting an indexed coefficient, not {ufl_err_str(f)}")
             if not (isinstance(i, MultiIndex) and all(isinstance(j, FixedIndex) for j in i)):
                 raise ValueError(f"Expecting one or more fixed indices, not {ufl_err_str(i)}")
-            i = tuple(int(j) for j in i)
+            component = tuple(int(j) for j in i)
             if f not in m:
                 m[f] = {}
-            m[f][i] = a
+            m[f][component] = a
 
     # Merge coefficient derivatives (arguments) based on indices
     for c, p in m.items():
@@ -395,9 +394,7 @@ def _handle_derivative_arguments(form, coefficient, argument):
 
     # Wrap and return generic tuples
     items = sorted(m.items(), key=lambda x: x[0].count())
-    coefficients = ExprList(*[item[0] for item in items])
-    arguments = ExprList(*[item[1] for item in items])
-    return coefficients, arguments
+    return ExprList(*[item[0] for item in items]), ExprList(*[item[1] for item in items])
 
 
 def derivative(
@@ -452,10 +449,9 @@ def derivative(
     if isinstance(form, Form):
         integrals = []
         for itg in form.integrals():
+            fd: Expr
             if isinstance(coefficient, SpatialCoordinate):
-                fd: Expr = CoordinateDerivative(
-                    itg.integrand(), coefficients, arguments, cd_mapping
-                )
+                fd = CoordinateDerivative(itg.integrand(), coefficients, arguments, cd_mapping)
             elif isinstance(coefficient, BaseForm) and not isinstance(
                 coefficient, BaseFormOperator | Cofunction
             ):

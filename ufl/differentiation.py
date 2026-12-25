@@ -6,7 +6,7 @@
 #
 # SPDX-License-Identifier:    LGPL-3.0-or-later
 
-from numbers import Number
+from typing import Any
 
 from ufl.argument import Argument, Coargument
 from ufl.checks import is_cellwise_constant
@@ -17,7 +17,7 @@ from ufl.core.expr import Expr
 from ufl.core.operator import Operator
 from ufl.core.terminal import Terminal
 from ufl.core.ufl_type import ufl_type
-from ufl.domain import extract_unique_domain, find_geometric_dimension
+from ufl.domain import collect_domains, find_geometric_dimension, require_unique_domain
 from ufl.exprcontainers import ExprList, ExprMapping
 from ufl.exprequals import expr_equals
 from ufl.form import BaseForm
@@ -28,7 +28,7 @@ from ufl.variable import Variable
 # --- Basic differentiation objects ---
 
 
-@ufl_type(is_abstract=True, is_differential=True)
+@ufl_type
 class Derivative(Operator):
     """Base class for all derivative types."""
 
@@ -39,7 +39,7 @@ class Derivative(Operator):
         Operator.__init__(self, operands)
 
 
-@ufl_type(num_ops=4, inherit_shape_from_operand=0, inherit_indices_from_operand=0)
+@ufl_type
 class CoefficientDerivative(Derivative):
     """Derivative of form integrand w.r.t. the degrees of freedom in a discrete Coefficient."""
 
@@ -63,6 +63,21 @@ class CoefficientDerivative(Derivative):
             coefficient_derivatives = ExprMapping(coefficient_derivatives)
         Derivative.__init__(self, (integrand, coefficients, arguments, coefficient_derivatives))
 
+    @property
+    def ufl_shape(self):
+        """Return the shape of the first operand."""
+        return self.ufl_operands[0].ufl_shape
+
+    @property
+    def ufl_free_indices(self):
+        """Return the free indices of the first operand."""
+        return self.ufl_operands[0].ufl_free_indices
+
+    @property
+    def ufl_index_dimensions(self):
+        """Return the index dimensions of the first operand."""
+        return self.ufl_operands[0].ufl_index_dimensions
+
     def __str__(self):
         """Format as a string."""
         return (
@@ -71,7 +86,7 @@ class CoefficientDerivative(Derivative):
         )
 
 
-@ufl_type(num_ops=4, inherit_shape_from_operand=0, inherit_indices_from_operand=0)
+@ufl_type
 class CoordinateDerivative(CoefficientDerivative):
     """Derivative of the integrand of a form w.r.t. the SpatialCoordinates."""
 
@@ -85,16 +100,11 @@ class CoordinateDerivative(CoefficientDerivative):
         )
 
 
-@ufl_type(num_ops=4, inherit_shape_from_operand=0, inherit_indices_from_operand=0)
+@ufl_type
 class BaseFormDerivative(CoefficientDerivative, BaseForm):
     """Derivative of a base form w.r.t the degrees of freedom in a discrete Coefficient."""
 
     ufl_operands: tuple[Expr, ...]
-
-    _ufl_noslots_ = True
-    _ufl_required_methods_: tuple[str, ...] = (
-        CoefficientDerivative._ufl_required_methods_ + BaseForm._ufl_required_methods_
-    )
 
     def __init__(self, base_form, coefficients, arguments, coefficient_derivatives):
         """Initalise."""
@@ -102,6 +112,7 @@ class BaseFormDerivative(CoefficientDerivative, BaseForm):
             self, base_form, coefficients, arguments, coefficient_derivatives
         )
         BaseForm.__init__(self)
+        self._domains = None
 
     # The derivative of a BaseForm is a BaseForm, not an Expr.
     __eq__ = BaseForm.__eq__
@@ -114,11 +125,26 @@ class BaseFormDerivative(CoefficientDerivative, BaseForm):
     __mul__ = BaseForm.__mul__
     __rmul__ = BaseForm.__rmul__
 
+    def _ufl_expr_reconstruct_(self, *operands: Any) -> "BaseFormDerivative":
+        """Return a new object of the same type with new operands."""
+        return type(self)(*operands)
+
+    def _analyze_domains(self):
+        """Collect the domains of the corresponding BaseForm and of the derivative direction."""
+        self._domains = collect_domains(self.ufl_operands)
+
+    def ufl_domains(self):
+        """Return all domains found in the base form."""
+        if self._domains is None:
+            self._analyze_domains()
+        return self._domains
+
     def _analyze_form_arguments(self):
         """Collect the arguments of the corresponding BaseForm."""
         from ufl.algorithms.analysis import extract_coefficients, extract_type
 
         base_form, _, arguments, _ = self.ufl_operands
+        assert isinstance(base_form, BaseForm)
 
         def arg_type(x):
             if isinstance(x, BaseForm):
@@ -143,11 +169,9 @@ class BaseFormDerivative(CoefficientDerivative, BaseForm):
         self._coefficients = base_form_coeffs
 
 
-@ufl_type(num_ops=4, inherit_shape_from_operand=0, inherit_indices_from_operand=0)
+@ufl_type
 class BaseFormCoordinateDerivative(BaseFormDerivative, CoordinateDerivative):
     """Derivative of a base form w.r.t. the SpatialCoordinates."""
-
-    _ufl_noslots_ = True
 
     def __init__(self, base_form, coefficients, arguments, coefficient_derivatives):
         """Initalise."""
@@ -156,13 +180,26 @@ class BaseFormCoordinateDerivative(BaseFormDerivative, CoordinateDerivative):
         )
 
 
-@ufl_type(num_ops=4, inherit_shape_from_operand=0, inherit_indices_from_operand=0)
+@ufl_type
 class BaseFormOperatorDerivative(BaseFormOperator, BaseFormDerivative):
     """Derivative of a base form operator w.r.t the degrees of freedom in a discrete Coefficient."""
 
     ufl_operands: tuple[BaseFormOperator, ExprList, ExprList, ExprMapping]
 
-    _ufl_noslots_ = True
+    @property
+    def ufl_shape(self):
+        """Return the shape of the first operand."""
+        return self.ufl_operands[0].ufl_shape
+
+    @property
+    def ufl_free_indices(self):
+        """Return the free indices of the first operand."""
+        return self.ufl_operands[0].ufl_free_indices
+
+    @property
+    def ufl_index_dimensions(self):
+        """Return the index dimensions of the first operand."""
+        return self.ufl_operands[0].ufl_index_dimensions
 
     # BaseFormOperatorDerivative is only needed because of a different
     # differentiation procedure for BaseformOperator objects.
@@ -195,9 +232,10 @@ class BaseFormOperatorDerivative(BaseFormOperator, BaseFormDerivative):
 
         return Operator._ufl_expr_reconstruct_(self, *operands)
 
-    def _analyze_form_arguments(self):
+    def _analyze_form_arguments(self) -> None:
         """Collect the arguments of the derivative, which must have distinct numbers."""
         BaseFormDerivative._analyze_form_arguments(self)
+        assert self._arguments is not None
         numbers = [a.number() for a in self._arguments]
         if len(set(numbers)) != len(numbers):
             raise ValueError("Same argument numbers in the operator and the derivative direction.")
@@ -213,6 +251,7 @@ class BaseFormOperatorDerivative(BaseFormOperator, BaseFormDerivative):
         from ufl.algorithms.analysis import extract_arguments
 
         base_form, _, arguments, _ = self.ufl_operands
+        assert isinstance(base_form, BaseForm)
         argument_slots = base_form.argument_slots() + tuple(
             arg for a in arguments for arg in extract_arguments(a)
         )
@@ -220,18 +259,14 @@ class BaseFormOperatorDerivative(BaseFormOperator, BaseFormDerivative):
 
     def __eq__(self, other):
         """Check for equality using the derivative operands."""
-        if isinstance(other, Number):
-            return BaseFormOperator.__eq__(self, other)
         if type(other) is not type(self):
             return False
         return self is other or self.ufl_operands == other.ufl_operands
 
 
-@ufl_type(num_ops=4, inherit_shape_from_operand=0, inherit_indices_from_operand=0)
+@ufl_type
 class BaseFormOperatorCoordinateDerivative(BaseFormOperatorDerivative, CoordinateDerivative):
     """Derivative of a base form operator w.r.t. the SpatialCoordinates."""
-
-    _ufl_noslots_ = True
 
     def __init__(self, base_form, coefficients, arguments, coefficient_derivatives):
         """Initalise."""
@@ -240,7 +275,7 @@ class BaseFormOperatorCoordinateDerivative(BaseFormOperatorDerivative, Coordinat
         )
 
 
-@ufl_type(num_ops=2)
+@ufl_type
 class VariableDerivative(Derivative):
     """Variable Derivative."""
 
@@ -249,6 +284,9 @@ class VariableDerivative(Derivative):
         "ufl_index_dimensions",
         "ufl_shape",
     )
+    ufl_shape: tuple[int, ...]
+    ufl_free_indices: tuple[int, ...]
+    ufl_index_dimensions: tuple[int, ...]
 
     def __new__(cls, f, v):
         """Create a new VariableDerivative."""
@@ -285,7 +323,7 @@ class VariableDerivative(Derivative):
 # --- Compound differentiation objects ---
 
 
-@ufl_type(is_abstract=True)
+@ufl_type
 class CompoundDerivative(Derivative):
     """Base class for all compound derivative types."""
 
@@ -295,11 +333,22 @@ class CompoundDerivative(Derivative):
         """Initalise."""
         Derivative.__init__(self, operands)
 
+    @property
+    def ufl_free_indices(self):
+        """Return the free indices of the first operand."""
+        return self.ufl_operands[0].ufl_free_indices
 
-@ufl_type(num_ops=1, inherit_indices_from_operand=0, is_terminal_modifier=True)
+    @property
+    def ufl_index_dimensions(self):
+        """Return the index dimensions of the first operand."""
+        return self.ufl_operands[0].ufl_index_dimensions
+
+
+@ufl_type
 class Grad(CompoundDerivative):
     """Grad."""
 
+    _ufl_is_terminal_modifier_ = True
     __slots__ = ("_dim",)
 
     def __new__(cls, f):
@@ -315,24 +364,25 @@ class Grad(CompoundDerivative):
         CompoundDerivative.__init__(self, (f,))
         self._dim = find_geometric_dimension(f)
 
-    def _ufl_expr_reconstruct_(self, op):
+    def _ufl_expr_reconstruct_(self, *operands: Expr) -> Expr:
         """Return a new object of the same type with new operands."""
+        (op,) = operands
         if is_cellwise_constant(op):
             if op.ufl_shape != self.ufl_operands[0].ufl_shape:
                 raise ValueError("Operand shape mismatch in Grad reconstruct.")
             if self.ufl_operands[0].ufl_free_indices != op.ufl_free_indices:
                 raise ValueError("Free index mismatch in Grad reconstruct.")
             return Zero(self.ufl_shape, self.ufl_free_indices, self.ufl_index_dimensions)
-        return self._ufl_class_(op)
+        return type(self)(op)
 
     def evaluate(self, x, mapping, component, index_values, derivatives=()):
         """Get child from mapping and return the component asked for."""
         component, i = component[:-1], component[-1]
-        derivatives = derivatives + (i,)
-        result = self.ufl_operands[0].evaluate(
-            x, mapping, component, index_values, derivatives=derivatives
+        return self.ufl_operands[0]._evaluate_derivatives(
+            x, mapping, component, index_values, (*derivatives, i)
         )
-        return result
+
+    _evaluate_derivatives = evaluate
 
     @property
     def ufl_shape(self):
@@ -344,12 +394,12 @@ class Grad(CompoundDerivative):
         return f"grad({self.ufl_operands[0]})"
 
 
-@ufl_type(
-    num_ops=1, inherit_indices_from_operand=0, is_terminal_modifier=True, is_in_reference_frame=True
-)
+@ufl_type
 class ReferenceGrad(CompoundDerivative):
     """Reference grad."""
 
+    _ufl_is_terminal_modifier_ = True
+    _ufl_is_in_reference_frame_ = True
     __slots__ = ("_dim",)
 
     def __new__(cls, f):
@@ -357,7 +407,7 @@ class ReferenceGrad(CompoundDerivative):
         # Return zero if expression is trivially constant
         if is_cellwise_constant(f):
             # TODO: Use max topological dimension if there are multiple topological dimensions.
-            dim = extract_unique_domain(f, expand_mesh_sequence=False).topological_dimension
+            dim = require_unique_domain(f, expand_mesh_sequence=False).topological_dimension
             return Zero(f.ufl_shape + (dim,), f.ufl_free_indices, f.ufl_index_dimensions)
         return CompoundDerivative.__new__(cls)
 
@@ -365,26 +415,27 @@ class ReferenceGrad(CompoundDerivative):
         """Initalise."""
         CompoundDerivative.__init__(self, (f,))
         # TODO: Use max topological dimension if there are multiple topological dimensions.
-        self._dim = extract_unique_domain(f, expand_mesh_sequence=False).topological_dimension
+        self._dim = require_unique_domain(f, expand_mesh_sequence=False).topological_dimension
 
-    def _ufl_expr_reconstruct_(self, op):
+    def _ufl_expr_reconstruct_(self, *operands: Expr) -> Expr:
         """Return a new object of the same type with new operands."""
+        (op,) = operands
         if is_cellwise_constant(op):
             if op.ufl_shape != self.ufl_operands[0].ufl_shape:
                 raise ValueError("Operand shape mismatch in ReferenceGrad reconstruct.")
             if self.ufl_operands[0].ufl_free_indices != op.ufl_free_indices:
                 raise ValueError("Free index mismatch in ReferenceGrad reconstruct.")
             return Zero(self.ufl_shape, self.ufl_free_indices, self.ufl_index_dimensions)
-        return self._ufl_class_(op)
+        return type(self)(op)
 
     def evaluate(self, x, mapping, component, index_values, derivatives=()):
         """Get child from mapping and return the component asked for."""
         component, i = component[:-1], component[-1]
-        derivatives = derivatives + (i,)
-        result = self.ufl_operands[0].evaluate(
-            x, mapping, component, index_values, derivatives=derivatives
+        return self.ufl_operands[0]._evaluate_derivatives(
+            x, mapping, component, index_values, (*derivatives, i)
         )
-        return result
+
+    _evaluate_derivatives = evaluate
 
     @property
     def ufl_shape(self):
@@ -396,10 +447,11 @@ class ReferenceGrad(CompoundDerivative):
         return f"reference_grad({self.ufl_operands[0]})"
 
 
-@ufl_type(num_ops=1, inherit_indices_from_operand=0, is_terminal_modifier=True)
+@ufl_type
 class Div(CompoundDerivative):
     """Div."""
 
+    _ufl_is_terminal_modifier_ = True
     __slots__ = ()
 
     def __new__(cls, f):
@@ -427,12 +479,12 @@ class Div(CompoundDerivative):
         return f"div({self.ufl_operands[0]})"
 
 
-@ufl_type(
-    num_ops=1, inherit_indices_from_operand=0, is_terminal_modifier=True, is_in_reference_frame=True
-)
+@ufl_type
 class ReferenceDiv(CompoundDerivative):
     """Reference divergence."""
 
+    _ufl_is_terminal_modifier_ = True
+    _ufl_is_in_reference_frame_ = True
     __slots__ = ()
 
     def __new__(cls, f):
@@ -460,7 +512,7 @@ class ReferenceDiv(CompoundDerivative):
         return f"reference_div({self.ufl_operands[0]})"
 
 
-@ufl_type(num_ops=1, inherit_indices_from_operand=0)
+@ufl_type
 class NablaGrad(CompoundDerivative):
     """Nabla grad."""
 
@@ -479,15 +531,16 @@ class NablaGrad(CompoundDerivative):
         CompoundDerivative.__init__(self, (f,))
         self._dim = find_geometric_dimension(f)
 
-    def _ufl_expr_reconstruct_(self, op):
+    def _ufl_expr_reconstruct_(self, *operands: Expr) -> Expr:
         """Return a new object of the same type with new operands."""
+        (op,) = operands
         if is_cellwise_constant(op):
             if op.ufl_shape != self.ufl_operands[0].ufl_shape:
                 raise ValueError("Operand shape mismatch in NablaGrad reconstruct.")
             if self.ufl_operands[0].ufl_free_indices != op.ufl_free_indices:
                 raise ValueError("Free index mismatch in NablaGrad reconstruct.")
             return Zero(self.ufl_shape, self.ufl_free_indices, self.ufl_index_dimensions)
-        return self._ufl_class_(op)
+        return type(self)(op)
 
     @property
     def ufl_shape(self):
@@ -499,7 +552,7 @@ class NablaGrad(CompoundDerivative):
         return f"nabla_grad({self.ufl_operands[0]})"
 
 
-@ufl_type(num_ops=1, inherit_indices_from_operand=0)
+@ufl_type
 class NablaDiv(CompoundDerivative):
     """Nabla div."""
 
@@ -533,11 +586,13 @@ class NablaDiv(CompoundDerivative):
 _curl_shapes = {(): (2,), (2,): (), (3,): (3,)}
 
 
-@ufl_type(num_ops=1, inherit_indices_from_operand=0, is_terminal_modifier=True)
+@ufl_type
 class Curl(CompoundDerivative):
     """Compound derivative."""
 
+    _ufl_is_terminal_modifier_ = True
     __slots__ = ("ufl_shape",)
+    ufl_shape: tuple[int, ...]
 
     def __new__(cls, f):
         """Create a new CompoundDerivative."""
@@ -564,13 +619,14 @@ class Curl(CompoundDerivative):
         return f"curl({self.ufl_operands[0]})"
 
 
-@ufl_type(
-    num_ops=1, inherit_indices_from_operand=0, is_terminal_modifier=True, is_in_reference_frame=True
-)
+@ufl_type
 class ReferenceCurl(CompoundDerivative):
     """Reference curl."""
 
+    _ufl_is_terminal_modifier_ = True
+    _ufl_is_in_reference_frame_ = True
     __slots__ = ("ufl_shape",)
+    ufl_shape: tuple[int, ...]
 
     def __new__(cls, f):
         """Create a new ReferenceCurl."""

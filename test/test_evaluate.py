@@ -2,6 +2,7 @@ __authors__ = "Martin Sandve Alnæs"
 __date__ = "2009-02-13 -- 2009-02-13"
 
 import math
+import sys
 
 import numpy as np
 import pytest
@@ -13,6 +14,7 @@ from ufl import (
     FunctionSpace,
     Identity,
     Mesh,
+    PermutationSymbol,
     SpatialCoordinate,
     as_matrix,
     as_vector,
@@ -21,7 +23,9 @@ from ufl import (
     det,
     dev,
     dot,
+    erf,
     exp,
+    grad,
     i,
     indices,
     inner,
@@ -38,6 +42,9 @@ from ufl import (
     triangle,
 )
 from ufl.constantvalue import ConstantValue, as_ufl
+from ufl.differentiation import Grad
+from ufl.mathfunctions import Erf
+from ufl.utils.stacks import StackDict
 
 
 class CustomConstant(ConstantValue):
@@ -426,16 +433,17 @@ def test_det2D():
     assert e == pytest.approx(v)
 
 
-def xtest_det3D():  # FIXME
-    x = SpatialCoordinate(tetrahedron)
+def test_det3D():
+    domain = Mesh(LagrangeElement(tetrahedron, 1, (3,)))
+    x = SpatialCoordinate(domain)
     xv = (5, 7, 9)
     a, b, c = 6.5, -4, 3
     d, e, f = 2, 3, 4
     xx = as_matrix(((x[0], x[1], x[2]), (a, b, c), (d, e, f)))
     s = det(2 * xx)
-    e = s(xv)
+    actual = s(xv)
     v = 2**3 * (xv[0] * (b * f - e * c) - xv[1] * (a * f - c * d) + xv[2] * (a * e - b * d))
-    assert e == pytest.approx(v)
+    assert actual == pytest.approx(v)
 
 
 def test_cofac():
@@ -444,3 +452,59 @@ def test_cofac():
 
 def test_inv():
     pass  # TODO
+
+
+def test_erf():
+    assert erf(as_ufl(0.5)) == as_ufl(math.erf(0.5))
+
+    # There is no complex erf in Python, so it stays symbolic.
+    assert isinstance(erf(as_ufl(1 + 1j)), Erf)
+
+
+def test_erf_complex():
+    scipy_special = pytest.importorskip("scipy.special")
+
+    v = erf(as_ufl(1 + 1j))(())
+    assert type(v) is complex
+    assert v == complex(scipy_special.erf(1 + 1j))
+
+
+def test_erf_complex_without_scipy(monkeypatch):
+    monkeypatch.setitem(sys.modules, "scipy", None)
+
+    with pytest.raises(ImportError, match="scipy"):
+        erf(as_ufl(1 + 1j))(())
+
+
+def test_derivatives_of_operators():
+    """Derivatives are expanded before evaluation, as only terminals can evaluate them."""
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    f = Coefficient(FunctionSpace(domain, LagrangeElement(triangle, 1)))
+    x = SpatialCoordinate(domain)
+
+    def eval_f(x, derivatives=()):
+        return {(): x[0] * x[1], (0,): x[1], (1,): x[0]}.get(derivatives, 1.0)
+
+    mapping = {f: eval_f}
+    point = (3.0, 7.0)
+    assert grad(f * f)[0](point, mapping) == pytest.approx(2 * 21 * 7)
+    assert grad(grad(f))[0, 1](point, mapping) == pytest.approx(1)
+    assert grad(x[0] ** 2)[0](point) == pytest.approx(6)
+
+    # Without the expansion
+    assert Grad(f).evaluate(point, mapping, (1,), StackDict()) == pytest.approx(3)
+    assert Grad(as_vector([f, f])).evaluate(point, mapping, (1, 0), StackDict()) == 7
+    for expression in (f * f, as_vector([f * f, f])[0], x[0]):
+        with pytest.raises(NotImplementedError, match="Expand the derivatives first"):
+            Grad(expression).evaluate(point, mapping, (0,), StackDict())
+
+
+def test_derivatives_of_constants_vanish():
+    for constant, component in [
+        (as_ufl(3), ()),
+        (as_ufl(2.5), ()),
+        (Identity(2), (0, 0)),
+        (PermutationSymbol(2), (0, 1)),
+    ]:
+        assert constant.evaluate((), {}, component, StackDict()) != 0
+        assert constant.evaluate((), {}, component, StackDict(), derivatives=(0,)) == 0

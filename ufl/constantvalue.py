@@ -39,7 +39,7 @@ def format_float(x):
 # --- Base classes for constant types ---
 
 
-@ufl_type(is_abstract=True)
+@ufl_type
 class ConstantValue(Terminal):
     """Constant value."""
 
@@ -59,14 +59,18 @@ class ConstantValue(Terminal):
 
 
 # TODO: Add geometric dimension/domain and Argument dependencies to Zero?
-@ufl_type(is_literal=True)
+@ufl_type
 class Zero(ConstantValue):
     """Representation of a zero valued expression.
 
     Class for representing zero tensors of different shapes.
     """
 
+    _ufl_is_literal_ = True
     __slots__ = ("ufl_free_indices", "ufl_index_dimensions", "ufl_shape")
+    ufl_shape: tuple[int, ...]
+    ufl_free_indices: tuple[int, ...]
+    ufl_index_dimensions: tuple[int, ...]
 
     _cache: dict[tuple[int], Zero] = {}
 
@@ -79,9 +83,9 @@ class Zero(ConstantValue):
         if free_indices:
             self = ConstantValue.__new__(cls)
         else:
-            self = Zero._cache.get(shape)
-            if self is not None:
-                return self
+            cached = Zero._cache.get(shape)
+            if cached is not None:
+                return cached
             self = ConstantValue.__new__(cls)
             Zero._cache[shape] = self
         self._init(shape, free_indices, index_dimensions)
@@ -130,7 +134,7 @@ class Zero(ConstantValue):
             self.ufl_free_indices = free_indices
             self.ufl_index_dimensions = index_dimensions
 
-    def evaluate(self, x, mapping, component, index_values):
+    def evaluate(self, x, mapping, component, index_values, derivatives=()):
         """Evaluate."""
         return 0.0
 
@@ -191,7 +195,7 @@ class Zero(ConstantValue):
         return 0 + 0j
 
 
-def zero(*shape):
+def zero(*shape: int | tuple[int, ...]) -> Zero:
     """UFL literal constant: Return a zero tensor with the given shape."""
     if len(shape) == 1 and isinstance(shape[0], tuple):
         return Zero(shape[0])
@@ -202,10 +206,13 @@ def zero(*shape):
 # --- Scalar value types ---
 
 
-@ufl_type(is_abstract=True, is_scalar=True)
+@ufl_type
 class ScalarValue(ConstantValue):
     """A constant scalar value."""
 
+    ufl_shape = ()
+    ufl_free_indices = ()
+    ufl_index_dimensions = ()
     __slots__ = ("_value",)
 
     def __init__(self, value):
@@ -217,9 +224,9 @@ class ScalarValue(ConstantValue):
         """Get the value."""
         return self._value
 
-    def evaluate(self, x, mapping, component, index_values):
+    def evaluate(self, x, mapping, component, index_values, derivatives=()):
         """Evaluate."""
-        return self._value
+        return 0.0 if derivatives else self._value
 
     def __eq__(self, other):
         """Check equalty.
@@ -233,7 +240,7 @@ class ScalarValue(ConstantValue):
         can still succeed. These will however not have the same
         hash value and therefore not collide in a dict.
         """
-        if isinstance(other, self._ufl_class_):
+        if isinstance(other, type(self)):
             return self._value == other._value
         elif isinstance(other, int | float | complex):
             # FIXME: Disallow this, require explicit 'expr ==
@@ -279,10 +286,11 @@ class ScalarValue(ConstantValue):
         return self._value.imag
 
 
-@ufl_type(wraps_type=complex, is_literal=True)
+@ufl_type
 class ComplexValue(ScalarValue):
     """Representation of a constant, complex scalar."""
 
+    _ufl_is_literal_ = True
     __slots__ = ()
 
     def __getnewargs__(self):
@@ -325,17 +333,18 @@ class ComplexValue(ScalarValue):
         raise TypeError("ComplexValues cannot be cast to int")
 
 
-@ufl_type(is_abstract=True, is_scalar=True)
+@ufl_type
 class RealValue(ScalarValue):
     """Abstract class used to differentiate real values from complex ones."""
 
     __slots__ = ()
 
 
-@ufl_type(wraps_type=float, is_literal=True)
+@ufl_type
 class FloatValue(RealValue):
     """Representation of a constant scalar floating point value."""
 
+    _ufl_is_literal_ = True
     __slots__ = ()
 
     def __getnewargs__(self):
@@ -359,10 +368,11 @@ class FloatValue(RealValue):
         return r
 
 
-@ufl_type(wraps_type=int, is_literal=True)
+@ufl_type
 class IntValue(RealValue):
     """Representation of a constant scalar integer value."""
 
+    _ufl_is_literal_ = True
     __slots__ = ()
 
     _cache: dict[int, IntValue] = {}
@@ -406,11 +416,12 @@ class IntValue(RealValue):
 # --- Identity matrix ---
 
 
-@ufl_type()
+@ufl_type
 class Identity(ConstantValue):
     """Representation of an identity matrix."""
 
     __slots__ = ("_dim", "ufl_shape")
+    ufl_shape: tuple[int, ...]
 
     def __init__(self, dim):
         """Initialise."""
@@ -418,8 +429,10 @@ class Identity(ConstantValue):
         self._dim = dim
         self.ufl_shape = (dim, dim)
 
-    def evaluate(self, x, mapping, component, index_values):
+    def evaluate(self, x, mapping, component, index_values, derivatives=()):
         """Evaluate."""
+        if derivatives:
+            return 0
         a, b = component
         return 1 if a == b else 0
 
@@ -447,7 +460,7 @@ class Identity(ConstantValue):
 # --- Permutation symbol ---
 
 
-@ufl_type()
+@ufl_type
 class PermutationSymbol(ConstantValue):
     """Representation of a permutation symbol.
 
@@ -456,6 +469,7 @@ class PermutationSymbol(ConstantValue):
     """
 
     __slots__ = ("_dim", "ufl_shape")
+    ufl_shape: tuple[int, ...]
 
     def __init__(self, dim):
         """Initialise."""
@@ -463,9 +477,9 @@ class PermutationSymbol(ConstantValue):
         self._dim = dim
         self.ufl_shape = (dim,) * dim
 
-    def evaluate(self, x, mapping, component, index_values):
+    def evaluate(self, x, mapping, component, index_values, derivatives=()):
         """Evaluate."""
-        return self.__eps(component)
+        return 0 if derivatives else self.__eps(component)
 
     def __getitem__(self, key):
         """Get an item."""
@@ -513,7 +527,7 @@ def as_ufl(expression: ufl.BaseForm) -> ufl.BaseForm: ...
 
 
 @overload
-def as_ufl(expression: complex) -> Expr: ...
+def as_ufl(expression: complex | numbers.Complex) -> Expr: ...
 
 
 def as_ufl(expression: object) -> Expr | ufl.BaseForm:

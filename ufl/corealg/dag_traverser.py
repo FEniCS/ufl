@@ -15,15 +15,15 @@ VisitedCacheKey = tuple[Expr | BaseForm, tuple[tuple[str, Any], ...]]
 """Key of a ``visited_cache``: the node and the keyword arguments it was processed with."""
 
 _R = TypeVar("_R")
+_N = TypeVar("_N", Expr, BaseForm)
+_T = TypeVar("_T")
 
 
-R = TypeVar("R")
-
-
-class DAGTraverser(Generic[R]):
+class DAGTraverser(Generic[_T]):
     """Base class for DAG traversers.
 
-    The type parameter ``R`` is the type of the result of processing a node.
+    The type parameter is the type of the result of processing a node, for example
+    ``DAGTraverser[Expr]`` for a traverser that maps expressions to expressions.
 
     Args:
         compress: If True, ``result_cache`` will be used.
@@ -37,8 +37,8 @@ class DAGTraverser(Generic[R]):
     def __init__(
         self,
         compress: bool | None = True,
-        visited_cache: dict[VisitedCacheKey, R] | None = None,
-        result_cache: dict[R, R] | None = None,
+        visited_cache: dict[VisitedCacheKey, _T] | None = None,
+        result_cache: dict[_T, _T] | None = None,
         *,
         preserve_types: tuple[type, ...] = (),
     ) -> None:
@@ -48,7 +48,7 @@ class DAGTraverser(Generic[R]):
         self._visited_cache = {} if visited_cache is None else visited_cache
         self._result_cache = {} if result_cache is None else result_cache
 
-    def __call__(self, node: Expr | BaseForm, **kwargs: Any) -> R:
+    def __call__(self, node: Expr | BaseForm, **kwargs: Any) -> _T:
         """Perform memoised DAG traversal with ``process`` singledispatch method.
 
         Args:
@@ -66,8 +66,8 @@ class DAGTraverser(Generic[R]):
             return self._visited_cache[cache_key]
         except KeyError:
             if self._preserved_types and isinstance(node, self._preserved_types):
-                # Only a traverser that builds expressions preserves types.
-                result = cast(R, self.reuse_if_untouched(node, **kwargs))
+                # Only a traverser whose results are expressions preserves types.
+                result = cast(_T, self.reuse_if_untouched(node, **kwargs))
             else:
                 result = self.process(node, **kwargs)
             # Optionally check if r is in result_cache, a memory optimization
@@ -85,7 +85,7 @@ class DAGTraverser(Generic[R]):
             return result
 
     @singledispatchmethod
-    def process(self, o: Expr | BaseForm, **kwargs: Any) -> R:
+    def process(self, o: Expr | BaseForm, **kwargs: Any) -> _T:
         """Process node by type.
 
         Args:
@@ -118,12 +118,32 @@ class DAGTraverser(Generic[R]):
             Processed expression.
 
         """
-        # Only a traverser that builds expressions reuses nodes.
-        new_ufl_operands = [cast(Expr, self(operand, **kwargs)) for operand in o.ufl_operands]
+        new_ufl_operands = [self(operand, **kwargs) for operand in o.ufl_operands]
         if all(nc == c for nc, c in zip(new_ufl_operands, o.ufl_operands)):
             return o
         else:
             return o._ufl_expr_reconstruct_(*new_ufl_operands)
+
+    @staticmethod
+    def reconstruct_if_changed(o: _N, *ops: Expr | BaseForm) -> _N:
+        """Reuse ``o`` if its operands are ``ops``, otherwise reconstruct it from ``ops``.
+
+        Unlike `reuse_if_untouched`, this does not process the operands itself, so it
+        serves traversers that process operands with their own arguments, or whose results
+        are not expressions.
+
+        Args:
+            o: Node whose operands have been processed.
+            *ops: The processed operands, one per operand of ``o``.
+
+        Returns:
+            ``o`` if every processed operand is the original one, otherwise ``o``
+            reconstructed from ``ops``.
+
+        """
+        if all(a is b for a, b in zip(o.ufl_operands, ops, strict=True)):
+            return o
+        return o._ufl_expr_reconstruct_(*ops)
 
     @staticmethod
     def postorder(method: Callable[..., _R]) -> Callable[..., _R]:

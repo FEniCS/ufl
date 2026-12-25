@@ -13,10 +13,7 @@ from functools import singledispatchmethod
 
 from ufl.algorithms.map_integrands import map_integrands
 from ufl.classes import (
-    Argument,
     Coargument,
-    Coefficient,
-    Cofunction,
     Expr,
     FormArgument,
     Interpolate,
@@ -24,7 +21,6 @@ from ufl.classes import (
 )
 from ufl.corealg.dag_traverser import DAGTraverser
 from ufl.domain import extract_unique_domain
-from ufl.finiteelement import AbstractFiniteElement
 from ufl.form import BaseForm
 
 
@@ -44,18 +40,17 @@ class FunctionPullbackApplier(DAGTraverser[Expr | BaseForm]):
         """
         return super().process(o)
 
-    @process.register(Expr)
-    @process.register(BaseForm)
+    @process.register
     def _(self, o: Expr | BaseForm) -> Expr | BaseForm:
         """Handle Expr and BaseForm."""
         return self.reuse_if_untouched(o)
 
-    @process.register(FormArgument)
-    def _(self, o: Argument | Coefficient) -> Expr:
+    @process.register
+    def _(self, o: FormArgument) -> Expr:
         """Represent 0-derivatives of a form argument on the reference element."""
         r = ReferenceValue(o)
         space = o.ufl_function_space()
-        element: AbstractFiniteElement = o.ufl_element()
+        element = o.ufl_element()
 
         if r.ufl_shape != element.reference_value_shape:
             raise ValueError(
@@ -72,14 +67,12 @@ class FunctionPullbackApplier(DAGTraverser[Expr | BaseForm]):
         assert f.ufl_shape == o.ufl_shape
         return f
 
-    @process.register(Interpolate)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: Interpolate, operand: Expr) -> Expr:
         """Evaluate an interpolation on the reference cell of its target element."""
-        dual_arg, *_ = o.argument_slots()
-        element: AbstractFiniteElement = o.target_space.ufl_element()
-        # The dual slot of an Interpolate is a Coargument or a Cofunction.
-        assert isinstance(dual_arg, Coargument | Cofunction)
+        dual_arg, _ = o.argument_slots()
+        element = o.target_space.ufl_element()
         domain = extract_unique_domain(operand) or dual_arg.ufl_function_space().ufl_domain()
         # Build the node here rather than reconstructing o: the mapped operand
         # no longer has the physical value shape that a subclass may check.

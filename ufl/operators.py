@@ -18,6 +18,8 @@ import operator
 import warnings
 from collections.abc import Callable
 
+import numpy as np
+
 from ufl import sobolevspace
 from ufl.algebra import Conj, Imag, Real
 from ufl.averaging import CellAvg, FacetAvg
@@ -35,11 +37,12 @@ from ufl.conditional import (
 )
 from ufl.constantvalue import ComplexValue, RealValue, Zero, as_ufl, zero
 from ufl.core.expr import Expr
+from ufl.core.terminal import FormArgument
 from ufl.differentiation import Curl, Div, Grad, NablaDiv, NablaGrad, VariableDerivative
-from ufl.domain import extract_domains, extract_unique_domain
+from ufl.domain import extract_domains, extract_unique_domain, find_geometric_dimension
 from ufl.form import Form
+from ufl.functionspace import FunctionSpace
 from ufl.geometry import FacetNormal, SpatialCoordinate
-from ufl.indexed import Indexed
 from ufl.mathfunctions import (
     Acos,
     Asin,
@@ -75,7 +78,7 @@ from ufl.tensoralgebra import (
     Trace,
     Transposed,
 )
-from ufl.tensors import ListTensor, as_matrix, as_tensor, as_vector
+from ufl.tensors import as_matrix, as_tensor, as_vector
 from ufl.variable import Variable
 
 # --- Basic operators ---
@@ -96,7 +99,7 @@ def shape(f):
 # --- Complex operators ---
 
 
-def conj(f):
+def conj(f: Expr | complex) -> Expr:
     """The complex conjugate of f."""
     f = as_ufl(f)
     return Conj(f)
@@ -107,13 +110,13 @@ def conj(f):
 conjugate = conj
 
 
-def real(f):
+def real(f: Expr | complex) -> Expr:
     """The real part of f."""
     f = as_ufl(f)
     return Real(f)
 
 
-def imag(f):
+def imag(f: Expr | complex) -> Expr:
     """The imaginary part of f."""
     f = as_ufl(f)
     return Imag(f)
@@ -143,18 +146,18 @@ def elem_op(op, *args):
     Take the element-wise application of operator op on scalar values
     from one or more tensor arguments.
     """
-    args = [as_ufl(arg) for arg in args]
-    sh = args[0].ufl_shape
-    if not all(sh == x.ufl_shape for x in args):
+    ufl_args = [as_ufl(arg) for arg in args]
+    sh = ufl_args[0].ufl_shape
+    if not all(sh == x.ufl_shape for x in ufl_args):
         raise ValueError("Cannot take element-wise operation with different shapes.")
 
     if sh == ():
-        return op(*args)
+        return op(*ufl_args)
 
     def op_ind(ind, *args):
         return op(*[x[ind] for x in args])
 
-    return as_tensor(elem_op_items(op_ind, (), *args))
+    return as_tensor(elem_op_items(op_ind, (), *ufl_args))
 
 
 def elem_mult(A, B):
@@ -333,7 +336,7 @@ def skew(A):
     return Skew(A)
 
 
-def sym(A):
+def sym(A: Expr) -> Expr:
     """Take the symmetric part of A."""
     A = as_ufl(A)
     return Sym(A)
@@ -595,14 +598,14 @@ def sign(x: Expr | complex) -> Expr:
     return conditional(eq(x, 0), 0, conditional(lt(x, 0), -1, +1))
 
 
-def max_value(x, y):
+def max_value(x: Expr | complex, y: Expr | complex) -> Expr:
     """Take the maximum of x and y."""
     x = as_ufl(x)
     y = as_ufl(y)
     return MaxValue(x, y)
 
 
-def min_value(x, y):
+def min_value(x: Expr | complex, y: Expr | complex) -> Expr:
     """Take the minimum of x and y."""
     x = as_ufl(x)
     y = as_ufl(y)
@@ -733,6 +736,47 @@ def bessel_K(nu: Expr | complex, f: Expr | complex) -> Expr:
 # --- Special function for exterior_derivative
 
 
+def _smallest_sub_space(f):
+    """Return the smallest sub space of a function space that holds ``f``.
+
+    ``f`` consists of consecutive components of a function ``w`` in ``V = V_1 x ... x V_n``.
+    The factors are the spaces ``V_i`` of the sub-elements, their own factors, and ``V`` itself.
+    """
+    from ufl.algorithms.analysis import extract_component_element_and_domain, extract_type
+
+    (w,) = extract_type(f, FormArgument)
+    f_components = [f[i] for i in np.ndindex(f.ufl_shape)]
+    w_components = [w[i] for i in np.ndindex(w.ufl_shape)]
+    begin, size = w_components.index(f_components[0]), len(f_components)
+    if w_components[begin : begin + size] != f_components:
+        raise ValueError(f"Expecting consecutive components of {w}, not {f}.")
+
+    V = w.ufl_function_space()
+    element, domain = extract_component_element_and_domain(
+        V.ufl_element(), V.ufl_domain(), begin, size
+    )
+    return FunctionSpace(domain, element)
+
+
+def _sobolev_space(f):
+    """Return the Sobolev space of ``f``, which tells the kind of differential form ``f`` is."""
+    components = [f[i] for i in np.ndindex(f.ufl_shape)]
+
+    # 0-forms (H1, H2) and n-forms (L2) are scalar: each component of f is a form of its own
+    spaces = {_smallest_sub_space(c).ufl_element().sobolev_space for c in components}
+    if spaces == {sobolevspace.L2} or spaces <= {sobolevspace.H1, sobolevspace.H2}:
+        return spaces.pop()
+
+    # All other forms are vector-valued: f has to be a whole factor holding forms of one kind.
+    # The last axis is that of the form, so a tensor-valued f holds one form in each row.
+    V = _smallest_sub_space(f)
+    if V.value_size != len(components):
+        raise ValueError(f"Expecting all components of a function in {V}.")
+    if len(spaces) > 1 or V.value_shape[-1:] != (find_geometric_dimension(f),):
+        raise ValueError(f"Expecting differential forms of one kind, not {f}.")
+    return V.ufl_element().sobolev_space
+
+
 def exterior_derivative(f):
     """Take the exterior derivative of f.
 
@@ -746,42 +790,12 @@ def exterior_derivative(f):
     An integral of this result must use a measure that has a domain,
     such as dx(mesh), or it must be added to other terms before integration.
     """
-    # Extract the element from the input f
-    if isinstance(f, Indexed):
-        expression, indices = f.ufl_operands
-        if len(indices) > 1:
-            raise NotImplementedError
-        index = int(indices[0])
-        element = expression.ufl_element()
-        while index != 0:
-            for e in element.sub_elements:
-                if e.value_size > index:
-                    element = e
-                    break
-                index -= e.value_size
-    elif isinstance(f, ListTensor):
-        f0 = f.ufl_operands[0]
-        f0expr, f0indices = f0.ufl_operands  # FIXME: Assumption on type of f0!!!
-        if len(f0indices) > 1:
-            raise NotImplementedError
-        index = int(f0indices[0])
-        element = f0expr.ufl_element()
-        while index != 0:
-            for e in element.sub_elements:
-                if e.value_size > index:
-                    element = e
-                    break
-                index -= e.value_size
-    else:
-        try:
-            element = f.ufl_element()
-        except Exception:
-            raise ValueError(f"Unable to determine element from {f}")
+    try:
+        space = _sobolev_space(f)
+    except ValueError as e:
+        raise ValueError(f"Unable to determine element from {f}") from e
 
-    domain = extract_unique_domain(f)
-
-    gdim = domain.geometric_dimension
-    space = element.sobolev_space
+    gdim = find_geometric_dimension(f)
 
     if space == sobolevspace.L2:
         return zero(f.ufl_shape)
@@ -798,4 +812,4 @@ def exterior_derivative(f):
     elif space == sobolevspace.HDiv or space == sobolevspace.H1Div:
         return div(f)
     else:
-        raise ValueError(f"Unable to determine exterior_derivative for element '{element!r}'")
+        raise ValueError(f"Unable to determine exterior_derivative for Sobolev space {space}")

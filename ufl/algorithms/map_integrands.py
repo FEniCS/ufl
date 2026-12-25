@@ -128,10 +128,8 @@ def map_integrands(
         # Zeros are caught inside `Action.__new__`
         return Action(left, right)
     elif isinstance(form, ZeroBaseForm):
-        arguments = tuple(
-            map_integrands(function, arg, only_integral_type) for arg in form._arguments
-        )
-        return ZeroBaseForm(arguments)
+        # An argument is not a form with integrands, so it is mapped as a whole.
+        return ZeroBaseForm(tuple(function(arg) for arg in form._arguments))
     elif isinstance(form, Expr | BaseForm):
         integrand = form
         return function(integrand)
