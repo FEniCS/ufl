@@ -1,6 +1,7 @@
 """Test internal utility functions."""
 
 from ufl.utils.indexflattening import flatten_multiindex, shape_to_strides, unflatten_index
+from ufl.utils.sorting import topological_sorting
 
 
 def test_shape_to_strides():
@@ -150,3 +151,19 @@ def test_stackdict():
     assert d["a"] == 2
     d.pop()
     assert d["a"] == 1
+
+
+def test_topological_sorting_preserves_edges_and_order():
+    nodes = ["a", "b", "c", "d", "e"]
+    edges = {"a": ["b", "c", "b"], "b": ["d"], "c": ["d"], "d": [], "e": []}
+    original = {node: targets.copy() for node, targets in edges.items()}
+
+    # c becomes ready first, then the second edge to b releases b ahead of c.
+    assert topological_sorting(nodes, edges) == ["a", "b", "c", "d", "e"]
+    assert edges == original
+    assert topological_sorting(nodes, edges) == ["a", "b", "c", "d", "e"]
+
+
+def test_topological_sorting_with_cycle():
+    edges = {0: [1], 1: [2], 2: [1], 3: []}
+    assert topological_sorting(list(edges), edges) == [0, 3]
