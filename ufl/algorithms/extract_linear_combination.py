@@ -135,6 +135,10 @@ class LinearCombinationExtractor(DAGTraverser[_Result]):
 
             # Evaluate the weight (in case it contains sub-expressions)
             w_res = self(weight, **kwargs) if isinstance(weight, ufl.classes.Expr) else weight
+            if isinstance(w_res, list):
+                raise ValueError(
+                    "Non-linear expression detected: product of two spatial functions."
+                )
 
             if isinstance(comp_res, list):
                 # Distribute this FormSum weight into the component's linear combination

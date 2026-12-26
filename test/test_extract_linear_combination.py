@@ -290,3 +290,12 @@ def test_explicit_tensor_indexing_supported(domain):
     assert len(res) == 2
     assert (dt, renumber_indices(T[0, :])) in res
     assert (5.0, renumber_indices(T[1, :])) in res
+
+
+def test_form_sum_spatial_weight_error(V):
+    """A spatial function as a weight of a form sum is non-linear."""
+    c0 = ufl.Cofunction(V.dual())
+    c1 = ufl.Cofunction(V.dual())
+    form_sum = ufl.form.FormSum((c0, ufl.Coefficient(V)), (c1, 1))
+    with pytest.raises(ValueError, match="product of two spatial functions"):
+        extract_linear_combination(form_sum)
