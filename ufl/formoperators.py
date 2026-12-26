@@ -10,7 +10,7 @@
 # Modified by Cecile Daversin-Catty, 2018
 
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, overload
 
 import numpy as np
 
@@ -395,6 +395,24 @@ def _handle_derivative_arguments(form, coefficient, argument):
     # Wrap and return generic tuples
     items = sorted(m.items(), key=lambda x: x[0].count())
     return ExprList(*[item[0] for item in items]), ExprList(*[item[1] for item in items])
+
+
+@overload
+def derivative(
+    form: Form,
+    coefficient: Expr | BaseForm | Sequence[Expr],
+    argument: Expr | BaseForm | Sequence[Expr] | None = None,
+    coefficient_derivatives: Mapping[Any, Expr | complex] | None = None,
+) -> Form: ...
+
+
+@overload
+def derivative(
+    form: Expr | BaseForm,
+    coefficient: Expr | BaseForm | Sequence[Expr],
+    argument: Expr | BaseForm | Sequence[Expr] | None = None,
+    coefficient_derivatives: Mapping[Any, Expr | complex] | None = None,
+) -> Expr | BaseForm: ...
 
 
 def derivative(

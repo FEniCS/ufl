@@ -313,10 +313,10 @@ class Expr(UFLType):
         def __xor__(self, other: Any) -> Expr:
             """A^indices := as_tensor(A, indices)."""
 
-        def __mul__(self, other: Any) -> Expr:
+        def __mul__(self, other: Expr | complex) -> Expr:
             """Multiply."""
 
-        def __rmul__(self, other: Any) -> Expr:
+        def __rmul__(self, other: Expr | complex) -> Expr:
             """Multiply."""
 
         def __truediv__(self, other: Any) -> Expr:
