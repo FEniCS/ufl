@@ -175,9 +175,7 @@ class FormData:
                 bool(coeff in itg_data.integral_coefficients) for coeff in self.reduced_coefficients
             ]
 
-        # Mappings from elements and coefficients that reside in form to
-        # objects with canonical numbering as well as completed cells and
-        # elements
+        # Map the coefficients in the form to copies with canonical numbering
         renumbered_coefficients, function_replace_map = _build_coefficient_replace_map(
             self.reduced_coefficients
         )
