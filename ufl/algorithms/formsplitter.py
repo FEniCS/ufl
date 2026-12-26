@@ -20,8 +20,8 @@ from ufl.classes import Expr, FixedIndex, Indexed, ListTensor, MultiIndex, Restr
 from ufl.constantvalue import Zero
 from ufl.corealg.dag_traverser import DAGTraverser
 from ufl.domain import AbstractDomain
-from ufl.form import Form
-from ufl.functionspace import FunctionSpace
+from ufl.form import Form, ZeroBaseForm
+from ufl.functionspace import FunctionSpace, MixedFunctionSpace
 from ufl.tensors import as_vector
 
 
@@ -157,13 +157,12 @@ class FormSplitter(DAGTraverser):
             return op_split(o._side)
 
 
-def _num_blocks(arguments: Sequence[Argument], number: int, default: int) -> int:
-    """Number of sub-spaces of the MixedFunctionSpace of the arguments with a number.
+def _mixed_space(arguments: Sequence[Argument], number: int) -> MixedFunctionSpace | None:
+    """The MixedFunctionSpace of the arguments with a number, if one of them knows it.
 
     Args:
         arguments: The arguments of a form.
         number: The argument number.
-        default: The number to return if no argument knows its MixedFunctionSpace.
 
     Raises:
         ValueError: If the arguments are parts of different MixedFunctionSpaces,
@@ -172,19 +171,19 @@ def _num_blocks(arguments: Sequence[Argument], number: int, default: int) -> int
     parts = [a for a in arguments if a.number() == number and a.part() is not None]
     spaces = {a.mixed_space for a in parts if a.mixed_space is not None}
     if not spaces:
-        return default
+        return None
     if len(spaces) > 1:
         raise ValueError(
             f"The arguments numbered {number} are parts of {len(spaces)} different "
             "MixedFunctionSpaces. Use the arguments of a single MixedFunctionSpace."
         )
-    num_sub_spaces = spaces.pop().num_sub_spaces()
-    if max(a.part() for a in parts) >= num_sub_spaces:
+    space = spaces.pop()
+    if max(a.part() for a in parts) >= space.num_sub_spaces():
         raise ValueError(
             f"An argument numbered {number} is on a part beyond the "
-            f"{num_sub_spaces} sub-spaces of its MixedFunctionSpace."
+            f"{space.num_sub_spaces()} sub-spaces of its MixedFunctionSpace."
         )
-    return num_sub_spaces
+    return space
 
 
 def extract_blocks(
@@ -193,7 +192,12 @@ def extract_blocks(
     j: int | None = None,
     arity: int | None = None,
     replace_argument: bool = True,
-) -> Form | tuple[Form | None, ...] | tuple[tuple[Form | None, ...], ...]:
+) -> (
+    Form
+    | ZeroBaseForm
+    | tuple[Form | ZeroBaseForm | None, ...]
+    | tuple[tuple[Form | ZeroBaseForm | None, ...], ...]
+):
     """Extract blocks of a form.
 
     If arity is 0, returns the form.
@@ -203,9 +207,11 @@ def extract_blocks(
     If neither `i` nor `j` are set, return all blocks (as a scalar, vector or tensor).
 
     For arguments of a ``MixedFunctionSpace``, there is a block for each of its
-    sub-spaces, and ``None`` for a block that vanishes. If an argument was created
-    from a sub-space and a part, without its ``MixedFunctionSpace``, the blocks
-    end at the highest part in the form.
+    sub-spaces. A block of a linear form that vanishes is a ``ZeroBaseForm`` on the
+    sub-space of its row, and a block of a bilinear form that vanishes is ``None``.
+    If an argument was created from a sub-space and a part, without its
+    ``MixedFunctionSpace``, the blocks end at the highest part in the form, and a
+    block that vanishes is ``None``.
 
     Args:
         form:
@@ -259,8 +265,10 @@ def extract_blocks(
     # If mixed function space, each argument has sub-elements. Without the
     # MixedFunctionSpace of an argument, only the parts in the form are known.
     num_parts = max(parts) + 1
-    num_rows = _num_blocks(arguments, 0, num_parts)
-    num_cols = _num_blocks(arguments, 1, num_parts)
+    test_space = _mixed_space(arguments, 0)
+    trial_space = _mixed_space(arguments, 1)
+    num_rows = num_parts if test_space is None else test_space.num_sub_spaces()
+    num_cols = num_parts if trial_space is None else trial_space.num_sub_spaces()
     forms = [None] * num_rows  # type: ignore
     if arity == 2:
         for k in range(num_rows):
@@ -269,18 +277,15 @@ def extract_blocks(
         if arity > 1:
             for pj in range(num_cols):
                 f = fs.split(form, pi, pj)
-                # Ignore empty forms and rank 0 or 1 forms
-                if f.empty() or len(f.arguments()) != 2:
-                    pass
-                else:
+                if not f.empty() and len(f.arguments()) == 2:
                     forms[pi][pj] = f  # type: ignore
         else:
             f = fs.split(form, pi)
-            # Ignore empty forms and bilinear forms
-            if f.empty() or len(f.arguments()) != 1:
-                pass
-            else:
+            if not f.empty() and len(f.arguments()) == 1:
                 forms[pi] = f
+            elif test_space is not None:
+                # A vanishing block on the sub-space of its row
+                forms[pi] = ZeroBaseForm((Argument(test_space, 0, pi),))  # type: ignore
 
     if i is not None:
         if (num_rows := len(forms)) <= i:

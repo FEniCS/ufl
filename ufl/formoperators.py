@@ -126,19 +126,27 @@ class _MixedElement(AbstractFiniteElement):
 
 def extract_blocks(
     form: Form, i: int | None = None, j: int | None = None, replace_argument: bool = True
-) -> Form | tuple[Form | None, ...] | tuple[tuple[Form | None, ...], ...]:
+) -> (
+    Form
+    | ZeroBaseForm
+    | tuple[Form | ZeroBaseForm | None, ...]
+    | tuple[tuple[Form | ZeroBaseForm | None, ...], ...]
+):
     """Extract blocks.
 
     Given a linear or bilinear form on a mixed space, extract the block with
-    indices ``i`` and ``j``, or all blocks. A block that vanishes is ``None``.
+    indices ``i`` and ``j``, or all blocks. A block that vanishes is a ``ZeroBaseForm`` for a
+    linear form, and ``None`` for a bilinear form.
     See :func:`ufl.algorithms.formsplitter.extract_blocks`.
 
-    Example:
-       u, p = TrialFunctions(W)
-       v, q = TestFunctions(W)
-       a = inner(grad(u), grad(v))*dx + div(u)*q*dx + div(v)*p*dx
-       extract_blocks(a, 0, 0) -> inner(grad(u), grad(v))*dx
-       extract_blocks(a) -> ((inner(grad(u), grad(v))*dx, div(v)*p*dx), (div(u)*q*dx, None))
+    Example::
+
+        u, p = TrialFunctions(W)
+        v, q = TestFunctions(W)
+        a = inner(grad(u), grad(v))*dx + div(u)*q*dx + div(v)*p*dx
+        extract_blocks(a, 0, 0) -> inner(grad(u), grad(v))*dx
+        extract_blocks(a) -> ((inner(grad(u), grad(v))*dx, div(v)*p*dx), (div(u)*q*dx, None))
+        extract_blocks(f*v*dx) -> (f*v*dx, ZeroBaseForm((q,)))
     """
     return formsplitter.extract_blocks(form, i, j, replace_argument=replace_argument)
 

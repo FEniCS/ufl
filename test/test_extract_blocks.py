@@ -168,14 +168,24 @@ def test_extract_blocks_one_per_sub_space():
     W2 = ufl.MixedFunctionSpace(V1, V2)
     W3 = ufl.MixedFunctionSpace(V1, V2, V3)
     f = ufl.Coefficient(V1)
-    v0, _, _ = ufl.TestFunctions(W3)
+    v0, v1, v2 = ufl.TestFunctions(W3)
     L = f * v0 * ufl.dx
-    assert ufl.extract_blocks(L) == (L, None, None)
+    assert ufl.extract_blocks(L) == (L, ufl.ZeroBaseForm((v1,)), ufl.ZeroBaseForm((v2,)))
 
     # Test and trial functions from spaces with different numbers of sub-spaces
     u0, _ = ufl.TrialFunctions(W2)
     a = ufl.inner(u0, v0) * ufl.dx
     assert ufl.extract_blocks(a) == ((a, None), (None, None), (None, None))
+
+
+def test_extract_blocks_without_mixed_space_vanishing_block_is_none():
+    """Without the MixedFunctionSpace, the space of a vanishing block is not known."""
+    domain = ufl.Mesh(LagrangeElement(ufl.triangle, 1, (2,)))
+    V0, V1 = (ufl.FunctionSpace(domain, LagrangeElement(ufl.triangle, k)) for k in (1, 2))
+    f = ufl.Coefficient(V0)
+    v1 = ufl.Argument(V1, 0, part=1)
+    L = f * v1 * ufl.dx
+    assert ufl.extract_blocks(L) == (None, L)
 
 
 def test_extract_blocks_arguments_of_different_mixed_spaces():
@@ -196,7 +206,7 @@ def test_extract_blocks_arguments_of_different_mixed_spaces():
     w0, _, _ = ufl.TestFunctions(ufl.MixedFunctionSpace(V1, V2, V3))
     blocks = ufl.extract_blocks(f * w0 * ufl.dx + f * v2 * ufl.dx)
     assert len(blocks) == 3
-    assert blocks[1] is None
+    assert isinstance(blocks[1], ufl.ZeroBaseForm)
 
 
 def test_extract_blocks_cell_sequence():

@@ -260,3 +260,16 @@ def test_lhs_rhs_slightly_obscure():
     F = f * w * dx
     a, L = system(F)
     assert len(L.integrals()) == 1
+
+
+def test_rhs_without_linear_part_mixed_function_space():
+    """The zero right hand side gives a zero block for each sub-space."""
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    spaces = [FunctionSpace(domain, LagrangeElement(triangle, k)) for k in (1, 2, 3)]
+    W = MixedFunctionSpace(*spaces)
+    u, p, r = TrialFunctions(W)
+    v, q, s = TestFunctions(W)
+    a = inner(u, v) * dx + inner(p, q) * dx + inner(r, s) * dx
+    L = rhs(a)
+    assert isinstance(L, ZeroBaseForm)
+    assert extract_blocks(L) == (ZeroBaseForm((v,)), ZeroBaseForm((q,)), ZeroBaseForm((s,)))
