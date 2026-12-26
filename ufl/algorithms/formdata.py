@@ -95,13 +95,8 @@ def _build_coefficient_replace_map(
     new_coefficients = []
     replace_map = {}
     for i, f in enumerate(coefficients):
-        new_e = f.ufl_element()
-        # XXX: This is a hack to ensure that if the original
-        # coefficient had a domain, the new one does too.
-        # This should be overhauled with requirement that Expressions
-        # always have a domain.
         domain = extract_unique_domain(f, expand_mesh_sequence=False)
-        new_f = Coefficient(FunctionSpace(domain, new_e), count=i)
+        new_f = Coefficient(FunctionSpace(domain, f.ufl_element()), count=i)
         new_coefficients.append(new_f)
         replace_map[f] = new_f
 
