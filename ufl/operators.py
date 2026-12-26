@@ -17,6 +17,7 @@ objects.
 import operator
 import warnings
 from collections.abc import Callable
+from typing import overload
 
 import numpy as np
 
@@ -616,14 +617,23 @@ def min_value(x: Expr | complex, y: Expr | complex) -> Expr:
 
 
 def _mathfunction(f: Expr | complex, cls: Callable[[Expr], Expr]) -> Expr | float | complex:
-    """A mat function."""
-    f = as_ufl(f)
-    r = cls(f)
+    """Apply a math function, giving a Python number only for a Python number."""
+    r = cls(as_ufl(f))
+    if isinstance(f, Expr):
+        return r
     if isinstance(r, RealValue | Zero | int | float):
         return float(r)
     if isinstance(r, ComplexValue | complex):
         return complex(r)
     return r
+
+
+@overload
+def sqrt(f: Expr) -> Expr: ...
+
+
+@overload
+def sqrt(f: complex) -> float | complex: ...
 
 
 def sqrt(f: Expr | complex) -> Expr | float | complex:
@@ -631,9 +641,25 @@ def sqrt(f: Expr | complex) -> Expr | float | complex:
     return _mathfunction(f, Sqrt)
 
 
+@overload
+def exp(f: Expr) -> Expr: ...
+
+
+@overload
+def exp(f: complex) -> float | complex: ...
+
+
 def exp(f: Expr | complex) -> Expr | float | complex:
     """Take the exponential of f."""
     return _mathfunction(f, Exp)
+
+
+@overload
+def ln(f: Expr) -> Expr: ...
+
+
+@overload
+def ln(f: complex) -> float | complex: ...
 
 
 def ln(f: Expr | complex) -> Expr | float | complex:
@@ -641,9 +667,25 @@ def ln(f: Expr | complex) -> Expr | float | complex:
     return _mathfunction(f, Ln)
 
 
+@overload
+def cos(f: Expr) -> Expr: ...
+
+
+@overload
+def cos(f: complex) -> float | complex: ...
+
+
 def cos(f: Expr | complex) -> Expr | float | complex:
     """Take the cosine of f."""
     return _mathfunction(f, Cos)
+
+
+@overload
+def sin(f: Expr) -> Expr: ...
+
+
+@overload
+def sin(f: complex) -> float | complex: ...
 
 
 def sin(f: Expr | complex) -> Expr | float | complex:
@@ -651,9 +693,25 @@ def sin(f: Expr | complex) -> Expr | float | complex:
     return _mathfunction(f, Sin)
 
 
+@overload
+def tan(f: Expr) -> Expr: ...
+
+
+@overload
+def tan(f: complex) -> float | complex: ...
+
+
 def tan(f: Expr | complex) -> Expr | float | complex:
     """Take the tangent of f."""
     return _mathfunction(f, Tan)
+
+
+@overload
+def cosh(f: Expr) -> Expr: ...
+
+
+@overload
+def cosh(f: complex) -> float | complex: ...
 
 
 def cosh(f: Expr | complex) -> Expr | float | complex:
@@ -661,9 +719,25 @@ def cosh(f: Expr | complex) -> Expr | float | complex:
     return _mathfunction(f, Cosh)
 
 
+@overload
+def sinh(f: Expr) -> Expr: ...
+
+
+@overload
+def sinh(f: complex) -> float | complex: ...
+
+
 def sinh(f: Expr | complex) -> Expr | float | complex:
     """Take the hyperbolic sine of f."""
     return _mathfunction(f, Sinh)
+
+
+@overload
+def tanh(f: Expr) -> Expr: ...
+
+
+@overload
+def tanh(f: complex) -> float | complex: ...
 
 
 def tanh(f: Expr | complex) -> Expr | float | complex:
@@ -671,9 +745,25 @@ def tanh(f: Expr | complex) -> Expr | float | complex:
     return _mathfunction(f, Tanh)
 
 
+@overload
+def acos(f: Expr) -> Expr: ...
+
+
+@overload
+def acos(f: complex) -> float | complex: ...
+
+
 def acos(f: Expr | complex) -> Expr | float | complex:
     """Take the inverse cosine of f."""
     return _mathfunction(f, Acos)
+
+
+@overload
+def asin(f: Expr) -> Expr: ...
+
+
+@overload
+def asin(f: complex) -> float | complex: ...
 
 
 def asin(f: Expr | complex) -> Expr | float | complex:
@@ -681,23 +771,53 @@ def asin(f: Expr | complex) -> Expr | float | complex:
     return _mathfunction(f, Asin)
 
 
+@overload
+def atan(f: Expr) -> Expr: ...
+
+
+@overload
+def atan(f: complex) -> float | complex: ...
+
+
 def atan(f: Expr | complex) -> Expr | float | complex:
     """Take the inverse tangent of f."""
     return _mathfunction(f, Atan)
 
 
+@overload
+def atan2(f1: Expr, f2: Expr | float) -> Expr: ...
+
+
+@overload
+def atan2(f1: float, f2: Expr) -> Expr: ...
+
+
+@overload
+def atan2(f1: float, f2: float) -> float: ...
+
+
 def atan2(f1: Expr | complex, f2: Expr | complex) -> Expr | float | complex:
     """Take the inverse tangent with two the arguments f1 and f2."""
-    f1 = as_ufl(f1)
-    f2 = as_ufl(f2)
-    if isinstance(f1, ComplexValue | complex) or isinstance(f2, ComplexValue | complex):
+    u1 = as_ufl(f1)
+    u2 = as_ufl(f2)
+    if isinstance(u1, ComplexValue | complex) or isinstance(u2, ComplexValue | complex):
         raise TypeError("atan2 is incompatible with complex numbers.")
-    r = Atan2(f1, f2)
+    r = Atan2(u1, u2)
+    if isinstance(f1, Expr) or isinstance(f2, Expr):
+        return r
     if isinstance(r, RealValue | Zero | int | float):
         return float(r)
     if isinstance(r, ComplexValue | complex):
         return complex(r)
     return r
+
+
+@overload
+def erf(f: Expr) -> Expr: ...
+
+
+@overload
+def erf(f: complex) -> float | complex: ...
 
 
 def erf(f: Expr | complex) -> Expr | float | complex:

@@ -18,6 +18,7 @@ from ufl import (
     SpatialCoordinate,
     as_matrix,
     as_vector,
+    atan2,
     cos,
     cross,
     det,
@@ -42,6 +43,7 @@ from ufl import (
     triangle,
 )
 from ufl.constantvalue import ConstantValue, as_ufl
+from ufl.core.expr import Expr
 from ufl.differentiation import Grad
 from ufl.mathfunctions import Erf
 from ufl.utils.stacks import StackDict
@@ -228,6 +230,15 @@ def testMathFunctions():
     e = s((5, 7))
     v = math.sqrt(5)
     assert e == pytest.approx(v)
+
+
+def test_math_functions_keep_ufl_type():
+    """A UFL argument gives a UFL expression, a Python number gives a Python number."""
+    for function in (sin, cos, tan, ln, exp, sqrt):
+        assert isinstance(function(as_ufl(0.5)), Expr)
+        assert isinstance(function(0.5), float)
+    assert isinstance(atan2(as_ufl(1.0), 2.0), Expr)
+    assert isinstance(atan2(1.0, 2.0), float)
 
 
 def testListTensor():
