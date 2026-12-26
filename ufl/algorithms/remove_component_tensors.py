@@ -12,7 +12,7 @@ from collections.abc import Mapping
 from functools import singledispatchmethod
 
 from ufl.algorithms.map_integrands import map_integrands
-from ufl.classes import ComponentTensor, Expr, Index, Indexed, MultiIndex, Zero
+from ufl.classes import ComponentTensor, Expr, Index, Indexed, IndexSum, MultiIndex, Zero
 from ufl.core.multiindex import IndexBase
 from ufl.corealg.dag_traverser import DAGTraverser
 from ufl.index_combination_utils import unique_sorted_indices
@@ -43,6 +43,24 @@ class IndexReplacer(DAGTraverser):
         if all(a is b for a, b in zip(o.ufl_operands, ops)):
             return o
         return o._ufl_expr_reconstruct_(*ops)
+
+    @process.register
+    def _(self, o: ComponentTensor | IndexSum) -> Expr:
+        """Replace free indices while respecting bound index scopes."""
+        expr, multiindex = o.ufl_operands
+        free_indices = set(map(Index, o.ufl_free_indices))
+        fimap = {i: j for i, j in self.fimap.items() if i in free_indices}
+        if not fimap:
+            # Reuse if untouched
+            return o
+
+        # Rename bound indices that would capture a replacement.
+        renamed = {i: Index() for i in multiindex if i in fimap.values()}
+        if not renamed and not any(i in self.fimap for i in multiindex):
+            return self.reuse_if_untouched(o)
+
+        rule = IndexReplacer({**fimap, **renamed})
+        return o._ufl_expr_reconstruct_(rule(expr), rule(multiindex))
 
     @process.register
     def _(self, o: Zero) -> Zero:
