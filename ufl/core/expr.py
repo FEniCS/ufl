@@ -68,9 +68,25 @@ class Expr(UFLType):
     """
 
     ufl_operands: tuple["Expr", ...]
-    ufl_shape: tuple[int, ...]
-    ufl_free_indices: tuple[int, ...]
-    ufl_index_dimensions: tuple[int, ...]
+
+    @property
+    def ufl_shape(self) -> tuple[int, ...]:
+        """The value shape of the expression."""
+        raise NotImplementedError(f"Missing implementation of ufl_shape in {type(self).__name__}.")
+
+    @property
+    def ufl_free_indices(self) -> tuple[int, ...]:
+        """The counts of the free indices of the expression."""
+        raise NotImplementedError(
+            f"Missing implementation of ufl_free_indices in {type(self).__name__}."
+        )
+
+    @property
+    def ufl_index_dimensions(self) -> tuple[int, ...]:
+        """The dimension of each free index of the expression."""
+        raise NotImplementedError(
+            f"Missing implementation of ufl_index_dimensions in {type(self).__name__}."
+        )
 
     _ufl_is_terminal_modifier_: bool = False
     _ufl_is_in_reference_frame_: bool = False
@@ -92,7 +108,7 @@ class Expr(UFLType):
         """
         super().__init_subclass__(**kwargs)
         if cls.__dict__.get("__hash__", Expr.__hash__) is None:
-            cls.__hash__ = Expr.__hash__
+            cls.__hash__ = Expr.__hash__  # type: ignore[method-assign]
 
     def __getnewargs__(self):
         """Get newargs tuple.
@@ -124,6 +140,17 @@ class Expr(UFLType):
     def evaluate(self, x, mapping, component, index_values):
         """Evaluate expression at given coordinate with given values for terminals."""
         raise ValueError(f"Symbolic evaluation of {type(self).__name__} not available.")
+
+    def _evaluate_derivatives(self, x, mapping, component, index_values, derivatives):
+        """Evaluate derivatives of the expression in the given directions.
+
+        Terminals and the operators that pass the derivatives on to a terminal implement this.
+        ``f(x)`` evaluates any other expression, since it expands the derivatives first.
+        """
+        raise NotImplementedError(
+            f"Cannot evaluate derivatives of {type(self).__name__}. "
+            "Expand the derivatives first, for example with ufl.algorithms.expand_derivatives."
+        )
 
     def _ufl_evaluate_scalar_(self):
         if self.ufl_shape or self.ufl_free_indices:
@@ -236,8 +263,8 @@ class Expr(UFLType):
             val = float(self._ufl_evaluate_scalar_())
             val = round(val, n)
         except TypeError:
-            val = complex(self._ufl_evaluate_scalar_())
-            val = round(val.real, n) + round(val.imag, n) * 1j
+            cval = complex(self._ufl_evaluate_scalar_())
+            val = round(cval.real, n) + round(cval.imag, n) * 1j
         except TypeError:
             val = NotImplemented
         return val

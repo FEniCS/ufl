@@ -47,6 +47,7 @@ class Action(BaseForm):
         "_right",
         "ufl_operands",
     )
+    _initialised: bool
 
     def __new__(cls, *args, **kw):
         """Create a new Action."""
@@ -110,7 +111,7 @@ class Action(BaseForm):
         """Get right."""
         return self._right
 
-    def _analyze_form_arguments(self):
+    def _analyze_form_arguments(self) -> None:
         """Compute the Arguments of this Action.
 
         The highest number Argument of the left operand and the lowest number
@@ -118,7 +119,7 @@ class Action(BaseForm):
         """
         self._arguments, self._coefficients = _get_action_form_arguments(self._left, self._right)
 
-    def _analyze_domains(self):
+    def _analyze_domains(self) -> None:
         """Analyze which domains can be found in Action."""
         self._domains = collect_domains(self.ufl_operands)
 
@@ -211,7 +212,7 @@ def _get_action_form_arguments(left, right):
         (arguments, _), *_ = terms
         return arguments, tuple(c for _, coefficients in terms for c in coefficients)
 
-    coefficients = ()
+    coefficients: tuple[BaseCoefficient, ...] = ()
     # `left` can also be a Coefficient in V (= V**), e.g.
     # `action(Coefficient(V), Cofunction(V.dual()))`.
     left_args = left.arguments()[:-1] if not isinstance(left, Coefficient) else ()
@@ -226,10 +227,12 @@ def _get_action_form_arguments(left, right):
         right_args, right_coeffs, _ = extract_terminals_with_domain(right)
         arguments = left_args + tuple(right_args)
         coefficients += tuple(right_coeffs)
-    elif isinstance(right, BaseCoefficient | Zero):
+    elif isinstance(right, Zero):
+        # Action gets simplified when right is ufl.Zero, so the coefficients
+        # do not matter.
         arguments = left_args
-        # When right is ufl.Zero, Action gets simplified so updating
-        # coefficients here doesn't matter
+    elif isinstance(right, BaseCoefficient):
+        arguments = left_args
         coefficients += (right,)
     elif isinstance(right, Argument):
         arguments = left_args + (right,)

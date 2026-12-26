@@ -10,7 +10,7 @@
 import warnings
 from inspect import signature
 
-from ufl.core.ufl_type import registry, ufl_handler_names
+from ufl.core.ufl_type import UFLType, registry, ufl_handler_names
 
 
 def get_num_args(function):
@@ -49,7 +49,7 @@ class MultiFunction:
         Use :class:`ufl.corealg.dag_traverser.DAGTraverser` instead.
     """
 
-    _handlers_cache: dict[type, tuple[list[str], bool]] = {}
+    _handlers_cache: dict[type, tuple[list[str], list[bool]]] = {}
 
     def __init__(self):
         """Initialise."""
@@ -70,13 +70,14 @@ class MultiFunction:
         algorithm_class = type(self)
         cache_data = MultiFunction._handlers_cache.get(algorithm_class)
         if cache_data is None or len(cache_data[0]) != len(registry):
-            handler_names = [None] * len(registry)
+            # Each type falls back to the handler of UFLType, if nothing more specific exists.
+            handler_names = [UFLType._ufl_handler_name_] * len(registry)
 
             # Use the handler of the closest registered type in the MRO
-            for classobject in registry.classes:
+            for typecode, classobject in enumerate(registry.classes):
                 for handler_name in ufl_handler_names(classobject):
                     if hasattr(self, handler_name):
-                        handler_names[classobject._ufl_typecode_] = handler_name
+                        handler_names[typecode] = handler_name
                         break
             is_cutoff_type = [get_num_args(getattr(self, name)) == 2 for name in handler_names]
             cache_data = (handler_names, is_cutoff_type)

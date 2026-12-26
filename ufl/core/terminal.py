@@ -11,11 +11,17 @@ Terminal the superclass for all types that are terminal nodes in an expression t
 # Modified by Anders Logg, 2008
 # Modified by Massimiliano Leoni, 2016
 
+from __future__ import annotations
+
 import warnings
 from typing import TYPE_CHECKING
 
 from ufl.core.expr import Expr
 from ufl.core.ufl_type import ufl_type
+
+if TYPE_CHECKING:
+    from ufl.finiteelement import AbstractFiniteElement
+    from ufl.functionspace import BaseFunctionSpace
 
 
 @ufl_type
@@ -33,8 +39,16 @@ class Terminal(Expr):
         Expr.__init__(self)
 
     ufl_operands = ()
-    ufl_free_indices: tuple[int, ...] = ()
-    ufl_index_dimensions: tuple[int, ...] = ()
+
+    @property
+    def ufl_free_indices(self) -> tuple[int, ...]:
+        """A terminal has no free indices, unless a subclass defines them."""
+        return ()
+
+    @property
+    def ufl_index_dimensions(self) -> tuple[int, ...]:
+        """A terminal has no free indices, unless a subclass defines them."""
+        return ()
 
     def ufl_domains(self):
         """Return tuple of domains related to this terminal object."""
@@ -82,6 +96,10 @@ class Terminal(Expr):
             f = f[c]
         return f
 
+    def _evaluate_derivatives(self, x, mapping, component, index_values, derivatives):
+        """Evaluate derivatives of the terminal in the given directions."""
+        return self.evaluate(x, mapping, component, index_values, derivatives=derivatives)
+
     def _ufl_signature_data_(self, renumbering):
         """Default signature data for of terminals just return the repr string."""
         return repr(self)
@@ -113,8 +131,8 @@ class FormArgument(Terminal):
         # from ``BaseArgument`` and ``BaseCoefficient``, which follow this class in
         # their method resolution order, so defining them here would shadow them.
 
-        def ufl_function_space(self):
+        def ufl_function_space(self) -> BaseFunctionSpace:
             """Get the function space of this form argument."""
 
-        def ufl_element(self):
+        def ufl_element(self) -> AbstractFiniteElement:
             """Get the finite element of the function space of this form argument."""

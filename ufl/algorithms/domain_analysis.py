@@ -10,10 +10,11 @@ from __future__ import annotations
 
 import numbers
 from collections import defaultdict
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from ufl.classes import Coefficient
+    from ufl.domain import AbstractDomain
 
 import ufl
 from ufl.algorithms.coordinate_derivative_helpers import (
@@ -23,7 +24,7 @@ from ufl.algorithms.coordinate_derivative_helpers import (
 from ufl.algorithms.renumbering import renumber_indices
 from ufl.domain import Mesh, sort_domains
 from ufl.form import Form
-from ufl.integral import Integral
+from ufl.integral import Integral, SubdomainId, subdomain_id_sort_key
 from ufl.protocols import id_or_none
 from ufl.sorting import cmp_expr, sorted_expr
 from ufl.utils.sorting import canonicalize_metadata, sorted_by_key
@@ -52,7 +53,7 @@ class IntegralData:
         self,
         domain: Mesh,
         integral_type: str,
-        subdomain_id: Literal["everywhere"] | numbers.Integral | tuple[numbers.Integral, ...],
+        subdomain_id: SubdomainId,
         integrals: list[Integral],
         metadata: dict[str, Any],
         domain_integral_type_map: dict[Mesh, str],
@@ -101,7 +102,7 @@ class IntegralData:
         # To preserve behaviour of extract_integral_data:
         return (
             self.integral_type,
-            self.subdomain_id,
+            subdomain_id_sort_key(self.subdomain_id),
             self.integrals,
             self.metadata,
             tuple(
@@ -109,7 +110,7 @@ class IntegralData:
             ),
         ) < (
             other.integral_type,
-            other.subdomain_id,
+            subdomain_id_sort_key(other.subdomain_id),
             other.integrals,
             other.metadata,
             tuple(
@@ -172,7 +173,9 @@ def group_integrals_by_domain_and_type(integrals, domains):
         Dictionary mapping (domain, integral_type) to a
         dictionary mapping (extra_domain_integral_type_map, list(Integral)).
     """
-    integrals_by_domain_and_type = defaultdict(lambda: defaultdict(list))
+    integrals_by_domain_and_type: defaultdict[
+        tuple[AbstractDomain, str], defaultdict[tuple[tuple[Mesh, str], ...], list[Integral]]
+    ] = defaultdict(lambda: defaultdict(list))
     for itg in integrals:
         if itg.ufl_domain() is None:
             raise ValueError("Integral has no domain.")
@@ -185,24 +188,20 @@ def group_integrals_by_domain_and_type(integrals, domains):
 
 
 def integral_subdomain_ids(integral):
-    """Get a tuple of integer subdomains or a valid string subdomain from integral."""
+    """Return the explicit subdomain ids or a special integration region."""
     did = integral.subdomain_id()
-    if isinstance(did, numbers.Integral):
+    if did in ("everywhere", "otherwise"):
+        return did
+    if isinstance(did, (numbers.Integral, str)):
         return (did,)
-    elif isinstance(did, tuple):
-        if not all(isinstance(d, numbers.Integral) for d in did):
-            raise ValueError("Expecting only integer subdomains in tuple.")
+    if isinstance(did, tuple) and all(isinstance(d, (numbers.Integral, str)) for d in did):
         return did
-    elif did in ("everywhere", "otherwise"):
-        # TODO: Define list of valid strings somewhere more central
-        return did
-    else:
-        raise ValueError(f"Invalid domain id {did}.")
+    raise ValueError(f"Invalid domain id {did}.")
 
 
 def rearrange_integrals_by_single_subdomains(
     integrals: list[Integral], do_append_everywhere_integrals: bool
-) -> dict[int, list[Integral]]:
+) -> dict[int | str, list[Integral]]:
     """Rearrange integrals over multiple subdomains to single subdomain integrals.
 
     Args:
@@ -244,13 +243,14 @@ def rearrange_integrals_by_single_subdomains(
         # Restrict everywhere integral to 'otherwise'
         otherwise_integrals.append(ev_itg.reconstruct(subdomain_id="otherwise"))
 
-        # Restrict everywhere integral to each subdomain
-        # and append to each integral list
+        # Partition the domain by integer ids only. Named regions can
+        # overlap each other and the numbered regions.
         if do_append_everywhere_integrals:
-            for subdomain_id in sorted(single_subdomain_integrals.keys()):
-                single_subdomain_integrals[subdomain_id].append(
-                    ev_itg.reconstruct(subdomain_id=subdomain_id)
-                )
+            for subdomain_id in single_subdomain_integrals:
+                if isinstance(subdomain_id, numbers.Integral):
+                    single_subdomain_integrals[subdomain_id].append(
+                        ev_itg.reconstruct(subdomain_id=subdomain_id)
+                    )
 
     if otherwise_integrals:
         single_subdomain_integrals["otherwise"] = otherwise_integrals
@@ -270,7 +270,7 @@ def accumulate_integrands_with_same_metadata(integrals):
         ufl expression ordering criteria.
     """
     # Group integrals by compiler data hash
-    by_cdid = {}
+    by_cdid: dict[int, tuple[Any, dict[str, Any]]] = {}
     for itg in integrals:
         cd = itg.metadata()
         cdid = hash(canonicalize_metadata(cd))
@@ -329,12 +329,10 @@ def build_integral_data(integrals: tuple[Integral, ...]) -> list[IntegralData]:
     # is not deterministic across python versions
     def keyfunc(item):
         (d, itype, sid, extra_d_itype_tuple), _integrals = item
-        sid_int = tuple(-1 if i == "otherwise" else i for i in sid)
         return (
             d._ufl_sort_key_(),
             itype,
-            (type(sid).__name__,),
-            sid_int,
+            subdomain_id_sort_key(sid),
             tuple((d_._ufl_sort_key_(), itype_) for d_, itype_ in extra_d_itype_tuple),
         )
 
@@ -401,7 +399,7 @@ def group_form_integrals(form, domains, do_append_everywhere_integrals=True):
                             for tuple_ in cd
                         )
 
-                    coordderiv_integrals_dict = {}
+                    coordderiv_integrals_dict: dict[int, tuple[Any, list[Integral]]] = {}
                     for integral, coordderiv in stripped_integrals_and_coordderivs:
                         coordderivhash = calc_hash(coordderiv)
                         if coordderivhash in coordderiv_integrals_dict:
@@ -439,8 +437,8 @@ def group_form_integrals(form, domains, do_append_everywhere_integrals=True):
     # Group integrals by common integrand
     # u.dx(0)*dx(1) + u.dx(0)*dx(2) -> u.dx(0)*dx((1,2))
     # to avoid duplicate kernels generated after geometry lowering
-    unique_integrals = defaultdict(tuple)
-    metadata_table = defaultdict(dict)
+    unique_integrals: defaultdict[tuple[Any, ...], tuple[Any, ...]] = defaultdict(tuple)
+    metadata_table: defaultdict[tuple[Any, ...], dict[str, Any]] = defaultdict(dict)
     for integral in integrals:
         integral_type = integral.integral_type()
         ufl_domain = integral.ufl_domain()

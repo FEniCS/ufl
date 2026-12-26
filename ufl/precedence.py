@@ -8,6 +8,8 @@
 
 import warnings
 
+from ufl.core.expr import Expr
+
 # FIXME: This code is crap...
 
 
@@ -58,7 +60,7 @@ def build_precedence_list():
     # TODO: Fill in other types...
     # Power <= Transposed
 
-    precedence_list = []
+    precedence_list: list[tuple[type[Expr], ...]] = []
     # Default operator behaviour: should always add parentheses
     precedence_list.append((Operator,))
 

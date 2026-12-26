@@ -33,8 +33,9 @@ class Counted:
         if counted_class._counter is None:
             counted_class._counter = itertools.count()
 
-        self._count = count if count is not None else next(counted_class._counter)
-        self._counted_class = counted_class
+        # Subclasses provide the slots, since Counted is a mixin without any.
+        self._count = count if count is not None else next(counted_class._counter)  # type: ignore[misc]
+        self._counted_class = counted_class  # type: ignore[misc]
 
     def count(self):
         """Get count."""

@@ -7,6 +7,7 @@
 #
 # Modified by Massimiliano Leoni, 2016
 
+from ufl.core.expr import Expr
 from ufl.core.ufl_type import registry
 from ufl.corealg.multifunction import MultiFunction
 from ufl.corealg.traversal import cutoff_unique_post_traversal, unique_post_traversal
@@ -91,7 +92,7 @@ def map_expr_dags(function, expressions, compress=True, vcache=None, rcache=None
         handlers = [function] * len(registry)
 
     # Create visited set here to share between traversal calls
-    visited = set()
+    visited: set[Expr] = set()
 
     # Pick faster traversal algorithm if we have no cutoffs
     if any(cutoff_types):

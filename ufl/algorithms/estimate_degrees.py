@@ -21,7 +21,7 @@ from ufl.coefficient import Coefficient
 from ufl.constantvalue import IntValue
 from ufl.core.multiindex import FixedIndex
 from ufl.corealg.dag_traverser import DAGTraverser
-from ufl.domain import extract_domains, extract_unique_domain
+from ufl.domain import extract_domains, extract_unique_domain, require_unique_domain
 from ufl.form import Form
 from ufl.integral import Integral
 from ufl.utils.indexflattening import flatten_multiindex, shape_to_strides
@@ -116,8 +116,7 @@ class SumDegreeEstimator(DAGTraverser):
             return 0
         else:
             # As a heuristic, just returning domain degree to bump up degree somewhat
-            domain = extract_unique_domain(o)
-            assert domain is not None
+            domain = require_unique_domain(o)
             return domain.ufl_coordinate_element().embedded_superdegree
 
     @process.register
@@ -126,8 +125,7 @@ class SumDegreeEstimator(DAGTraverser):
 
         A coordinate provides additional degrees depending on coordinate field of domain.
         """
-        domain = extract_unique_domain(o)
-        assert domain is not None
+        domain = require_unique_domain(o)
         return domain.ufl_coordinate_element().embedded_superdegree
 
     @process.register
@@ -148,7 +146,8 @@ class SumDegreeEstimator(DAGTraverser):
         # For a mixed element this is the max degree over all sub-elements;
         # the Indexed rule refines this to the accessed sub-element's own
         # degree when the specific component is known.
-        return o.ufl_element().embedded_superdegree
+        d = o.ufl_element().embedded_superdegree
+        return self.default_degree if d is None else d
 
     @process.register
     def _(self, o: Coefficient) -> _Degree:
@@ -159,11 +158,8 @@ class SumDegreeEstimator(DAGTraverser):
         """
         e = o.ufl_element()
         e = self.element_replace_map.get(e, e)
-        # See the comment in the Argument rule above.
         d = e.embedded_superdegree
-        if d is None:
-            d = self.default_degree
-        return d
+        return self.default_degree if d is None else d
 
     # Utility types with no degree concept
     @process.register
@@ -182,9 +178,7 @@ class SumDegreeEstimator(DAGTraverser):
         e = o.target_space.ufl_element()
         e = self.element_replace_map.get(e, e)
         d = e.embedded_superdegree
-        if d is None:
-            d = self.default_degree
-        return d
+        return self.default_degree if d is None else d
 
     # Fall-through types: the degree of the single operand is unchanged.
     @process.register
@@ -312,12 +306,9 @@ class SumDegreeEstimator(DAGTraverser):
     def _(self, o: ufl.classes.Abs, a: _Degree) -> _Degree:
         """Apply to abs.
 
-        This is a heuristic, correct if there is no.
+        This is a heuristic, correct if there is no sign change.
         """
-        if a == 0:
-            return a
-        else:
-            return a
+        return a
 
     @process.register
     @DAGTraverser.postorder
