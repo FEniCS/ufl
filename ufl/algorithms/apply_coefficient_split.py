@@ -31,19 +31,18 @@ from ufl.classes import (
 from ufl.core.multiindex import indices
 from ufl.corealg.dag_traverser import DAGTraverser, VisitedCacheKey
 from ufl.domain import require_unique_domain
-from ufl.form import BaseForm
 from ufl.tensors import as_tensor
 
 
-class CoefficientSplitter(DAGTraverser):
+class CoefficientSplitter(DAGTraverser[Expr]):
     """DAGTraverser to split mixed coefficients."""
 
     def __init__(
         self,
         coefficient_split: Mapping[Coefficient, Sequence[Coefficient]],
         compress: bool | None = True,
-        visited_cache: dict[VisitedCacheKey, Expr | BaseForm] | None = None,
-        result_cache: dict[Expr | BaseForm, Expr | BaseForm] | None = None,
+        visited_cache: dict[VisitedCacheKey, Expr] | None = None,
+        result_cache: dict[Expr, Expr] | None = None,
     ) -> None:
         """Initialise.
 

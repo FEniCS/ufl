@@ -42,7 +42,7 @@ IndexValues = tuple[tuple[int, int], ...]
 """Sorted pairs ``(index count, value)`` assigned to the free indices."""
 
 
-class IndexExpander(DAGTraverser):
+class IndexExpander(DAGTraverser[Expr]):
     """Expand free indices to fixed indices.
 
     Every node is processed with the component it is indexed by and the values of its

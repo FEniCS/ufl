@@ -3,6 +3,7 @@
 import functools
 import numbers
 import warnings
+from collections.abc import Mapping
 
 import ufl
 from ufl.algorithms import compute_form_data
@@ -39,7 +40,7 @@ __all__ = _ = [
 ]
 
 
-class PrecedenceRules(DAGTraverser):
+class PrecedenceRules(DAGTraverser[int]):
     """An enum-like class for C operator precedence levels."""
 
     @functools.singledispatchmethod
@@ -133,7 +134,7 @@ class PrecedenceRules(DAGTraverser):
 _precrules = PrecedenceRules()
 
 
-def precedence(expr):
+def precedence(expr: ufl.classes.Expr) -> int:
     """Get the precedence of an expr."""
     return _precrules(expr)
 
@@ -211,7 +212,7 @@ class UC:
     combining_overline = "\u0305"
 
 
-def bolden_letter(c):
+def bolden_letter(c: str) -> str:
     """Bolden a letter."""
     if ord("A") <= ord(c) <= ord("Z"):
         c = chr(ord(c) - ord("A") + ord(UC.bold_math_A))
@@ -230,7 +231,7 @@ def subscript_digit(digit):
     return UC.subscript_digits[ord(digit) - ord("0")]
 
 
-def bolden_string(s):
+def bolden_string(s: str) -> str:
     """Bolden a string."""
     return "".join(bolden_letter(c) for c in s)
 
@@ -256,7 +257,7 @@ def superscript_number(number):
     return prefix + "".join(superscript_digit(c) for c in str(number))
 
 
-def opfont(opname):
+def opfont(opname: str) -> str:
     """Use the font for operators."""
     return bolden_string(opname)
 
@@ -314,7 +315,7 @@ def get_integral_symbol(integral_type, domain, subdomain_id):
     return istr, dxstr
 
 
-def par(s):
+def par(s: str) -> str:
     """Wrap in parentheses."""
     return f"({s})"
 
@@ -374,7 +375,7 @@ def form2unicode(form, formdata):
     return "\n  + ".join(lines)
 
 
-def binop(expr, a, b, op, sep=" "):
+def binop(expr: ufl.classes.Expr, a: str, b: str, op: str, sep: str = " ") -> str:
     """Format a binary operation."""
     eprec = precedence(expr)
     op0, op1 = expr.ufl_operands
@@ -388,7 +389,7 @@ def binop(expr, a, b, op, sep=" "):
     return sep.join((a, op, b))
 
 
-def mathop(expr, arg, opname):
+def mathop(expr: ufl.classes.Expr, arg: str, opname: str) -> str:
     """Format a math operation."""
     eprec = precedence(expr)
     aprec = precedence(expr.ufl_operands[0])
@@ -401,10 +402,15 @@ def mathop(expr, arg, opname):
     return f"{op}{sep}{arg}"
 
 
-class Expression2UnicodeHandler(DAGTraverser):
+class Expression2UnicodeHandler(DAGTraverser[str]):
     """Convert expressions to unicode."""
 
-    def __init__(self, argument_names=None, coefficient_names=None, colorama_bold=False):
+    def __init__(
+        self,
+        argument_names: Mapping[tuple[int, int | None], str] | None = None,
+        coefficient_names: Mapping[int, str] | None = None,
+        colorama_bold: bool = False,
+    ) -> None:
         """Initialise."""
         super().__init__()
         self.argument_names = argument_names

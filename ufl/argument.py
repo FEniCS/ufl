@@ -40,6 +40,9 @@ class BaseArgument:
 
     __slots__ = ()
 
+    _ufl_function_space: BaseFunctionSpace
+    _ufl_shape: tuple[int, ...]
+
     def __getnewargs__(self):
         """Get new args."""
         return (self._ufl_function_space, self._number, self._part)

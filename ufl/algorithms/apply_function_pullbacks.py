@@ -24,7 +24,7 @@ from ufl.domain import extract_unique_domain
 from ufl.form import BaseForm
 
 
-class FunctionPullbackApplier(DAGTraverser):
+class FunctionPullbackApplier(DAGTraverser[Expr | BaseForm]):
     """A pull back applier for form arguments and interpolations."""
 
     @singledispatchmethod

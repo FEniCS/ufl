@@ -14,19 +14,19 @@ import ufl.core.expr
 from ufl.algorithms.remove_component_tensors import remove_component_tensors
 from ufl.corealg.dag_traverser import DAGTraverser
 
-_Result = (
-    ufl.classes.Expr
-    | list[
-        tuple[
-            ufl.classes.Expr,
-            ufl.classes.Expr | ufl.classes.BaseForm | ufl.coefficient.BaseCoefficient,
-        ]
+_LinearCombination = list[
+    tuple[
+        ufl.classes.Expr,
+        ufl.classes.Expr | ufl.classes.BaseForm | ufl.coefficient.BaseCoefficient,
     ]
-)
-"""A scalar weight, or the ``(weight, function)`` pairs of a linear combination."""
+]
+"""The ``(weight, function)`` pairs of a linear combination."""
+
+_Result = ufl.classes.Expr | _LinearCombination
+"""A scalar weight, or a linear combination."""
 
 
-class LinearCombinationExtractor(DAGTraverser):
+class LinearCombinationExtractor(DAGTraverser[_Result]):
     """Bottom-up DAG traverser for extracting linear combinations.
 
     To process an arbitrary mathematical expression, this traverser categorizes
@@ -227,7 +227,7 @@ class LinearCombinationExtractor(DAGTraverser):
 
 def extract_linear_combination(
     expr: ufl.core.expr.Expr | ufl.form.BaseForm,
-) -> list[tuple[ufl.core.expr.Expr, ufl.coefficient.BaseCoefficient]]:
+) -> _LinearCombination:
     """Wrapper to initialize traverser and extract linear combinations.
 
     Returns:

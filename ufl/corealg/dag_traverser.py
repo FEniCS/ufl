@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from functools import singledispatchmethod, wraps
-from typing import Any, TypeVar, overload
+from typing import Any, Generic, TypeVar, cast, overload
 
 from ufl.classes import Expr
 from ufl.form import BaseForm
@@ -16,10 +16,14 @@ VisitedCacheKey = tuple[Expr | BaseForm, tuple[tuple[str, Any], ...]]
 
 _R = TypeVar("_R")
 _N = TypeVar("_N", Expr, BaseForm)
+_T = TypeVar("_T")
 
 
-class DAGTraverser:
+class DAGTraverser(Generic[_T]):
     """Base class for DAG traversers.
+
+    The type parameter is the type of the result of processing a node, for example
+    ``DAGTraverser[Expr]`` for a traverser that maps expressions to expressions.
 
     Args:
         compress: If True, ``result_cache`` will be used.
@@ -33,8 +37,8 @@ class DAGTraverser:
     def __init__(
         self,
         compress: bool | None = True,
-        visited_cache: dict[VisitedCacheKey, Expr | BaseForm] | None = None,
-        result_cache: dict[Expr | BaseForm, Expr | BaseForm] | None = None,
+        visited_cache: dict[VisitedCacheKey, _T] | None = None,
+        result_cache: dict[_T, _T] | None = None,
         *,
         preserve_types: tuple[type, ...] = (),
     ) -> None:
@@ -44,7 +48,7 @@ class DAGTraverser:
         self._visited_cache = {} if visited_cache is None else visited_cache
         self._result_cache = {} if result_cache is None else result_cache
 
-    def __call__(self, node: Expr | BaseForm, **kwargs: Any) -> Any:
+    def __call__(self, node: Expr | BaseForm, **kwargs: Any) -> _T:
         """Perform memoised DAG traversal with ``process`` singledispatch method.
 
         Args:
@@ -62,7 +66,8 @@ class DAGTraverser:
             return self._visited_cache[cache_key]
         except KeyError:
             if self._preserved_types and isinstance(node, self._preserved_types):
-                result = self.reuse_if_untouched(node, **kwargs)
+                # Only a traverser whose results are expressions preserves types.
+                result = cast(_T, self.reuse_if_untouched(node, **kwargs))
             else:
                 result = self.process(node, **kwargs)
             # Optionally check if r is in result_cache, a memory optimization
@@ -80,7 +85,7 @@ class DAGTraverser:
             return result
 
     @singledispatchmethod
-    def process(self, o: Expr | BaseForm, **kwargs: Any) -> Any:
+    def process(self, o: Expr | BaseForm, **kwargs: Any) -> _T:
         """Process node by type.
 
         Args:
@@ -154,7 +159,7 @@ class DAGTraverser:
         """
 
         @wraps(method)
-        def wrapper(self: DAGTraverser, o: Expr | BaseForm, **kwargs: Any) -> _R:
+        def wrapper(self: DAGTraverser[Any], o: Expr | BaseForm, **kwargs: Any) -> _R:
             processed_operands = [self(operand, **kwargs) for operand in o.ufl_operands]
             return method(self, o, *processed_operands, **kwargs)
 
@@ -173,7 +178,7 @@ class DAGTraverser:
 
         def postorder(method: Callable[..., _R]) -> Callable[..., _R]:
             @wraps(method)
-            def wrapper(self: DAGTraverser, o: Expr | BaseForm, **kwargs: Any) -> _R:
+            def wrapper(self: DAGTraverser[Any], o: Expr | BaseForm, **kwargs: Any) -> _R:
                 processed_operands = [self(o.ufl_operands[i], **kwargs) for i in indices]
                 return method(self, o, *processed_operands, **kwargs)
 

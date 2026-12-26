@@ -17,7 +17,7 @@ from ufl.variable import Variable
 __all__ = ["VariableStripper", "strip_variables"]
 
 
-class VariableStripper(DAGTraverser):
+class VariableStripper(DAGTraverser[Expr]):
     """Replace each Variable with the expression it represents."""
 
     @singledispatchmethod

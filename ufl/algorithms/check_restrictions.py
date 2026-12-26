@@ -14,7 +14,7 @@ from ufl.classes import Expr, FacetNormal, FormArgument, Restricted
 from ufl.corealg.dag_traverser import DAGTraverser
 
 
-class RestrictionChecker(DAGTraverser):
+class RestrictionChecker(DAGTraverser[None]):
     """Restiction checker."""
 
     def __init__(self, require_restriction):

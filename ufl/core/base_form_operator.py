@@ -14,6 +14,7 @@ ExternalOperator or Interpolate.
 # Modified by Nacime Bouziani, 2021-2022
 
 from collections import OrderedDict
+from typing import Any
 
 from ufl.argument import Argument, Coargument
 from ufl.constantvalue import as_ufl
@@ -279,8 +280,12 @@ class BaseFormOperator(Operator, BaseForm, Counted):
         return function_space.ufl_element() if function_space is not None else None
 
     def _ufl_expr_reconstruct_(
-        self, *operands, function_space=None, derivatives=None, argument_slots=None
-    ):
+        self,
+        *operands: Any,
+        function_space: AbstractFunctionSpace | None = None,
+        derivatives: tuple[int, ...] | None = None,
+        argument_slots: tuple[Any, ...] | None = None,
+    ) -> "BaseFormOperator":
         """Return a new object of the same type with new operands."""
         return type(self)(
             *operands,
@@ -324,7 +329,7 @@ class BaseFormOperator(Operator, BaseForm, Counted):
 
     def equals(self, other: object) -> bool:
         """Check for equality. Unlike for a form, ``==`` is not delayed for an operator."""
-        return self == other
+        return bool(self == other)
 
     @property
     def _contracts_output(self) -> bool:

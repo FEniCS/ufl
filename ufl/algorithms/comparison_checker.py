@@ -17,7 +17,7 @@ from ufl.indexed import Indexed
 from ufl.mathfunctions import Sqrt
 
 
-class CheckComparisons(DAGTraverser):
+class CheckComparisons(DAGTraverser[Expr]):
     """Raises an error if comparisons are done with complex quantities.
 
     If quantities are real, adds the Real operator to the compared quantities.
@@ -40,12 +40,6 @@ class CheckComparisons(DAGTraverser):
         """Process an expression node."""
         return super().process(o, **kwargs)
 
-    def _reuse_if_untouched(self, o, *operands):
-        """Reuse ``o`` if its processed operands are unchanged."""
-        if all(a is b for a, b in zip(o.ufl_operands, operands)):
-            return o
-        return o._ufl_expr_reconstruct_(*operands)
-
     @process.register
     @DAGTraverser.postorder
     def _(self, o: Expr, *operands: Expr, **kwargs: Any) -> Expr:
@@ -60,7 +54,7 @@ class CheckComparisons(DAGTraverser):
         else:
             t = "complex"
 
-        result = self._reuse_if_untouched(o, *operands)
+        result = self.reconstruct_if_changed(o, *operands)
         self.nodetype[result] = t
         return result
 
@@ -95,7 +89,7 @@ class CheckComparisons(DAGTraverser):
     @DAGTraverser.postorder
     def _(self, o: Real | Imag, *operands: Expr, **kwargs: Any) -> Expr:
         """Apply to real."""
-        result = self._reuse_if_untouched(o, *operands)
+        result = self.reconstruct_if_changed(o, *operands)
         self.nodetype[result] = "real"
         return result
 
@@ -103,7 +97,7 @@ class CheckComparisons(DAGTraverser):
     @DAGTraverser.postorder
     def _(self, o: Sqrt, *operands: Expr, **kwargs: Any) -> Expr:
         """Apply to sqrt."""
-        result = self._reuse_if_untouched(o, *operands)
+        result = self.reconstruct_if_changed(o, *operands)
         self.nodetype[result] = "complex"
         return result
 
@@ -111,7 +105,7 @@ class CheckComparisons(DAGTraverser):
     @DAGTraverser.postorder
     def _(self, o: Power, base: Expr, exponent: Expr, **kwargs: Any) -> Expr:
         """Apply to power."""
-        result = self._reuse_if_untouched(o, base, exponent)
+        result = self.reconstruct_if_changed(o, base, exponent)
         try:
             # Attempt to diagnose circumstances in which the result must be real.
             value = float(exponent)
@@ -128,7 +122,7 @@ class CheckComparisons(DAGTraverser):
     @DAGTraverser.postorder
     def _(self, o: Abs, *operands: Expr, **kwargs: Any) -> Expr:
         """Apply to abs."""
-        result = self._reuse_if_untouched(o, *operands)
+        result = self.reconstruct_if_changed(o, *operands)
         self.nodetype[result] = "real"
         return result
 
@@ -152,7 +146,7 @@ class CheckComparisons(DAGTraverser):
     @DAGTraverser.postorder
     def _(self, o: Indexed, expr: Expr, multiindex: MultiIndex, **kwargs: Any) -> Expr:
         """Apply to indexed."""
-        result = self._reuse_if_untouched(o, expr, multiindex)
+        result = self.reconstruct_if_changed(o, expr, multiindex)
         self.nodetype[result] = self.nodetype[expr]
         return result
 

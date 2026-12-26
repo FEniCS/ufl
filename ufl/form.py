@@ -300,7 +300,7 @@ class BaseForm(UFLType):
         # `hash(self)` will call the `__hash__` method of the subclass.
         return hash(self)
 
-    def _ufl_expr_reconstruct_(self, *operands):
+    def _ufl_expr_reconstruct_(self, *operands: Any) -> BaseForm:
         """Return a new object of the same type with new operands."""
         return type(self)(*operands)
 
@@ -823,15 +823,15 @@ class FormSum(BaseForm):
         self._sum_variational_components()
         self.ufl_operands = tuple(self._components)
 
-    def components(self):
+    def components(self) -> list[BaseForm]:
         """Get components."""
         return self._components
 
-    def weights(self):
+    def weights(self) -> list[Expr | complex]:
         """Get weights."""
         return self._weights
 
-    def _ufl_expr_reconstruct_(self, *operands):
+    def _ufl_expr_reconstruct_(self, *operands: Any) -> BaseForm:
         """Return a new FormSum with new components and the same weights."""
         return FormSum(*zip(operands, self._weights))
 
@@ -974,7 +974,7 @@ class ZeroBaseForm(BaseForm):
         self._cache: dict[typing.Any, typing.Any] = {}
         self.form = None
 
-    def _ufl_expr_reconstruct_(self, *operands):
+    def _ufl_expr_reconstruct_(self, *operands: Any) -> BaseForm:
         """Return a new object of the same type with new operands."""
         return type(self)(operands)
 

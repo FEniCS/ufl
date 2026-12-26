@@ -136,6 +136,8 @@ class Mesh(AbstractDomain, UFLObject):
         def _init_ufl_id(self, ufl_id: int | None) -> int:
             """Initialize new ufl_id for the object under construction."""
 
+    _ufl_coordinate_element: AbstractFiniteElement
+
     def __init__(self, coordinate_element, ufl_id=None, cargo=None):
         """Initialise."""
         self._ufl_id = self._init_ufl_id(ufl_id)
@@ -314,6 +316,8 @@ class MeshView(AbstractDomain, UFLObject):
 
         def _init_ufl_id(self, ufl_id: int | None) -> int:
             """Initialize new ufl_id for the object under construction."""
+
+    _ufl_mesh: Mesh
 
     def __init__(self, mesh, topological_dimension, ufl_id=None):
         """Initialise."""
@@ -529,6 +533,7 @@ def extract_unique_domain(
     """
     from ufl.core.base_form_operator import BaseFormOperator
 
+    domains: tuple[AbstractDomain, ...]
     if isinstance(expr, BaseFormOperator):
         space = expr.ufl_function_space()
         if space is None:

@@ -57,13 +57,13 @@ from ufl.classes import (
     Product,
 )
 from ufl.constantvalue import ScalarValue, Zero, as_ufl
-from ufl.core.multiindex import FixedIndex, IndexBase, MultiIndex
+from ufl.core.multiindex import FixedIndex, Index, IndexBase, MultiIndex
 from ufl.corealg.dag_traverser import DAGTraverser, VisitedCacheKey
 from ufl.domain import extract_unique_domain
 from ufl.form import BaseForm
 
 
-def _flatten_product(expr, factors):
+def _flatten_product(expr: Expr, factors: list[Expr]) -> list[Expr]:
     """Flatten nested Products into a list of scalar factors."""
     if isinstance(expr, Product):
         for op in expr.ufl_operands:
@@ -73,7 +73,7 @@ def _flatten_product(expr, factors):
     return factors
 
 
-def _make_product(factors):
+def _make_product(factors: list[Expr]) -> Expr:
     """Rebuild a Product from a list of scalar factors."""
     result = factors[0]
     for f in factors[1:]:
@@ -81,7 +81,7 @@ def _make_product(factors):
     return result
 
 
-class IndexSumSimplifier(DAGTraverser):
+class IndexSumSimplifier(DAGTraverser[Expr | BaseForm]):
     """Base class for simplifying contractions in IndexSum nodes.
 
     Subclasses implement the ``match`` method, which rewrites the
@@ -110,7 +110,7 @@ class IndexSumSimplifier(DAGTraverser):
         """Reuse if untouched."""
         return self.reuse_if_untouched(o)
 
-    def _substitute(self, expr, k, a):
+    def _substitute(self, expr: Expr, k: IndexBase, a: IndexBase) -> Expr:
         """Replace the index k with a in expr."""
         rule = self._rules.get((k, a))
         if rule is None:
@@ -119,7 +119,7 @@ class IndexSumSimplifier(DAGTraverser):
         return rule(expr)
 
     @abstractmethod
-    def match(self, with_k, rest, k):
+    def match(self, with_k: list[Expr], rest: list[Expr], k: Index) -> Expr | None:
         """Simplify IndexSum(product(with_k + rest), k), or return None.
 
         Args:
@@ -129,7 +129,7 @@ class IndexSumSimplifier(DAGTraverser):
         """
         pass
 
-    def _cancel(self, factors, k):
+    def _cancel(self, factors: list[Expr], k: Index) -> Expr | None:
         """Simplify IndexSum(product(factors), k), or return None.
 
         Only rewrites when a contraction over k cancels out; the
@@ -164,7 +164,7 @@ class IndexSumSimplifier(DAGTraverser):
                         return _make_product(rest + [self._index_sum(inner, j)])
         return None
 
-    def _index_sum(self, summand, k):
+    def _index_sum(self, summand: Expr, k: Index) -> Expr:
         """Construct IndexSum(summand, k), applying cancellations."""
         result = self._cancel(_flatten_product(summand, []), k)
         if result is not None:
@@ -315,7 +315,7 @@ def _make_power(base, exponent):
         return Power(base, as_ufl(exponent))
 
 
-class ReciprocalCanceller(DAGTraverser):
+class ReciprocalCanceller(DAGTraverser[Expr]):
     """Cancel reciprocal factors within products."""
 
     @singledispatchmethod

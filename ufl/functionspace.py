@@ -70,6 +70,9 @@ class AbstractFunctionSpace:
 class BaseFunctionSpace(AbstractFunctionSpace, UFLObject):
     """Base function space."""
 
+    _ufl_domain: AbstractDomain | None
+    _ufl_element: AbstractFiniteElement
+
     def __init__(self, domain, element, label=""):
         """Initialise.
 
@@ -196,7 +199,11 @@ class BaseFunctionSpace(AbstractFunctionSpace, UFLObject):
     @property
     def value_shape(self) -> tuple[int, ...]:
         """Return the shape of the value space on a physical domain."""
-        return self._ufl_element.pullback.physical_value_shape(self._ufl_element, self._ufl_domain)
+        # The domain may be None (DOLFIN hack); a pull back that needs one fails on its own.
+        return self._ufl_element.pullback.physical_value_shape(
+            self._ufl_element,
+            self._ufl_domain,  # type: ignore[arg-type]
+        )
 
     @property
     def value_size(self) -> int:

@@ -11,7 +11,9 @@
 # Modified by Pablo Brubeck, Jørgen S. Dokken 2026
 
 import warnings
+from collections.abc import Mapping
 from functools import singledispatchmethod
+from typing import Any, NoReturn
 
 import ufl.classes
 from ufl.algorithms.analysis import extract_component_element
@@ -22,6 +24,7 @@ from ufl.constantvalue import IntValue
 from ufl.core.multiindex import FixedIndex
 from ufl.corealg.dag_traverser import DAGTraverser
 from ufl.domain import extract_domains, extract_unique_domain, require_unique_domain
+from ufl.finiteelement import AbstractFiniteElement
 from ufl.form import Form
 from ufl.integral import Integral
 from ufl.utils.indexflattening import flatten_multiindex, shape_to_strides
@@ -30,13 +33,17 @@ _Degree = int | tuple[int, ...] | None
 """A polynomial degree, one per direction on tensor product cells, or None without a degree."""
 
 
-class SumDegreeEstimator(DAGTraverser):
+class SumDegreeEstimator(DAGTraverser[_Degree]):
     """Sum degree estimator.
 
     This algorithm is exact for a few operators and heuristic for many.
     """
 
-    def __init__(self, default_degree, element_replace_map):
+    def __init__(
+        self,
+        default_degree: _Degree,
+        element_replace_map: Mapping[AbstractFiniteElement, AbstractFiniteElement],
+    ) -> None:
         """Initialise."""
         super().__init__()
         self.default_degree = default_degree
@@ -44,7 +51,7 @@ class SumDegreeEstimator(DAGTraverser):
 
     # --- Helper functions shared by several rules
 
-    def _reduce_degree(self, v, f):
+    def _reduce_degree(self, v: ufl.classes.Expr, f: _Degree) -> _Degree:
         """Reduce the estimated degree by one.
 
         This is used when derivatives are taken. It does not reduce the degree when
@@ -57,7 +64,7 @@ class SumDegreeEstimator(DAGTraverser):
         else:
             return f
 
-    def _add_degrees(self, v, *ops):
+    def _add_degrees(self, v: ufl.classes.Expr, *ops: Any) -> _Degree:
         """Apply to _add_degrees."""
         if any(isinstance(o, tuple) for o in ops):
             # we can add a slight hack here to handle things
@@ -66,17 +73,19 @@ class SumDegreeEstimator(DAGTraverser):
             tempops = [foo if isinstance(foo, tuple) else (foo, foo) for foo in ops]
             return tuple(map(sum, zip(*tempops)))
         else:
-            return sum(ops)
+            total: int = sum(ops)
+            return total
 
-    def _max_degrees(self, v, *ops):
+    def _max_degrees(self, v: ufl.classes.Expr, *ops: Any) -> _Degree:
         """Apply to _max_degrees."""
         if any(isinstance(o, tuple) for o in ops):
             tempops = [foo if isinstance(foo, tuple) else (foo, foo) for foo in ops]
             return tuple(map(max, zip(*tempops)))
         else:
-            return max(ops + (0,))
+            highest: int = max(ops + (0,))
+            return highest
 
-    def _not_handled(self, v, *args):
+    def _not_handled(self, v: ufl.classes.Expr, *args: Any) -> NoReturn:
         """Apply to _not_handled."""
         raise ValueError(f"Missing degree handler for type {type(v).__name__}")
 
@@ -330,7 +339,7 @@ class SumDegreeEstimator(DAGTraverser):
         _f, g = o.ufl_operands
 
         if isinstance(g, IntValue):
-            gi = g.value()
+            gi: int = g.value()
             if gi >= 0:
                 assert a is not None
                 if isinstance(a, int):
@@ -455,7 +464,7 @@ def estimate_total_polynomial_degree(e, default_degree=1, element_replace_map={}
     if isinstance(e, Form):
         if not e.integrals():
             raise ValueError("Form has no integrals.")
-        degrees = [de(it.integrand()) for it in e.integrals()]
+        degrees: list[Any] = [de(it.integrand()) for it in e.integrals()]
     elif isinstance(e, Integral):
         degrees = [de(e.integrand())]
     else:

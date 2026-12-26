@@ -7,14 +7,22 @@
 #
 # Modified by Massimiliano Leoni, 2016.
 
+from __future__ import annotations
+
+from collections.abc import Sequence
+from typing import TYPE_CHECKING, Any, overload
+
 from ufl.constantvalue import Zero, as_ufl
 from ufl.core.expr import Expr
-from ufl.core.multiindex import FixedIndex, Index, MultiIndex, indices
+from ufl.core.multiindex import FixedIndex, Index, IndexBase, MultiIndex, indices
 from ufl.core.operator import Operator
 from ufl.core.ufl_type import ufl_type
 from ufl.index_combination_utils import remove_indices
 from ufl.indexed import Indexed
 from ufl.permutation import compute_indices
+
+if TYPE_CHECKING:
+    import numpy as np
 
 # --- Classes representing tensors of UFL expressions ---
 
@@ -154,7 +162,7 @@ class ListTensor(Operator):
             return Indexed(sub, MultiIndex(multiindex[1:]))
         return Operator._simplify_indexed(self, multiindex)
 
-    def __getitem__(self, key):
+    def __getitem__(self, key: Any) -> Expr:
         """Get an item."""
         origkey = key
 
@@ -312,7 +320,7 @@ def numpy2nestedlists(arr):
     return [numpy2nestedlists(arr[k]) for k in range(arr.shape[0])]
 
 
-def _as_list_tensor(expressions):
+def _as_list_tensor(expressions: Expr | complex | list[Any] | tuple[Any, ...]) -> Expr:
     """Convert to a list tensor."""
     if isinstance(expressions, list | tuple):
         expressions = [_as_list_tensor(e) for e in expressions]
@@ -337,7 +345,17 @@ def from_numpy_to_lists(expressions):
     return expressions
 
 
-def as_tensor(expressions, indices=None):
+@overload
+def as_tensor(
+    expressions: Expr, indices: Sequence[IndexBase] | IndexBase | None = None
+) -> Expr: ...
+
+
+@overload
+def as_tensor(expressions: Sequence[Any] | np.ndarray[Any, Any], indices: None = None) -> Expr: ...
+
+
+def as_tensor(expressions: Any, indices: Any = None) -> Any:
     """Make a tensor valued expression.
 
     This works in two different ways, by using indices or lists.
@@ -386,6 +404,7 @@ def as_tensor(expressions, indices=None):
         # Special case for simplification as_tensor(A[ii], ii) -> A
         if isinstance(expressions, Indexed):
             A, ii = expressions.ufl_operands
+            assert isinstance(ii, MultiIndex)
             if indices.indices() == ii.indices():
                 return A
 
@@ -393,7 +412,7 @@ def as_tensor(expressions, indices=None):
         return ComponentTensor(expressions, indices)
 
 
-def as_matrix(expressions, indices=None):
+def as_matrix(expressions: Any, indices: Any = None) -> Expr:
     """As *as_tensor()*, but limited to rank 2 tensors."""
     if indices is None:
         # Allow as_matrix(as_matrix(A)) in user code
@@ -418,7 +437,7 @@ def as_matrix(expressions, indices=None):
     return as_tensor(expressions, indices)
 
 
-def as_vector(expressions, index=None):
+def as_vector(expressions: Any, index: Any = None) -> Expr:
     """As ``as_tensor()``, but limited to rank 1 tensors."""
     if index is None:
         # Allow as_vector(as_vector(v)) in user code
@@ -442,7 +461,7 @@ def as_vector(expressions, index=None):
     return as_tensor(expressions, index)
 
 
-def as_scalar(expression):
+def as_scalar(expression: Expr) -> tuple[Expr, tuple[Index, ...]]:
     """As scalar.
 
     Given a scalar or tensor valued expression A, returns either of the tuples
@@ -460,7 +479,7 @@ def as_scalar(expression):
     return expression, ii
 
 
-def as_scalars(*expressions):
+def as_scalars(*expressions: Expr) -> tuple[Sequence[Expr], tuple[Index, ...]]:
     """As scalars.
 
     Given multiple scalar or tensor valued expressions A, returns either of the tuples

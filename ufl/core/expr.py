@@ -16,8 +16,15 @@ This is to avoid circular dependencies between ``Expr`` and its subclasses.
 # Modified by Anders Logg, 2008
 # Modified by Massimiliano Leoni, 2016
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
 from ufl.core.compute_expr_hash import compute_expr_hash
 from ufl.core.ufl_type import UFLType, ufl_type
+
+if TYPE_CHECKING:
+    from typing import Any, overload
 
 
 @ufl_type
@@ -67,7 +74,7 @@ class Expr(UFLType):
         in ``ufl.core.ufl_type.registry``.
     """
 
-    ufl_operands: tuple["Expr", ...]
+    ufl_operands: tuple[Expr, ...]
 
     @property
     def ufl_shape(self) -> tuple[int, ...]:
@@ -129,7 +136,7 @@ class Expr(UFLType):
 
     # --- Functions for reconstructing expression ---
 
-    def _ufl_expr_reconstruct_(self, *operands):
+    def _ufl_expr_reconstruct_(self, *operands: Any) -> Expr:
         """Return a new object of the same type with new operands."""
         raise NotImplementedError(self.__class__._ufl_expr_reconstruct_)
 
@@ -272,93 +279,84 @@ class Expr(UFLType):
     # For definitions see exproperators.py
     T: property
 
-    def dx(self, *ii):
-        """Integral."""
-        pass
+    if TYPE_CHECKING:
+        # Declared for type checking only. exproperators.py attaches the
+        # implementations to Expr.
 
-    def __call__(self, other):
-        """Evaluate."""
-        pass
+        def dx(self, *ii: Any) -> Expr:
+            """Return the partial derivative with respect to spatial variable number *ii*."""
 
-    def __ne__(self, other):
-        """Negate."""
-        pass
+        @overload
+        def __call__(self, arg: str) -> Expr: ...
 
-    def __lt__(self, other):
-        """A boolean expresion (left < right) for use with conditional."""
-        pass
+        @overload
+        def __call__(self, arg: Any, mapping: Any = None, component: Any = ()) -> Any: ...
 
-    def __gt__(self, other):
-        """A boolean expresion (left > right) for use with conditional."""
-        pass
+        def __call__(self, arg: Any, mapping: Any = None, component: Any = ()) -> Any:
+            """Take the restriction or evaluate depending on argument."""
 
-    def __le__(self, other):
-        """A boolean expresion (left <= right) for use with conditional."""
-        pass
+        def __ne__(self, other: Any) -> bool:
+            """Negate."""
 
-    def __ge__(self, other):
-        """A boolean expresion (left >= right) for use with conditional."""
-        pass
+        def __lt__(self, other: Any) -> Expr:
+            """A boolean expresion (left < right) for use with conditional."""
 
-    def __xor__(self, other):
-        """A^indices := as_tensor(A, indices)."""
-        pass
+        def __gt__(self, other: Any) -> Expr:
+            """A boolean expresion (left > right) for use with conditional."""
 
-    def __mul__(self, other):
-        """Multiply."""
-        pass
+        def __le__(self, other: Any) -> Expr:
+            """A boolean expresion (left <= right) for use with conditional."""
 
-    def __rmul__(self, other):
-        """Multiply."""
-        pass
+        def __ge__(self, other: Any) -> Expr:
+            """A boolean expresion (left >= right) for use with conditional."""
 
-    def __truediv__(self, other):
-        """Divide."""
-        pass
+        def __xor__(self, other: Any) -> Expr:
+            """A^indices := as_tensor(A, indices)."""
 
-    def __rtruediv__(self, other):
-        """Divide."""
-        pass
+        def __mul__(self, other: Any) -> Expr:
+            """Multiply."""
 
-    def __add__(self, other):
-        """Add."""
-        pass
+        def __rmul__(self, other: Any) -> Expr:
+            """Multiply."""
 
-    def __radd__(self, other):
-        """Add."""
-        pass
+        def __truediv__(self, other: Any) -> Expr:
+            """Divide."""
 
-    def __sub__(self, other):
-        """Subtract."""
-        pass
+        def __rtruediv__(self, other: Any) -> Expr:
+            """Divide."""
 
-    def __rsub__(self, other):
-        """Subtract."""
-        pass
+        def __add__(self, other: Any) -> Expr:
+            """Add."""
 
-    def __div__(self, other):
-        """Divide."""
-        pass
+        def __radd__(self, other: Any) -> Expr:
+            """Add."""
 
-    def __rdiv__(self, other):
-        """Divide."""
-        pass
+        def __sub__(self, other: Any) -> Expr:
+            """Subtract."""
 
-    def __pow__(self, other):
-        """Raise to a power."""
-        pass
+        def __rsub__(self, other: Any) -> Expr:
+            """Subtract."""
 
-    def __rpow__(self, other):
-        """Raise to a power."""
-        pass
+        def __div__(self, other: Any) -> Expr:
+            """Divide."""
 
-    def __neg__(self):
-        """Negate."""
-        pass
+        def __rdiv__(self, other: Any) -> Expr:
+            """Divide."""
 
-    def __getitem__(self, index):
-        """Get item."""
-        pass
+        def __pow__(self, other: Any) -> Expr:
+            """Raise to a power."""
+
+        def __rpow__(self, other: Any) -> Expr:
+            """Raise to a power."""
+
+        def __neg__(self) -> Expr:
+            """Negate."""
+
+        def __abs__(self) -> Expr:
+            """Take the absolute value."""
+
+        def __getitem__(self, index: Any) -> Expr:
+            """Get item."""
 
 
 def ufl_err_str(expr):

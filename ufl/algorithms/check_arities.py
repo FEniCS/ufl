@@ -57,7 +57,7 @@ def _afmt(atuple: tuple[Argument, bool]) -> str:
     return f"conj({arg})" if conj else str(arg)
 
 
-class ArityChecker(DAGTraverser):
+class ArityChecker(DAGTraverser[_Arity]):
     """Check which form arguments an expression depends on.
 
     Each processed expression returns a tuple of ``(argument, is_conjugated)``
@@ -124,7 +124,7 @@ class ArityChecker(DAGTraverser):
         """Apply to product."""
         return self._product(o, a, b)
 
-    def _product(self, o, a, b):
+    def _product(self, o: Expr, a: _Arity, b: _Arity) -> _Arity:
         """Apply product arity rules to processed operands."""
         if a and b:
             # Check that we don't have test*test, trial*trial, even
@@ -203,7 +203,7 @@ class ArityChecker(DAGTraverser):
         return self._conjugate(a)
 
     @staticmethod
-    def _conjugate(a):
+    def _conjugate(a: _Arity) -> _Arity:
         """Toggle the conjugation state of an arity tuple."""
         return tuple((a_[0], not a_[1]) for a_ in a)
 
