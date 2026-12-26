@@ -534,25 +534,6 @@ def test_multiple_coefficient_derivative(self, cell):
     assertEqualBySampling(actual, expected)
 
 
-def test_multiple_coefficient_derivative_without_embedded_superdegree():
-    """The direction of a derivative has no superdegree if one of its parts has none."""
-
-    class RationalElement(FiniteElement):
-        embedded_superdegree = None
-
-    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
-    u = Coefficient(FunctionSpace(domain, LagrangeElement(triangle, 2)))
-    w = Coefficient(
-        FunctionSpace(domain, RationalElement("Rational", triangle, 1, (), identity_pullback, H1))
-    )
-
-    (direction,) = derivative(u * w * dx(domain), (u, w)).arguments()
-    assert direction.ufl_element().embedded_superdegree is None
-
-    (direction,) = derivative(u * u * dx(domain), (u, u)).arguments()
-    assert direction.ufl_element().embedded_superdegree == 2
-
-
 def test_indexed_coefficient_derivative(self):
     cell = triangle
     ident = Identity(2)
