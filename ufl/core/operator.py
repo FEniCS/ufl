@@ -8,7 +8,7 @@
 # Modified by Anders Logg, 2008
 # Modified by Massimiliano Leoni, 2016
 
-from typing import Any
+import typing
 
 from ufl.core.expr import Expr
 from ufl.core.ufl_type import ufl_type
@@ -31,7 +31,7 @@ class Operator(Expr):
         if operands is not None:
             self.ufl_operands = operands
 
-    def _ufl_expr_reconstruct_(self, *operands: Any) -> Expr:
+    def _ufl_expr_reconstruct_(self, *operands: typing.Any) -> Expr:
         """Return a new object of the same type with new operands."""
         return type(self)(*operands)
 

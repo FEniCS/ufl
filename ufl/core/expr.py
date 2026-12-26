@@ -18,10 +18,13 @@ This is to avoid circular dependencies between ``Expr`` and its subclasses.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, overload
+from typing import TYPE_CHECKING
 
 from ufl.core.compute_expr_hash import compute_expr_hash
 from ufl.core.ufl_type import UFLType, ufl_type
+
+if TYPE_CHECKING:
+    from typing import Any, overload
 
 
 @ufl_type

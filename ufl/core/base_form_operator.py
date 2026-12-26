@@ -13,8 +13,6 @@ ExternalOperator or Interpolate.
 #
 # Modified by Nacime Bouziani, 2021-2022
 
-from __future__ import annotations
-
 from collections import OrderedDict
 from typing import Any
 
@@ -287,7 +285,7 @@ class BaseFormOperator(Operator, BaseForm, Counted):
         function_space: AbstractFunctionSpace | None = None,
         derivatives: tuple[int, ...] | None = None,
         argument_slots: tuple[Any, ...] | None = None,
-    ) -> BaseFormOperator:
+    ) -> "BaseFormOperator":
         """Return a new object of the same type with new operands."""
         return type(self)(
             *operands,
