@@ -129,13 +129,16 @@ def extract_blocks(
 ) -> Form | tuple[Form | None, ...] | tuple[tuple[Form | None, ...], ...]:
     """Extract blocks.
 
-    Given a linear or bilinear form on a mixed space,
-    extract the block corresponding to the indices ix, iy.
+    Given a linear or bilinear form on a mixed space, extract the block with
+    indices ``i`` and ``j``, or all blocks. A block that vanishes is ``None``.
+    See :func:`ufl.algorithms.formsplitter.extract_blocks`.
 
     Example:
+       u, p = TrialFunctions(W)
+       v, q = TestFunctions(W)
        a = inner(grad(u), grad(v))*dx + div(u)*q*dx + div(v)*p*dx
        extract_blocks(a, 0, 0) -> inner(grad(u), grad(v))*dx
-       extract_blocks(a) -> [inner(grad(u), grad(v))*dx, div(v)*p*dx, div(u)*q*dx, 0]
+       extract_blocks(a) -> ((inner(grad(u), grad(v))*dx, div(v)*p*dx), (div(u)*q*dx, None))
     """
     return formsplitter.extract_blocks(form, i, j, replace_argument=replace_argument)
 

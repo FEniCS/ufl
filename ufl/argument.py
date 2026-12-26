@@ -32,6 +32,15 @@ __all_classes__ = ["TestFunction", "TrialFunction", "TestFunctions", "TrialFunct
 # --- Class representing an argument (basis function) in a form ---
 
 
+def _argument_space(
+    function_space: AbstractFunctionSpace, part: int | None = None
+) -> AbstractFunctionSpace:
+    """The space of an argument created on a function space with a part."""
+    if isinstance(function_space, MixedFunctionSpace) and part is not None:
+        return function_space.ufl_sub_space(part)
+    return function_space
+
+
 class BaseArgument:
     """UFL value: Representation of an argument to a form.
 
@@ -40,38 +49,64 @@ class BaseArgument:
 
     __slots__ = ()
 
+    # Subclasses provide the slots, since BaseArgument is a mixin without any.
+    _ufl_function_space: BaseFunctionSpace
+    _mixed_space: MixedFunctionSpace | None
+    _ufl_shape: tuple[int, ...]
+    _number: int
+    _part: int | None
+    _repr: str
+
     def __getnewargs__(self):
         """Get new args."""
-        return (self._ufl_function_space, self._number, self._part)
+        return (self._space_argument(), self._number, self._part)
 
-    def __init__(self, function_space, number, part=None):
-        """Initialise."""
+    def __init__(
+        self, function_space: AbstractFunctionSpace, number: int, part: int | None = None
+    ) -> None:
+        """Initialise.
+
+        Args:
+            function_space: The function space, or a ``MixedFunctionSpace`` of which
+                the argument is the sub-space ``part``.
+            number: The argument number.
+            part: The part of a ``MixedFunctionSpace`` the argument belongs to.
+        """
         if not isinstance(function_space, AbstractFunctionSpace):
             raise ValueError("Expecting a FunctionSpace.")
-        if type(function_space) is MixedFunctionSpace:
-            raise ValueError(
-                "Expecting a FunctionSpace. "
-                "For a MixedFunctionSpace, use TestFunctions/TrialFunctions."
-            )
-        # A subclass of MixedFunctionSpace is accepted, if it defines a value shape.
-        function_space = cast("BaseFunctionSpace", function_space)
-
-        # Subclasses provide the slots, since BaseArgument is a mixin without any.
-        self._ufl_function_space = function_space  # type: ignore[misc]
-        self._ufl_shape = function_space.value_shape  # type: ignore[misc]
-
         if not isinstance(number, numbers.Integral):
             raise ValueError(f"Expecting an int for number, not {number}")
         if part is not None and not isinstance(part, numbers.Integral):
             raise ValueError(f"Expecting None or an int for part, not {part}")
-        self._number = number  # type: ignore[misc]
-        self._part = part  # type: ignore[misc]
 
-        self._repr = f"BaseArgument({self._ufl_function_space}, {self._number}, {self._part})"  # type: ignore[misc]
+        # An argument on a MixedFunctionSpace is on the sub-space given by the part,
+        # and keeps the mixed space.
+        mixed_space: MixedFunctionSpace | None = None
+        if isinstance(function_space, MixedFunctionSpace):
+            if part is None:
+                raise ValueError(
+                    "Expecting a FunctionSpace. For a MixedFunctionSpace, give the part, "
+                    "or use TestFunctions/TrialFunctions."
+                )
+            mixed_space = function_space
+            function_space = function_space.ufl_sub_space(part)
+        function_space = cast("BaseFunctionSpace", function_space)
+
+        self._ufl_function_space = function_space
+        self._mixed_space = mixed_space
+        self._ufl_shape = function_space.value_shape
+        self._number = number
+        self._part = part
+
+        self._repr = f"BaseArgument({self._space_argument()}, {self._number}, {self._part})"
+
+    def _space_argument(self) -> AbstractFunctionSpace:
+        """The space to construct an equal argument from."""
+        return self._mixed_space if self._mixed_space is not None else self._ufl_function_space
 
     def reconstruct(self, function_space=None, number=None, part=None):
         """Reconstruct."""
-        function_space = function_space if function_space is not None else self._ufl_function_space
+        function_space = function_space if function_space is not None else self._space_argument()
         number = number if number is not None else self._number
         part = part if part is not None else self._part
         return type(self)(function_space, number, part)
@@ -101,6 +136,11 @@ class BaseArgument:
         """Return the part."""
         return self._part
 
+    @property
+    def mixed_space(self) -> MixedFunctionSpace | None:
+        """The MixedFunctionSpace the argument is a part of, if known."""
+        return self._mixed_space
+
     def is_cellwise_constant(self):
         """Return whether this expression is spatially constant over each cell."""
         # TODO: Should in principle do like with Coefficient,
@@ -119,6 +159,8 @@ class BaseArgument:
         Signature data for form arguments depend on the global numbering
         of the form arguments and domains.
         """
+        # The mixed space is left out, as the generated code does not depend on
+        # the other sub-spaces, which may be on domains the form does not use.
         fsdata = self._ufl_function_space._ufl_signature_data_(renumbering)
         return ("Argument", self._number, self._part, fsdata)
 
@@ -160,6 +202,7 @@ class BaseArgument:
             and self._number == other._number
             and self._part == other._part
             and self._ufl_function_space == other._ufl_function_space
+            and self._mixed_space == other._mixed_space
         )
 
 
@@ -168,6 +211,7 @@ class Argument(FormArgument, BaseArgument):
     """UFL value: Representation of an argument to a form."""
 
     __slots__ = (
+        "_mixed_space",
         "_number",
         "_part",
         "_repr",
@@ -183,18 +227,20 @@ class Argument(FormArgument, BaseArgument):
     _ufl_signature_data_ = BaseArgument._ufl_signature_data_
     __eq__ = BaseArgument.__eq__
 
-    def __new__(cls, *args, **kw):
+    def __new__(cls, function_space, number, part=None):
         """Create new Argument."""
-        if args[0] and is_dual(args[0]):
-            return Coargument(*args, **kw)
+        if function_space and is_dual(_argument_space(function_space, part)):
+            return Coargument(function_space, number, part)
         return super().__new__(cls)
 
-    def __init__(self, function_space, number, part=None):
+    def __init__(
+        self, function_space: AbstractFunctionSpace, number: int, part: int | None = None
+    ) -> None:
         """Initialise."""
         FormArgument.__init__(self)
         BaseArgument.__init__(self, function_space, number, part)
 
-        self._repr = f"Argument({self._ufl_function_space!r}, {self._number!r}, {self._part!r})"
+        self._repr = f"Argument({self._space_argument()!r}, {self._number!r}, {self._part!r})"
 
     @property
     def ufl_shape(self) -> tuple[int, ...]:
@@ -218,6 +264,7 @@ class Coargument(BaseForm, BaseArgument):
         "_arguments",
         "_coefficients",
         "_hash",
+        "_mixed_space",
         "_number",
         "_part",
         "_repr",
@@ -230,23 +277,25 @@ class Coargument(BaseForm, BaseArgument):
     _dual = True
     _ufl_is_terminal_ = True
 
-    def __new__(cls, *args, **kw):
+    def __new__(cls, function_space, number, part=None):
         """Create a new Coargument."""
-        if args[0] and is_primal(args[0]):
+        if function_space and is_primal(_argument_space(function_space, part)):
             raise ValueError(
                 "ufl.Coargument takes in a dual space! If you want to define an argument "
                 "in the primal space you should use ufl.Argument."
             )
         return super().__new__(cls)
 
-    def __init__(self, function_space, number, part=None):
+    def __init__(
+        self, function_space: AbstractFunctionSpace, number: int, part: int | None = None
+    ) -> None:
         """Initialise."""
         BaseArgument.__init__(self, function_space, number, part)
         BaseForm.__init__(self)
 
         self.ufl_operands = ()
         self._hash = None
-        self._repr = f"Coargument({self._ufl_function_space!r}, {self._number!r}, {self._part!r})"
+        self._repr = f"Coargument({self._space_argument()!r}, {self._number!r}, {self._part!r})"
 
     def _analyze_form_arguments(self) -> None:
         """Analyze which Argument and Coefficient objects can be found in the form."""
@@ -275,11 +324,12 @@ class Coargument(BaseForm, BaseArgument):
             self._ufl_function_space == other._ufl_function_space
             and self._number == other._number
             and self._part == other._part
+            and self._mixed_space == other._mixed_space
         )
 
     def __hash__(self):
         """Hash."""
-        return hash(("Coargument", hash(self._ufl_function_space), self._number, self._part))
+        return hash(("Coargument", hash(self._space_argument()), self._number, self._part))
 
 
 # --- Helper functions for pretty syntax ---
@@ -304,12 +354,8 @@ def Arguments(function_space, number):
     Returns a tuple with the function components corresponding to the subelements.
     """
     if isinstance(function_space, MixedFunctionSpace):
-        return [
-            Argument(function_space.ufl_sub_space(i), number, i)
-            for i in range(function_space.num_sub_spaces())
-        ]
-    else:
-        return split(Argument(function_space, number))
+        return [Argument(function_space, number, i) for i in range(function_space.num_sub_spaces())]
+    return split(Argument(function_space, number))
 
 
 def TestFunctions(function_space):

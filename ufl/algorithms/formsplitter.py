@@ -9,7 +9,7 @@
 # Modified by Cecile Daversin-Catty, 2018
 # Modified by Jørgen S. Dokken, 2025
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from functools import singledispatchmethod
 
 import numpy as np
@@ -157,6 +157,36 @@ class FormSplitter(DAGTraverser):
             return op_split(o._side)
 
 
+def _num_blocks(arguments: Sequence[Argument], number: int, default: int) -> int:
+    """Number of sub-spaces of the MixedFunctionSpace of the arguments with a number.
+
+    Args:
+        arguments: The arguments of a form.
+        number: The argument number.
+        default: The number to return if no argument knows its MixedFunctionSpace.
+
+    Raises:
+        ValueError: If the arguments are parts of different MixedFunctionSpaces,
+            or a part is not a sub-space of the known one.
+    """
+    parts = [a for a in arguments if a.number() == number and a.part() is not None]
+    spaces = {a.mixed_space for a in parts if a.mixed_space is not None}
+    if not spaces:
+        return default
+    if len(spaces) > 1:
+        raise ValueError(
+            f"The arguments numbered {number} are parts of {len(spaces)} different "
+            "MixedFunctionSpaces. Use the arguments of a single MixedFunctionSpace."
+        )
+    num_sub_spaces = spaces.pop().num_sub_spaces()
+    if max(a.part() for a in parts) >= num_sub_spaces:
+        raise ValueError(
+            f"An argument numbered {number} is on a part beyond the "
+            f"{num_sub_spaces} sub-spaces of its MixedFunctionSpace."
+        )
+    return num_sub_spaces
+
+
 def extract_blocks(
     form: Form,
     i: int | None = None,
@@ -171,6 +201,11 @@ def extract_blocks(
     If arity is 2, return the ``(i,j)`` entry. If ``j`` is ``None``, return the ith row.
 
     If neither `i` nor `j` are set, return all blocks (as a scalar, vector or tensor).
+
+    For arguments of a ``MixedFunctionSpace``, there is a block for each of its
+    sub-spaces, and ``None`` for a block that vanishes. If an argument was created
+    from a sub-space and a part, without its ``MixedFunctionSpace``, the blocks
+    end at the highest part in the form.
 
     Args:
         form:
@@ -221,15 +256,18 @@ def extract_blocks(
         else:
             return fs.split(form, i, j)
 
-    # If mixed function space, each argument has sub-elements
+    # If mixed function space, each argument has sub-elements. Without the
+    # MixedFunctionSpace of an argument, only the parts in the form are known.
     num_parts = max(parts) + 1
-    forms = [None] * num_parts  # type: ignore
+    num_rows = _num_blocks(arguments, 0, num_parts)
+    num_cols = _num_blocks(arguments, 1, num_parts)
+    forms = [None] * num_rows  # type: ignore
     if arity == 2:
-        for k in range(num_parts):
-            forms[k] = [None] * num_parts  # type: ignore
-    for pi in range(num_parts):
+        for k in range(num_rows):
+            forms[k] = [None] * num_cols  # type: ignore
+    for pi in range(num_rows):
         if arity > 1:
-            for pj in range(num_parts):
+            for pj in range(num_cols):
                 f = fs.split(form, pi, pj)
                 # Ignore empty forms and rank 0 or 1 forms
                 if f.empty() or len(f.arguments()) != 2:
