@@ -8,6 +8,7 @@
 
 import typing
 import warnings
+from collections import Counter, deque
 
 import numpy as np
 
@@ -15,33 +16,22 @@ import numpy as np
 def topological_sorting(nodes, edges):
     """Return a topologically sorted list of the nodes.
 
-    Implemented algorithm from Wikipedia (http://en.wikipedia.org/wiki/Topological_sorting).
-
-    No error for cyclic edges...
+    Count incoming edges once, without consuming the adjacency lists.
+    Nodes blocked by a cycle are omitted.
     """
-    L = []
-    S = nodes[:]
-    for node in nodes:
-        for es in edges.values():
-            if node in es and node in S:
-                S.remove(node)
-                break
+    incoming = Counter(target for targets in edges.values() for target in targets)
+    ready = deque(node for node in nodes if not incoming[node])
+    result = []
+    while ready:
+        node = ready.popleft()
+        result.append(node)
+        for target in edges[node]:
+            incoming[target] -= 1
+            if not incoming[target]:
+                # Newly available sub-elements take priority over earlier roots.
+                ready.appendleft(target)
 
-    while S:
-        node = S.pop(0)
-        L.append(node)
-        node_edges = edges[node]
-        while node_edges:
-            m = node_edges.pop(0)
-            found = False
-            for es in edges.values():
-                found = m in es
-                if found:
-                    break
-            if not found:
-                S.insert(0, m)
-
-    return L
+    return result
 
 
 def sorted_by_count(seq):
