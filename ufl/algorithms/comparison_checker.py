@@ -116,11 +116,17 @@ class CheckComparisons(DAGTraverser):
         self.nodetype[result] = "complex"
 
         # The result is real for a real base and an integer exponent. Only an
-        # exponent whose terminals all have a value can be checked.
+        # exponent whose terminals all have a value can be checked. A terminal's
+        # own conversion gives a value only if the terminal is scalar.
         if self.nodetype[base] == "real" and all(
-            isinstance(t, ConstantValue)
-            or type(t).__float__ is not Expr.__float__
-            or type(t).__complex__ is not Expr.__complex__
+            isinstance(t, ConstantValue | MultiIndex)
+            or (
+                not t.ufl_shape
+                and (
+                    type(t).__float__ is not Expr.__float__
+                    or type(t).__complex__ is not Expr.__complex__
+                )
+            )
             for t in traverse_unique_terminals(exponent)
         ):
             try:

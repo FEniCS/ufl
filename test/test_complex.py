@@ -8,6 +8,8 @@ from ufl import (
     Coefficient,
     Constant,
     FunctionSpace,
+    Identity,
+    Index,
     Mesh,
     SpatialCoordinate,
     TestFunction,
@@ -231,6 +233,23 @@ def test_comparison_checker_exponent_with_own_conversion():
     power = as_ufl(2) ** IntegerConstant(Mesh(LagrangeElement(triangle, 1, (2,))))
     # Raises ComplexComparisonError if the power is complex
     do_comparison_check(conditional(gt(power, 1), 1, 0))
+
+
+def test_comparison_checker_indexed_exponent(recwarn):
+    """An indexed exponent is evaluated only if the indexed terminal has a value."""
+
+    class VectorConstant(Constant):
+        def __float__(self):
+            raise TypeError("Cannot evaluate a nonscalar expression to a scalar value.")
+
+    # Raises ComplexComparisonError if the power is complex
+    i = Index()
+    do_comparison_check(conditional(gt(as_ufl(2) ** Identity(2)[i, i], 1), 1, 0))
+
+    c = VectorConstant(Mesh(LagrangeElement(triangle, 1, (2,))), shape=(2,))
+    with pytest.raises(ComplexComparisonError):
+        do_comparison_check(conditional(gt(as_ufl(2) ** c[0], 1), 1, 0))
+    assert not recwarn.list
 
 
 def test_comparison_checker_real_matrix_after_lowering(self):
