@@ -41,11 +41,12 @@ def validate_form(
     #     errors.append("Form is not multilinear in arguments.")
 
     # FIXME DOMAIN: Add check for consistency between domains somehow
-    domains = set(
-        extract_unique_domain(t)
+    domains = {
+        domain
         for e in iter_expressions(form)
         for t in traverse_unique_terminals(e)
-    ) - {None}
+        if (domain := extract_unique_domain(t)) is not None
+    }
     if not domains:
         errors.append("Missing domain definition in form.")
 
@@ -58,8 +59,8 @@ def validate_form(
 
     # Check that no Coefficient or Argument instance have the same
     # count unless they are the same
-    coefficients = {}
-    arguments = {}
+    coefficients: dict[int, Coefficient] = {}
+    arguments: dict[tuple[int, int | None], Argument] = {}
     for e in iter_expressions(form):
         for f in traverse_unique_terminals(e):
             if isinstance(f, Coefficient):
@@ -75,15 +76,15 @@ def validate_form(
                 n = f.number()
                 p = f.part()
                 if (n, p) in arguments:
-                    g = arguments[(n, p)]
-                    if f is not g:
+                    h = arguments[(n, p)]
+                    if f is not h:
                         if n == 0:
                             msg = "TestFunctions"
                         elif n == 1:
                             msg = "TrialFunctions"
                         else:
                             msg = "Arguments with same number and part"
-                        msg = f"Found different {msg}: {f!r} and {g!r}."
+                        msg = f"Found different {msg}: {f!r} and {h!r}."
                         errors.append(msg)
                 else:
                     arguments[(n, p)] = f

@@ -241,6 +241,19 @@ def test_diff_external_operator_wrt_independent_variable(domain_2d):
     assert expand_derivatives(diff(N, z)) == zero(2, 3)
 
 
+def test_equality_compares_all_argument_slots(V1):
+    """Operators that differ only in the number of argument slots are not equal."""
+    u = Coefficient(V1)
+    vstar, uhat = Argument(V1.dual(), 0), Argument(V1, 1)
+
+    def operator(*slots):
+        return ExternalOperator(u, function_space=V1, derivatives=(1,), argument_slots=slots)
+
+    assert operator(vstar, uhat) == operator(vstar, uhat)
+    assert operator(vstar) != operator(vstar, uhat)
+    assert not operator(vstar).equals(operator(vstar, uhat))
+
+
 def test_dual_slot_must_be_a_base_form(V1):
     u = Coefficient(V1)
 

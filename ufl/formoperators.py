@@ -10,6 +10,7 @@
 # Modified by Cecile Daversin-Catty, 2018
 
 from collections.abc import Sequence
+from typing import Any
 
 import numpy as np
 
@@ -66,7 +67,7 @@ class _MixedElement(AbstractFiniteElement):
         for e in sub_elements:
             assert e.cell == sub_elements[0].cell
         if all(isinstance(e.pullback, IdentityPullback) for e in sub_elements):
-            self._pullback = IdentityPullback()
+            self._pullback: AbstractPullback = IdentityPullback()
         else:
             self._pullback = MixedPullback(self)
         self._sub_elements = sub_elements
@@ -359,7 +360,7 @@ def _handle_derivative_arguments(form, coefficient, argument):
                 arguments = split(argument)
 
     # Build mapping from coefficient to argument
-    m = {}
+    m: dict[Any, Any] = {}
     for c, a in zip(coefficients, arguments):
         if c.ufl_shape != a.ufl_shape:
             raise ValueError("Coefficient and argument shapes do not match!")
@@ -373,10 +374,10 @@ def _handle_derivative_arguments(form, coefficient, argument):
                 raise ValueError(f"Expecting an indexed coefficient, not {ufl_err_str(f)}")
             if not (isinstance(i, MultiIndex) and all(isinstance(j, FixedIndex) for j in i)):
                 raise ValueError(f"Expecting one or more fixed indices, not {ufl_err_str(i)}")
-            i = tuple(int(j) for j in i)
+            component = tuple(int(j) for j in i)
             if f not in m:
                 m[f] = {}
-            m[f][i] = a
+            m[f][component] = a
 
     # Merge coefficient derivatives (arguments) based on indices
     for c, p in m.items():
@@ -388,9 +389,7 @@ def _handle_derivative_arguments(form, coefficient, argument):
 
     # Wrap and return generic tuples
     items = sorted(m.items(), key=lambda x: x[0].count())
-    coefficients = ExprList(*[item[0] for item in items])
-    arguments = ExprList(*[item[1] for item in items])
-    return coefficients, arguments
+    return ExprList(*[item[0] for item in items]), ExprList(*[item[1] for item in items])
 
 
 def derivative(form, coefficient, argument=None, coefficient_derivatives=None):
@@ -440,6 +439,7 @@ def derivative(form, coefficient, argument=None, coefficient_derivatives=None):
     if isinstance(form, Form):
         integrals = []
         for itg in form.integrals():
+            fd: Expr
             if isinstance(coefficient, SpatialCoordinate):
                 fd = CoordinateDerivative(
                     itg.integrand(), coefficients, arguments, coefficient_derivatives

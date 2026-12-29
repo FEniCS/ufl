@@ -30,7 +30,7 @@ from ufl.classes import (
 )
 from ufl.core.multiindex import indices
 from ufl.corealg.dag_traverser import DAGTraverser, VisitedCacheKey
-from ufl.domain import extract_unique_domain
+from ufl.domain import require_unique_domain
 from ufl.form import BaseForm
 from ufl.tensors import as_tensor
 
@@ -317,8 +317,7 @@ def build_coefficient_split(
     """
     coefficient_split = {}
     for c in coefficients_to_split:
-        mesh = extract_unique_domain(c, expand_mesh_sequence=False)
-        assert mesh is not None
+        mesh = require_unique_domain(c, expand_mesh_sequence=False)
         elem = c.ufl_element()
         coefficient_split[c] = [
             Coefficient(FunctionSpace(m, e))

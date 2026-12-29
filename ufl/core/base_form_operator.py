@@ -14,7 +14,6 @@ ExternalOperator or Interpolate.
 # Modified by Nacime Bouziani, 2021-2022
 
 from collections import OrderedDict
-from numbers import Number
 
 from ufl.argument import Argument, Coargument
 from ufl.constantvalue import as_ufl
@@ -188,8 +187,15 @@ class BaseFormOperator(Operator, BaseForm, Counted):
         self._domains = None
 
     # BaseFormOperators don't have free indices.
-    ufl_free_indices = ()
-    ufl_index_dimensions = ()
+    @property
+    def ufl_free_indices(self) -> tuple[int, ...]:
+        """A base form operator has no free indices."""
+        return ()
+
+    @property
+    def ufl_index_dimensions(self) -> tuple[int, ...]:
+        """A base form operator has no free indices."""
+        return ()
 
     def argument_slots(self):
         """Returns a tuple of expressions containing argument and coefficient based expressions.
@@ -218,7 +224,7 @@ class BaseFormOperator(Operator, BaseForm, Counted):
             self._analyze_form_arguments()
         return self._coefficients
 
-    def _analyze_form_arguments(self):
+    def _analyze_form_arguments(self) -> None:
         """Analyze which Argument and Coefficient objects can be found in the base form."""
         from ufl.algorithms.analysis import extract_coefficients, extract_type
 
@@ -304,10 +310,21 @@ class BaseFormOperator(Operator, BaseForm, Counted):
         return hash(hashdata)
 
     def __eq__(self, other):
-        """Check for equality."""
-        if isinstance(other, Number) and other == 0:
-            return self.empty()
-        raise NotImplementedError()
+        """Check for structural equality, over the same data as the hash."""
+        if self is other:
+            return True
+        return (
+            type(self) is type(other)
+            and hash(self) == hash(other)
+            and self.ufl_operands == other.ufl_operands
+            and self._argument_slots == other._argument_slots
+            and self.derivatives == other.derivatives
+            and self._function_space == other._function_space
+        )
+
+    def equals(self, other: object) -> bool:
+        """Check for equality. Unlike for a form, ``==`` is not delayed for an operator."""
+        return self == other
 
     @property
     def _contracts_output(self) -> bool:

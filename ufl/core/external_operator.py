@@ -98,15 +98,3 @@ class ExternalOperator(BaseFormOperator):
         e += ", ".join(str(arg) for arg in reversed(self.argument_slots()))
         e += ")"
         return d + e + "/" + d_ops if sum(derivatives) > 0 else e
-
-    def __eq__(self, other):
-        """Check for equality."""
-        if self is other:
-            return True
-        return (
-            type(self) is type(other)
-            and all(a == b for a, b in zip(self.ufl_operands, other.ufl_operands))
-            and all(a == b for a, b in zip(self._argument_slots, other._argument_slots))
-            and self.derivatives == other.derivatives
-            and self._function_space == other._function_space
-        )

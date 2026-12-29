@@ -9,6 +9,7 @@
 # Modified by Cecile Daversin-Catty, 2018
 # Modified by Jørgen S. Dokken, 2025
 
+from collections.abc import Iterable
 from functools import singledispatchmethod
 
 import numpy as np
@@ -18,6 +19,7 @@ from ufl.argument import Argument
 from ufl.classes import Expr, FixedIndex, Indexed, ListTensor, MultiIndex, Restricted
 from ufl.constantvalue import Zero
 from ufl.corealg.dag_traverser import DAGTraverser
+from ufl.domain import AbstractDomain
 from ufl.form import Form
 from ufl.functionspace import FunctionSpace
 from ufl.tensors import as_vector
@@ -85,10 +87,16 @@ class FormSplitter(DAGTraverser):
             if len(sub_elements) == 0:
                 return obj
 
+            sub_domains: Iterable[AbstractDomain | None]
+            if dom is None:
+                sub_domains = [None] * len(sub_elements)
+            else:
+                sub_domains = dom.iterable_like(obj.ufl_element())
+
             args: list[Expr] = []
             counter = 0
-            for i, sub_elem in enumerate(sub_elements):
-                Q_i = FunctionSpace(dom, sub_elem)
+            for i, (sub_dom, sub_elem) in enumerate(zip(sub_domains, sub_elements)):
+                Q_i = FunctionSpace(sub_dom, sub_elem)
                 a = Argument(Q_i, obj.number(), part=obj.part())
                 if self.replace_argument:
                     if i == self.idx[obj.number()]:

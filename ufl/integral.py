@@ -11,8 +11,9 @@
 
 from __future__ import annotations
 
+import enum
 import numbers
-from typing import Any, Literal
+from typing import Any
 
 import ufl
 from ufl.checks import is_python_scalar, is_scalar_constant_expression
@@ -22,6 +23,43 @@ from ufl.protocols import id_or_none
 
 # Export list for ufl.classes
 __all_classes__ = ["Integral"]
+
+
+# An integer marker, a name, or a tuple of markers and names
+SubdomainId = numbers.Integral | str | tuple[numbers.Integral | str, ...]
+
+
+class _SubdomainIdKind(enum.IntEnum):
+    """Kinds of subdomain id, in sort order."""
+
+    OTHERWISE = enum.auto()
+    INTEGER = enum.auto()
+    EVERYWHERE = enum.auto()
+    NAME = enum.auto()
+    TUPLE = enum.auto()
+
+
+def subdomain_id_sort_key(subdomain_id: SubdomainId) -> tuple[_SubdomainIdKind, Any]:
+    """Return a key to sort subdomain ids of different kinds.
+
+    Python cannot compare integers, strings and tuples with each other, so
+    the key starts with the kind of id. Tuples are compared entry by entry.
+
+    Args:
+        subdomain_id: Integer, name, or tuple of integers and names.
+
+    Returns:
+        The kind of id, and a value to compare ids of that kind.
+    """
+    if isinstance(subdomain_id, tuple):
+        return (_SubdomainIdKind.TUPLE, tuple(subdomain_id_sort_key(i) for i in subdomain_id))
+    if subdomain_id == "otherwise":
+        return (_SubdomainIdKind.OTHERWISE, subdomain_id)
+    if subdomain_id == "everywhere":
+        return (_SubdomainIdKind.EVERYWHERE, subdomain_id)
+    if isinstance(subdomain_id, str):
+        return (_SubdomainIdKind.NAME, subdomain_id)
+    return (_SubdomainIdKind.INTEGER, subdomain_id)
 
 
 class Integral:
@@ -42,7 +80,7 @@ class Integral:
         integrand: Expr,
         integral_type: str,
         domain: AbstractDomain,
-        subdomain_id: numbers.Integral | tuple[numbers.Integral, ...] | Literal["everywhere"],
+        subdomain_id: SubdomainId,
         metadata: dict[str, Any],
         subdomain_data: Any,
         extra_domain_integral_type_map: dict[Mesh, str] | None = None,
@@ -53,7 +91,7 @@ class Integral:
             integrand: Integrand of the integral
             integral_type: Type of integral, see: `ufl.measure._integral_types` for available types.
             domain: Integration domain as an `ufl.Mesh`.
-            subdomain_id: Integer or tuple of integer restricting the integral to a subset of
+            subdomain_id: Id or tuple of ids restricting the integral to a subset of
                 entities, marked in some way through `subdomain_data`.
             metadata: Metadata that is usually passed to the form compiler
             subdomain_data: Data associated with the subdomain, can be anything

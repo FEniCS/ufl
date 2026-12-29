@@ -35,7 +35,11 @@ from ufl.algorithms import compute_form_data, extract_arguments, extract_coeffic
 from ufl.algorithms.apply_restrictions import apply_restrictions
 from ufl.checks import is_scalar_constant_expression
 from ufl.core.expr import Expr
-from ufl.domain import AbstractDomain, collect_domains, extract_domains
+from ufl.domain import (
+    AbstractDomain,
+    collect_domains,
+    extract_domains,
+)
 from ufl.form import BaseForm, FormSum, ZeroBaseForm
 from ufl.pullback import (
     IdentityPullback,  # noqa: F401
@@ -363,6 +367,14 @@ def test_everywhere_integrals_with_backwards_compatibility():
     assert itg1.ufl_element() == itg2.ufl_element()
 
 
+def test_named_subdomains():
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    c = Constant(domain)
+    form = c * dx((1, "wall")) + 2 * c * dx("fluid")
+    data = compute_form_data(form).integral_data
+    assert {itg.subdomain_id for itg in data} == {(1, "wall"), ("fluid",)}
+
+
 def test_merge_sort_integral_data():
     D = Mesh(LagrangeElement(triangle, 1, (2,)))
 
@@ -402,6 +414,15 @@ def test_merge_sort_integral_data():
     assert form_data[4].subdomain_id[0] == 2
     assert form_data[4].subdomain_id[1] == 4
     assert form_data[4].metadata == {}
+
+
+def test_compute_form_data_coefficient_without_domain():
+    """A coefficient without a domain is renumbered like any other."""
+    mesh = Mesh(LagrangeElement(triangle, 1, (2,)))
+    space = FunctionSpace(None, LagrangeElement(triangle, 1))
+    f = Coefficient(space)
+    form_data = compute_form_data(f * dx(mesh))
+    assert form_data.function_replace_map[f] == Coefficient(space, count=0)
 
 
 def test_extract_domains():
