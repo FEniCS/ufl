@@ -11,6 +11,7 @@ from utils import LagrangeElement
 from ufl import (
     Argument,
     Coefficient,
+    Constant,
     FunctionSpace,
     Identity,
     Mesh,
@@ -508,3 +509,39 @@ def test_derivatives_of_constants_vanish():
     ]:
         assert constant.evaluate((), {}, component, StackDict()) != 0
         assert constant.evaluate((), {}, component, StackDict(), derivatives=(0,)) == 0
+
+
+@pytest.mark.filterwarnings("ignore:Couldn't map")
+@pytest.mark.parametrize("convert", [float, complex, round])
+def test_convert_symbolic_expression_to_number(convert):
+    """Converting an expression without a value fails, and does not recurse."""
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    space = FunctionSpace(domain, LagrangeElement(triangle, 1))
+    c = Constant(domain)
+    for expr in (c, Coefficient(space), 2 * c + 1, Constant(domain, shape=(2,))[0]):
+        with pytest.raises(TypeError):
+            convert(expr)
+
+
+def test_convert_terminal_with_value_to_number():
+    """The conversions and the evaluation that a subclass defines are used."""
+
+    class RealConstant(Constant):
+        def __float__(self):
+            return 2.0
+
+    class ComplexConstant(Constant):
+        def __complex__(self):
+            return 2j
+
+    class EvaluatedConstant(Constant):
+        def ufl_evaluate(self, x, component, derivatives):
+            return 3.0
+
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    assert float(RealConstant(domain) + 1) == 3.0
+    assert complex(RealConstant(domain)) == 2.0
+    assert complex(ComplexConstant(domain) + 1) == 1 + 2j
+    with pytest.raises(TypeError):
+        float(ComplexConstant(domain))
+    assert float(EvaluatedConstant(domain) + 1) == 4.0

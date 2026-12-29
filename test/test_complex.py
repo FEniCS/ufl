@@ -4,7 +4,9 @@ import pytest
 from utils import LagrangeElement
 
 from ufl import (
+    CellVolume,
     Coefficient,
+    Constant,
     FunctionSpace,
     Mesh,
     SpatialCoordinate,
@@ -37,7 +39,7 @@ from ufl import (
     triangle,
 )
 from ufl.algebra import Conj, Imag, Real
-from ufl.algorithms import estimate_total_polynomial_degree
+from ufl.algorithms import compute_form_data, estimate_total_polynomial_degree
 from ufl.algorithms.apply_algebra_lowering import apply_algebra_lowering
 from ufl.algorithms.comparison_checker import ComplexComparisonError, do_comparison_check
 from ufl.algorithms.formtransformations import compute_form_adjoint
@@ -232,3 +234,43 @@ def test_complex_degree_handling(self):
     assert estimate_total_polynomial_degree(a) == 3
     assert estimate_total_polynomial_degree(b) == 3
     assert estimate_total_polynomial_degree(c) == 3
+
+
+@pytest.mark.filterwarnings("ignore:Couldn't map")
+@pytest.mark.parametrize("exponent_type", ["constant", "coefficient", "expression"])
+def test_power_with_symbolic_exponent(exponent_type):
+    """An exponent without a value makes the power complex, and is not evaluated without end."""
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    space = FunctionSpace(domain, LagrangeElement(triangle, 1))
+    v = TestFunction(space)
+    exponent = {
+        "constant": Constant(domain),
+        "coefficient": Coefficient(space),
+        "expression": 2 * Constant(domain) + 1,
+    }[exponent_type]
+    power = (1 + CellVolume(domain)) ** exponent
+
+    compute_form_data(power * conj(v) * dx, complex_mode=True)
+
+    with pytest.raises(ComplexComparisonError):
+        do_comparison_check(conditional(gt(power, 1), 1, 0) * conj(v) * dx)
+
+
+@pytest.mark.parametrize(
+    "exponent, is_real", [(2, True), (-3, True), (2.0, True), (0.5, False), (1 + 2j, False)]
+)
+def test_power_with_literal_exponent(exponent, is_real):
+    """A real base with an integer valued literal exponent is real, otherwise complex."""
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    space = FunctionSpace(domain, LagrangeElement(triangle, 1))
+    v = TestFunction(space)
+    power = (1 + CellVolume(domain)) ** exponent
+
+    compute_form_data(power * conj(v) * dx, complex_mode=True)
+
+    form = conditional(gt(power, 1), 1, 0) * conj(v) * dx
+    if is_real:
+        do_comparison_check(form)
+    else:
+        with pytest.raises(ComplexComparisonError):
+            do_comparison_check(form)

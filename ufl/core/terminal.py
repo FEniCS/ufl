@@ -59,16 +59,16 @@ class Terminal(Expr):
         f = mapping.get(self)
         # No mapping, trying to evaluate self as a constant
         if f is None:
-            try:
+            # Only use conversions that a subclass defines. The defaults in Expr call this
+            # function, so using them here would recurse.
+            for convert, name in ((float, "__float__"), (complex, "__complex__")):
+                if getattr(type(self), name) is getattr(Expr, name):
+                    continue
                 try:
-                    f = float(self)
-                except TypeError:
-                    f = complex(self)
-                if derivatives:
-                    f = 0.0
-                return f
-            except Exception:
-                pass
+                    f = convert(self)
+                except Exception:
+                    continue
+                return 0.0 if derivatives else f
             # If it has an ufl_evaluate function, call it
             if hasattr(self, "ufl_evaluate"):
                 return self.ufl_evaluate(x, component, derivatives)
