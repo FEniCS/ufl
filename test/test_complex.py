@@ -39,6 +39,7 @@ from ufl import (
     sin,
     sqrt,
     triangle,
+    variable,
 )
 from ufl.algebra import Conj, Imag, Real
 from ufl.algorithms import estimate_total_polynomial_degree
@@ -233,6 +234,12 @@ def test_comparison_checker_exponent_with_own_conversion():
     power = as_ufl(2) ** IntegerConstant(Mesh(LagrangeElement(triangle, 1, (2,))))
     # Raises ComplexComparisonError if the power is complex
     do_comparison_check(conditional(gt(power, 1), 1, 0))
+
+
+def test_comparison_checker_variable_exponent():
+    """A power with a variable exponent that has an integer value is real."""
+    # Raises ComplexComparisonError if the power is complex
+    do_comparison_check(conditional(gt(as_ufl(2) ** variable(as_ufl(2)), 1), 1, 0))
 
 
 def test_comparison_checker_indexed_exponent(recwarn):

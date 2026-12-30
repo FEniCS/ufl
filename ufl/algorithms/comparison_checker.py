@@ -16,6 +16,7 @@ from ufl.corealg.traversal import traverse_unique_terminals
 from ufl.geometry import GeometricQuantity
 from ufl.indexed import Indexed
 from ufl.mathfunctions import Sqrt
+from ufl.variable import Label
 
 
 class CheckComparisons(DAGTraverser):
@@ -116,17 +117,10 @@ class CheckComparisons(DAGTraverser):
         self.nodetype[result] = "complex"
 
         # The result is real for a real base and an integer exponent. Only an
-        # exponent whose terminals all have a value can be checked. A terminal's
-        # own conversion gives a value only if the terminal is scalar.
+        # exponent whose terminals all have a value can be checked.
         if self.nodetype[base] == "real" and all(
-            isinstance(t, ConstantValue | MultiIndex)
-            or (
-                not t.ufl_shape
-                and (
-                    type(t).__float__ is not Expr.__float__
-                    or type(t).__complex__ is not Expr.__complex__
-                )
-            )
+            isinstance(t, ConstantValue | MultiIndex | Label)
+            or t._ufl_converted_value_() is not None
             for t in traverse_unique_terminals(exponent)
         ):
             try:

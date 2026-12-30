@@ -155,16 +155,16 @@ class Expr(UFLType):
     def _ufl_evaluate_scalar_(self):
         if self.ufl_shape or self.ufl_free_indices:
             raise TypeError("Cannot evaluate a nonscalar expression to a scalar value.")
-        return self(())  # No known x
+        v = self(())  # No known x
+        # Evaluation returns an expression if a terminal has no value
+        if isinstance(v, Expr) and not v._ufl_is_literal_:
+            raise TypeError("Cannot evaluate an expression that has no value to a scalar value.")
+        return v
 
     def __float__(self):
         """Try to evaluate as scalar and cast to float."""
         try:
-            v = self._ufl_evaluate_scalar_()
-            # Evaluation returns an expression if a terminal has no value
-            if isinstance(v, Expr) and type(v).__float__ is Expr.__float__:
-                return NotImplemented
-            v = float(v)
+            v = float(self._ufl_evaluate_scalar_())
         except Exception:
             v = NotImplemented
         return v
@@ -172,11 +172,7 @@ class Expr(UFLType):
     def __complex__(self):
         """Try to evaluate as scalar and cast to complex."""
         try:
-            v = self._ufl_evaluate_scalar_()
-            # Evaluation returns an expression if a terminal has no value
-            if isinstance(v, Expr) and type(v).__complex__ is Expr.__complex__:
-                return NotImplemented
-            v = complex(v)
+            v = complex(self._ufl_evaluate_scalar_())
         except TypeError:
             v = NotImplemented
         return v
