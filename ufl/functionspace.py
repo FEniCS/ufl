@@ -22,7 +22,7 @@ from ufl.duals import is_dual, is_primal
 from ufl.utils.sequences import product
 
 if TYPE_CHECKING:
-    from collections.abc import Hashable
+    from collections.abc import Hashable, Mapping
 
     from ufl.domain import AbstractDomain
     from ufl.finiteelement import AbstractFiniteElement
@@ -40,7 +40,7 @@ __all_classes__ = [
 class AbstractFunctionSpace:
     """Abstract function space."""
 
-    def ufl_sub_spaces(self):
+    def ufl_sub_spaces(self) -> tuple[AbstractFunctionSpace, ...]:
         """Return ufl sub spaces."""
         raise NotImplementedError(
             f"Missing implementation of ufl_sub_spaces in {self.__class__.__name__}."
@@ -66,6 +66,16 @@ class AbstractFunctionSpace:
         """Return the dual of this space."""
         raise NotImplementedError(f"Missing implementation of dual in {type(self).__name__}.")
 
+    if TYPE_CHECKING:
+        # Declared for type checking only. The concrete function spaces are UFLObjects,
+        # which provide these.
+
+        def _ufl_hash_data_(self) -> Hashable:
+            """Return hashable data that uniquely defines this space."""
+
+        def _ufl_signature_data_(self, renumbering: Mapping[Any, int]) -> Hashable:
+            """Return the signature data of this space."""
+
 
 class BaseFunctionSpace(AbstractFunctionSpace, UFLObject):
     """Base function space."""
@@ -73,7 +83,9 @@ class BaseFunctionSpace(AbstractFunctionSpace, UFLObject):
     _ufl_domain: AbstractDomain | None
     _ufl_element: AbstractFiniteElement
 
-    def __init__(self, domain, element, label=""):
+    def __init__(
+        self, domain: AbstractDomain | None, element: AbstractFiniteElement, label: str = ""
+    ) -> None:
         """Initialise.
 
         Args:
@@ -106,6 +118,13 @@ class BaseFunctionSpace(AbstractFunctionSpace, UFLObject):
         self._ufl_domain = domain
         self._ufl_element = element
 
+    if TYPE_CHECKING:
+        # Declared for type checking only. FunctionSpace and DualSpace implement this:
+        # the dual of a space with a domain and an element is again such a space.
+
+        def dual(self) -> BaseFunctionSpace:
+            """Return the dual of this space."""
+
     @property
     def components(self) -> dict[tuple[int, ...], int]:
         """Get the numbering of the components of the element of this space.
@@ -132,11 +151,11 @@ class BaseFunctionSpace(AbstractFunctionSpace, UFLObject):
             offset += s.value_size
         return components
 
-    def label(self):
+    def label(self) -> str:
         """Return the label that distinguishes spaces with the same domain and element."""
         return self._label
 
-    def ufl_sub_spaces(self):
+    def ufl_sub_spaces(self) -> tuple[BaseFunctionSpace, ...]:
         """Return ufl sub spaces."""
         return ()
 
@@ -170,7 +189,7 @@ class BaseFunctionSpace(AbstractFunctionSpace, UFLObject):
             edata = element._ufl_hash_data_()
         return (name, ddata, edata, self.label())
 
-    def _ufl_hash_data_(self):
+    def _ufl_hash_data_(self) -> Hashable:
         """UFL hash data."""
         return self._named_hash_data("BaseFunctionSpace")
 
@@ -188,11 +207,11 @@ class BaseFunctionSpace(AbstractFunctionSpace, UFLObject):
             edata = element._ufl_signature_data_()
         return (name, ddata, edata, self.label())
 
-    def _ufl_signature_data_(self, renumbering):
+    def _ufl_signature_data_(self, renumbering: Mapping[Any, int]) -> Hashable:
         """UFL signature data."""
         return self._named_signature_data(renumbering, "BaseFunctionSpace")
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         """Representation."""
         return f"BaseFunctionSpace({self._ufl_domain!r}, {self._ufl_element!r})"
 
@@ -221,19 +240,19 @@ class FunctionSpace(BaseFunctionSpace, UFLObject):
         """Get the dual of the space."""
         return DualSpace(self._ufl_domain, self._ufl_element, label=self.label())
 
-    def _ufl_hash_data_(self):
+    def _ufl_hash_data_(self) -> Hashable:
         """UFL hash data."""
         return self._named_hash_data("FunctionSpace")
 
-    def _ufl_signature_data_(self, renumbering):
+    def _ufl_signature_data_(self, renumbering: Mapping[Any, int]) -> Hashable:
         """UFL signature data."""
         return self._named_signature_data(renumbering, "FunctionSpace")
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         """Representation."""
         return f"FunctionSpace({self._ufl_domain!r}, {self._ufl_element!r})"
 
-    def __str__(self):
+    def __str__(self) -> str:
         """String."""
         return f"FunctionSpace({self._ufl_domain}, {self._ufl_element})"
 
@@ -244,7 +263,9 @@ class DualSpace(BaseFunctionSpace, UFLObject):
     _primal = False
     _dual = True
 
-    def __init__(self, domain, element, label=""):
+    def __init__(
+        self, domain: AbstractDomain | None, element: AbstractFiniteElement, label: str = ""
+    ) -> None:
         """Initialise."""
         BaseFunctionSpace.__init__(self, domain, element, label)
 
@@ -252,19 +273,19 @@ class DualSpace(BaseFunctionSpace, UFLObject):
         """Get the dual of the space."""
         return FunctionSpace(self._ufl_domain, self._ufl_element, label=self.label())
 
-    def _ufl_hash_data_(self):
+    def _ufl_hash_data_(self) -> Hashable:
         """UFL hash data."""
         return self._named_hash_data("DualSpace")
 
-    def _ufl_signature_data_(self, renumbering):
+    def _ufl_signature_data_(self, renumbering: Mapping[Any, int]) -> Hashable:
         """UFL signature data."""
         return self._named_signature_data(renumbering, "DualSpace")
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         """Representation."""
         return f"DualSpace({self._ufl_domain!r}, {self._ufl_element!r})"
 
-    def __str__(self):
+    def __str__(self) -> str:
         """String."""
         return f"DualSpace({self._ufl_domain}, {self._ufl_element})"
 
@@ -272,32 +293,32 @@ class DualSpace(BaseFunctionSpace, UFLObject):
 class TensorProductFunctionSpace(AbstractFunctionSpace, UFLObject):
     """Tensor product function space."""
 
-    def __init__(self, *function_spaces):
+    def __init__(self, *function_spaces: AbstractFunctionSpace) -> None:
         """Initialise."""
         AbstractFunctionSpace.__init__(self)
         self._ufl_function_spaces = function_spaces
 
-    def ufl_sub_spaces(self):
+    def ufl_sub_spaces(self) -> tuple[AbstractFunctionSpace, ...]:
         """Return ufl sub spaces."""
         return self._ufl_function_spaces
 
-    def _ufl_hash_data_(self):
+    def _ufl_hash_data_(self) -> Hashable:
         """UFL hash data."""
         return ("TensorProductFunctionSpace",) + tuple(
             V._ufl_hash_data_() for V in self.ufl_sub_spaces()
         )
 
-    def _ufl_signature_data_(self, renumbering):
+    def _ufl_signature_data_(self, renumbering: Mapping[Any, int]) -> Hashable:
         """UFL signature data."""
         return ("TensorProductFunctionSpace",) + tuple(
             V._ufl_signature_data_(renumbering) for V in self.ufl_sub_spaces()
         )
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         """Representation."""
         return f"TensorProductFunctionSpace(*{self._ufl_function_spaces!r})"
 
-    def __str__(self):
+    def __str__(self) -> str:
         """String."""
         return self.__repr__()
 
@@ -305,7 +326,7 @@ class TensorProductFunctionSpace(AbstractFunctionSpace, UFLObject):
 class MixedFunctionSpace(AbstractFunctionSpace, UFLObject):
     """Mixed function space."""
 
-    def __init__(self, *args):
+    def __init__(self, *args: BaseFunctionSpace) -> None:
         """Initialise."""
         AbstractFunctionSpace.__init__(self)
         self._ufl_function_spaces = args
@@ -320,11 +341,11 @@ class MixedFunctionSpace(AbstractFunctionSpace, UFLObject):
         self._primal = all([is_primal(subspace) for subspace in self._ufl_function_spaces])
         self._dual = all([is_dual(subspace) for subspace in self._ufl_function_spaces])
 
-    def ufl_sub_spaces(self):
+    def ufl_sub_spaces(self) -> tuple[BaseFunctionSpace, ...]:
         """Return ufl sub spaces."""
         return self._ufl_function_spaces
 
-    def ufl_sub_space(self, i):
+    def ufl_sub_space(self, i: int) -> BaseFunctionSpace:
         """Return i-th ufl sub space."""
         return self._ufl_function_spaces[i]
 
@@ -348,7 +369,7 @@ class MixedFunctionSpace(AbstractFunctionSpace, UFLObject):
         else:
             return MixedFunctionSpace(*[space.dual() for space in self._ufl_function_spaces])
 
-    def ufl_elements(self):
+    def ufl_elements(self) -> list[AbstractFiniteElement]:
         """Return ufl elements."""
         return self._ufl_elements
 
@@ -382,24 +403,24 @@ class MixedFunctionSpace(AbstractFunctionSpace, UFLObject):
         else:
             return None
 
-    def num_sub_spaces(self):
+    def num_sub_spaces(self) -> int:
         """Return number of subspaces."""
         return len(self._ufl_function_spaces)
 
-    def _ufl_hash_data_(self):
+    def _ufl_hash_data_(self) -> Hashable:
         """UFL hash data."""
         return ("MixedFunctionSpace",) + tuple(V._ufl_hash_data_() for V in self.ufl_sub_spaces())
 
-    def _ufl_signature_data_(self, renumbering):
+    def _ufl_signature_data_(self, renumbering: Mapping[Any, int]) -> Hashable:
         """UFL signature data."""
         return ("MixedFunctionSpace",) + tuple(
             V._ufl_signature_data_(renumbering) for V in self.ufl_sub_spaces()
         )
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         """Representation."""
         return f"MixedFunctionSpace(*{self._ufl_function_spaces!r})"
 
-    def __str__(self):
+    def __str__(self) -> str:
         """String."""
         return self.__repr__()

@@ -13,13 +13,16 @@ Sum and its superclass Expr.
 # Modified by Massimiliano Leoni, 2016.
 
 import numbers
+from collections.abc import Mapping
+from types import EllipsisType, NotImplementedType
+from typing import Any
 
 from ufl.algebra import Abs, Division, Power, Product, Sum
 from ufl.checks import _is_scaling_constant
 from ufl.conditional import GE, GT, LE, LT
 from ufl.constantvalue import Zero, as_ufl
 from ufl.core.expr import Expr, ufl_err_str
-from ufl.core.multiindex import Index, MultiIndex, indices
+from ufl.core.multiindex import Index, IndexBase, MultiIndex, indices
 from ufl.differentiation import Grad
 from ufl.exprequals import expr_equals
 from ufl.form import BaseForm
@@ -34,22 +37,22 @@ from ufl.utils.stacks import StackDict
 # --- Boolean operators ---
 
 
-def _le(left, right):
+def _le(left: Expr, right: Expr | complex) -> LE:
     """A boolean expresion (left <= right) for use with conditional."""
     return LE(left, right)
 
 
-def _ge(left, right):
+def _ge(left: Expr, right: Expr | complex) -> GE:
     """A boolean expresion (left >= right) for use with conditional."""
     return GE(left, right)
 
 
-def _lt(left, right):
+def _lt(left: Expr, right: Expr | complex) -> LT:
     """A boolean expresion (left < right) for use with conditional."""
     return LT(left, right)
 
 
-def _gt(left, right):
+def _gt(left: Expr, right: Expr | complex) -> GT:
     """A boolean expresion (left > right) for use with conditional."""
     return GT(left, right)
 
@@ -68,7 +71,7 @@ Expr.__eq__ = expr_equals  # type: ignore
 # != is used at least by tests, possibly in code as well, and must
 # mean the opposite of ==, i.e. when evaluated as bool it must mean
 # 'not equal representation'.
-def _ne(self, other):
+def _ne(self: Expr, other: object) -> bool:
     return not self.__eq__(other)
 
 
@@ -84,7 +87,7 @@ Expr.__ge__ = _ge  # type: ignore
 # Expr.__or__ = _or
 
 
-def _as_tensor(self, indices):
+def _as_tensor(self: Expr, indices: tuple[Index, ...]) -> Expr:
     """A^indices := as_tensor(A, indices)."""
     if not isinstance(indices, tuple):
         raise ValueError(
@@ -103,7 +106,7 @@ Expr.__xor__ = _as_tensor  # type: ignore
 # --- Helper functions for product handling ---
 
 
-def _mult(a, b):
+def _mult(a: Expr, b: Expr) -> Expr:
     """Multiply."""
     p: Expr
     ti: tuple[Index, ...]
@@ -182,10 +185,10 @@ def _mult(a, b):
 _valid_types = (Expr, numbers.Real, numbers.Integral, numbers.Complex)
 
 
-def _mul(self, o):
+def _mul(self: Expr, o: Expr | complex) -> Expr | NotImplementedType:
     """Multiply."""
     if not isinstance(o, _valid_types):
-        return NotImplemented
+        return NotImplemented  # type: ignore[no-any-return]
     if isinstance(o, BaseForm) and o._parent_type is BaseForm and _is_scaling_constant(self):
         # A constant scales an operator that is a form the same from either side.
         return NotImplemented
@@ -196,10 +199,10 @@ def _mul(self, o):
 Expr.__mul__ = _mul  # type: ignore
 
 
-def _rmul(self, o):
+def _rmul(self: Expr, o: Expr | complex) -> Expr | NotImplementedType:
     """Multiply."""
     if not isinstance(o, _valid_types):
-        return NotImplemented
+        return NotImplemented  # type: ignore[no-any-return]
     o = as_ufl(o)
     return _mult(o, self)
 
@@ -207,20 +210,20 @@ def _rmul(self, o):
 Expr.__rmul__ = _rmul  # type: ignore
 
 
-def _add(self, o):
+def _add(self: Expr, o: Expr | complex) -> Expr | NotImplementedType:
     """Add."""
     if not isinstance(o, _valid_types):
-        return NotImplemented
+        return NotImplemented  # type: ignore[no-any-return]
     return Sum(self, o)
 
 
 Expr.__add__ = _add  # type: ignore
 
 
-def _radd(self, o):
+def _radd(self: Expr, o: Expr | complex) -> Expr | NotImplementedType:
     """Add."""
     if not isinstance(o, _valid_types):
-        return NotImplemented
+        return NotImplemented  # type: ignore[no-any-return]
     if isinstance(o, numbers.Number) and o == 0:
         # Allow adding scalar int 0 as a no-op, even for shaped self,
         # needed for sum([a,b])
@@ -231,30 +234,30 @@ def _radd(self, o):
 Expr.__radd__ = _radd  # type: ignore
 
 
-def _sub(self, o):
+def _sub(self: Expr, o: Expr | complex) -> Expr | NotImplementedType:
     """Subtract."""
     if not isinstance(o, _valid_types):
-        return NotImplemented
+        return NotImplemented  # type: ignore[no-any-return]
     return Sum(self, -o)
 
 
 Expr.__sub__ = _sub  # type: ignore
 
 
-def _rsub(self, o):
+def _rsub(self: Expr, o: Expr | complex) -> Expr | NotImplementedType:
     """Subtract."""
     if not isinstance(o, _valid_types):
-        return NotImplemented
+        return NotImplemented  # type: ignore[no-any-return]
     return Sum(o, -self)
 
 
 Expr.__rsub__ = _rsub  # type: ignore
 
 
-def _div(self, o):
+def _div(self: Expr, o: Expr | complex) -> Expr | NotImplementedType:
     """Divide."""
     if not isinstance(o, _valid_types):
-        return NotImplemented
+        return NotImplemented  # type: ignore[no-any-return]
     sh = self.ufl_shape
     if sh:
         ii = indices(len(sh))
@@ -267,10 +270,10 @@ Expr.__div__ = _div  # type: ignore
 Expr.__truediv__ = _div  # type: ignore
 
 
-def _rdiv(self, o):
+def _rdiv(self: Expr, o: Expr | complex) -> Expr | NotImplementedType:
     """Divide."""
     if not isinstance(o, _valid_types):
-        return NotImplemented
+        return NotImplemented  # type: ignore[no-any-return]
     return Division(o, self)
 
 
@@ -278,10 +281,10 @@ Expr.__rdiv__ = _rdiv  # type: ignore
 Expr.__rtruediv__ = _rdiv  # type: ignore
 
 
-def _pow(self, o):
+def _pow(self: Expr, o: Expr | complex) -> Expr | NotImplementedType:
     """Raise to a power."""
     if not isinstance(o, _valid_types):
-        return NotImplemented
+        return NotImplemented  # type: ignore[no-any-return]
     if o == 2 and self.ufl_shape:
         return Inner(self, self)
     return Power(self, o)
@@ -290,10 +293,10 @@ def _pow(self, o):
 Expr.__pow__ = _pow  # type: ignore
 
 
-def _rpow(self, o):
+def _rpow(self: Expr, o: Expr | complex) -> Expr | NotImplementedType:
     """Raise to a power."""
     if not isinstance(o, _valid_types):
-        return NotImplemented
+        return NotImplemented  # type: ignore[no-any-return]
     return Power(o, self)
 
 
@@ -301,7 +304,7 @@ Expr.__rpow__ = _rpow  # type: ignore
 
 
 # TODO: Add Negated class for this? Might simplify reductions in Add.
-def _neg(self):
+def _neg(self: Expr) -> Expr:
     """Negate."""
     return -1 * self
 
@@ -309,7 +312,7 @@ def _neg(self):
 Expr.__neg__ = _neg  # type: ignore
 
 
-def _abs(self):
+def _abs(self: Expr) -> Expr:
     """Absolute value."""
     return Abs(self)
 
@@ -320,7 +323,7 @@ Expr.__abs__ = _abs  # type: ignore
 # --- Extend Expr with restiction operators a("+"), a("-") ---
 
 
-def _restrict(self, side):
+def _restrict(self: Expr, side: str) -> Expr:
     """Restrict."""
     if side == "+":
         return PositiveRestricted(self)
@@ -329,7 +332,12 @@ def _restrict(self, side):
     raise ValueError(f"Invalid side '{side}' in restriction operator.")
 
 
-def _eval(self, coord, mapping=None, component=()):
+def _eval(
+    self: Expr,
+    coord: Any,
+    mapping: Mapping[Expr, Any] | None = None,
+    component: tuple[int, ...] = (),
+) -> Any:
     """Evaluate.
 
     Evaluate expression at this particular coordinate, with provided
@@ -349,7 +357,12 @@ def _eval(self, coord, mapping=None, component=()):
     return f.evaluate(coord, mapping, component, index_values)
 
 
-def _call(self, arg, mapping=None, component=()):
+def _call(
+    self: Expr,
+    arg: Any,
+    mapping: Mapping[Expr, Any] | None = None,
+    component: tuple[int, ...] = (),
+) -> Any:
     """Take the restriction or evaluate depending on argument."""
     if arg in ("+", "-"):
         if mapping is not None:
@@ -365,7 +378,7 @@ Expr.__call__ = _call  # type: ignore
 # --- Extend Expr with the transpose operation A.T ---
 
 
-def _transpose(self):
+def _transpose(self: Expr) -> Expr:
     """Transpose a rank-2 tensor expression.
 
     For more general transpose operations of higher order tensor
@@ -379,8 +392,11 @@ Expr.T = property(_transpose)
 
 # --- Extend Expr with indexing operator a[i] ---
 
+# One entry of a subscript: a free or fixed index, a full slice (:) or an ellipsis (...)
+_Subscript = IndexBase | int | slice | EllipsisType
 
-def _getitem(self, component):
+
+def _getitem(self: Expr, component: _Subscript | tuple[_Subscript, ...]) -> Expr:
     """Get an item."""
     # Treat component consistently as tuple below
     if not isinstance(component, tuple):
@@ -443,7 +459,7 @@ Expr.__getitem__ = _getitem  # type: ignore
 # --- Extend Expr with spatial differentiation operator a.dx(i) ---
 
 
-def _dx(self, *ii):
+def _dx(self: Expr, *ii: IndexBase | int | tuple[IndexBase | int, ...]) -> Expr:
     """Return the partial derivative with respect to spatial variable number *ii*."""
     d = self
     # Unwrap ii to allow .dx(i,j) and .dx((i,j))

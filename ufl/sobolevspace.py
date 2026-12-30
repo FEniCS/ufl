@@ -15,7 +15,15 @@ symbolic reasoning about the spaces in which finite elements lie.
 # Modified by Lizao Li 2015
 # Modified by Thomas Gibson 2017
 
+from __future__ import annotations
+
 from math import inf, isinf
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Sequence
+
+    from ufl.finiteelement import AbstractFiniteElement
 
 __all_classes__ = ["SobolevSpace", "DirectionalSobolevSpace"]
 
@@ -28,7 +36,7 @@ class SobolevSpace:
     inclusion.
     """
 
-    def __init__(self, name, parents=None):
+    def __init__(self, name: str, parents: Iterable[SobolevSpace] | None = None) -> None:
         """Instantiate a SobolevSpace object.
 
         Args:
@@ -39,8 +47,8 @@ class SobolevSpace:
         self.name = name
         p = frozenset(parents or [])
         # Ensure that the inclusion operations are transitive.
-        self.parents = p.union(*[p_.parents for p_ in p])
-        order_dict = {"L2": 0, "H1": 1, "H2": 2, "H3": 3, "HInf": inf}
+        self.parents: frozenset[SobolevSpace] = p.union(*[p_.parents for p_ in p])
+        order_dict: dict[str, float] = {"L2": 0, "H1": 1, "H2": 2, "H3": 3, "HInf": inf}
         try:
             order = order_dict[self.name]
         except KeyError:
@@ -50,33 +58,33 @@ class SobolevSpace:
                 order = 0
             else:
                 order = max(p._order for p in self.parents)
-        self._order = order
+        self._order: float = order
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Format as a string."""
         return self.name
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         """Representation."""
         return f"SobolevSpace({self.name!r}, {list(self.parents)!r})"
 
-    def __eq__(self, other):
+    def __eq__(self, other: object) -> bool:
         """Check equality."""
         return isinstance(other, SobolevSpace) and self.name == other.name
 
-    def __ne__(self, other):
+    def __ne__(self, other: object) -> bool:
         """Not equal."""
         return not self == other
 
-    def __hash__(self):
+    def __hash__(self) -> int:
         """Hash."""
         return hash(("SobolevSpace", self.name))
 
-    def __getitem__(self, spatial_index):
+    def __getitem__(self, spatial_index: int) -> SobolevSpace:
         """Returns the Sobolev space associated with a particular spatial coordinate."""
         return self
 
-    def __contains__(self, other):
+    def __contains__(self, other: AbstractFiniteElement) -> bool:
         """Implement `fe in s` where `fe` is a FiniteElement and `s` is a SobolevSpace."""
         if isinstance(other, SobolevSpace):
             raise TypeError(
@@ -85,24 +93,24 @@ class SobolevSpace:
             )
         return other.sobolev_space == self or self in other.sobolev_space.parents
 
-    def __lt__(self, other):
+    def __lt__(self, other: SobolevSpace) -> bool:
         """In common with intrinsic Python sets, < indicates "is a proper subset of"."""
         if isinstance(other, DirectionalSobolevSpace):
             # A space is in H^(k_1, ..., k_d) if it is in H^(k_i) in every direction i.
             return self != other and all(self <= other[i] for i in other._spatial_indices)
         return other in self.parents
 
-    def __le__(self, other):
+    def __le__(self, other: SobolevSpace) -> bool:
         """Test for subset inclusion."""
         return self == other or self < other
 
-    def __gt__(self, other):
+    def __gt__(self, other: SobolevSpace) -> bool:
         """Test for proper superset inclusion."""
         # Call __lt__ directly: `other < self` would dispatch back to the reflected
         # __gt__ of a DirectionalSobolevSpace, a subclass, and recurse.
         return type(other).__lt__(other, self)
 
-    def __ge__(self, other):
+    def __ge__(self, other: SobolevSpace) -> bool:
         """Test for superset inclusion."""
         return self == other or self > other
 
@@ -114,7 +122,7 @@ class DirectionalSobolevSpace(SobolevSpace):
     in different spatial directions.
     """
 
-    def __init__(self, orders):
+    def __init__(self, orders: Sequence[float]) -> None:
         """Instantiate a DirectionalSobolevSpace object.
 
         Args:
@@ -131,14 +139,14 @@ class DirectionalSobolevSpace(SobolevSpace):
         self._orders = tuple(orders)
         self._spatial_indices = range(len(self._orders))
 
-    def __getitem__(self, spatial_index):
+    def __getitem__(self, spatial_index: int) -> SobolevSpace:
         """Returns the Sobolev space associated with a particular spatial coordinate."""
         if spatial_index not in range(len(self._orders)):
             raise IndexError("Spatial index out of range.")
         spaces = {0: L2, 1: H1, 2: H2, 3: H3, inf: HInf}
         return spaces[self._orders[spatial_index]]
 
-    def __contains__(self, other):
+    def __contains__(self, other: AbstractFiniteElement) -> bool:
         """Check if one space is contained in another.
 
         Implement `fe in s` where `fe` is a FiniteElement and `s` is a
@@ -153,13 +161,13 @@ class DirectionalSobolevSpace(SobolevSpace):
             self[i] in other.sobolev_space.parents for i in self._spatial_indices
         )
 
-    def __eq__(self, other):
+    def __eq__(self, other: object) -> bool:
         """Check equality."""
         if isinstance(other, DirectionalSobolevSpace):
             return self._orders == other._orders
         return all(self[i] == other for i in self._spatial_indices)
 
-    def __lt__(self, other):
+    def __lt__(self, other: SobolevSpace) -> bool:
         """In common with intrinsic Python sets, < indicates "is a proper subset of."""
         if isinstance(other, DirectionalSobolevSpace):
             if self._spatial_indices != other._spatial_indices:
@@ -180,7 +188,7 @@ class DirectionalSobolevSpace(SobolevSpace):
                 self._orders[i] > other._order for i in self._spatial_indices
             )
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Format as a string."""
         return f"{self.name}({', '.join(map(str, self._orders))})"
 

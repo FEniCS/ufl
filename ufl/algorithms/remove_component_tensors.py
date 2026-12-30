@@ -10,9 +10,20 @@ This module contains classes and functions to remove component tensors.
 
 from collections.abc import Mapping
 from functools import singledispatchmethod
+from typing import overload
 
 from ufl.algorithms.map_integrands import map_integrands
-from ufl.classes import ComponentTensor, Expr, Index, Indexed, MultiIndex, Zero
+from ufl.classes import (
+    BaseForm,
+    ComponentTensor,
+    Expr,
+    Form,
+    Index,
+    Indexed,
+    Integral,
+    MultiIndex,
+    Zero,
+)
 from ufl.core.multiindex import IndexBase
 from ufl.corealg.dag_traverser import DAGTraverser
 from ufl.index_combination_utils import unique_sorted_indices
@@ -59,9 +70,9 @@ class IndexReplacer(DAGTraverser[Expr]):
             if isinstance(j, Index):
                 fi.append((j.count(), d))
 
-        fi = unique_sorted_indices(sorted(fi))
-        if fi:
-            free_indices, index_dimensions = zip(*fi)
+        unique_fi = unique_sorted_indices(sorted(fi))
+        if unique_fi:
+            free_indices, index_dimensions = zip(*unique_fi)
         else:
             free_indices, index_dimensions = (), ()
 
@@ -85,7 +96,7 @@ class IndexReplacer(DAGTraverser[Expr]):
 class IndexRemover(DAGTraverser[Expr]):
     """Remove Indexed."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialise."""
         super().__init__()
         self.rules: dict[tuple[MultiIndex, MultiIndex], IndexReplacer] = {}
@@ -131,7 +142,23 @@ class IndexRemover(DAGTraverser[Expr]):
             return o._ufl_expr_reconstruct_(o1, i1)
 
 
-def remove_component_tensors(o):
+@overload
+def remove_component_tensors(o: Form) -> Form: ...
+
+
+@overload
+def remove_component_tensors(o: Integral) -> Integral: ...
+
+
+@overload
+def remove_component_tensors(o: Expr) -> Expr: ...
+
+
+@overload
+def remove_component_tensors(o: BaseForm) -> BaseForm | Expr: ...
+
+
+def remove_component_tensors(o: Expr | BaseForm | Integral) -> Expr | BaseForm | Integral:
     """Remove component tensors."""
     rule = IndexRemover()
     return map_integrands(rule, o)

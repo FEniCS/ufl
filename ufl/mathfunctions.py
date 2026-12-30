@@ -12,6 +12,8 @@ import cmath
 import math
 import numbers
 import warnings
+from collections.abc import Mapping
+from typing import Any
 
 from ufl.checks import is_true_ufl_scalar
 from ufl.constantvalue import (
@@ -22,8 +24,11 @@ from ufl.constantvalue import (
     Zero,
     as_ufl,
 )
+from ufl.core.expr import Expr, ufl_err_str
+from ufl.core.multiindex import Index
 from ufl.core.operator import Operator
 from ufl.core.ufl_type import ufl_type
+from ufl.utils.stacks import StackDict
 
 """
 TODO: Include additional functions available in <cmath> (need derivatives as well):
@@ -60,14 +65,20 @@ class MathFunction(Operator):
     # Freeze member variables for objects in this class
     __slots__ = ("_name",)
 
-    def __init__(self, name, argument):
+    def __init__(self, name: str, argument: Expr) -> None:
         """Initialise."""
         Operator.__init__(self, (argument,))
         if not is_true_ufl_scalar(argument):
             raise ValueError("Expecting scalar argument.")
         self._name = name
 
-    def evaluate(self, x, mapping, component, index_values):
+    def evaluate(
+        self,
+        x: Any,
+        mapping: Mapping[Expr, Any],
+        component: tuple[int, ...],
+        index_values: StackDict[Index, int],
+    ) -> Any:
         """Evaluate."""
         a = self.ufl_operands[0].evaluate(x, mapping, component, index_values)
         try:
@@ -80,7 +91,7 @@ class MathFunction(Operator):
             raise
         return res
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Format as a string."""
         return f"{self._name}({self.ufl_operands[0]})"
 
@@ -91,7 +102,7 @@ class Sqrt(MathFunction):
 
     __slots__ = ()
 
-    def __new__(cls, argument):
+    def __new__(cls, argument: Expr) -> Expr:  # type: ignore[misc]
         """Create a new Sqrt."""
         if isinstance(argument, RealValue | Zero | numbers.Real):
             if float(argument) < 0:
@@ -102,7 +113,7 @@ class Sqrt(MathFunction):
             return ComplexValue(cmath.sqrt(complex(argument)))
         return MathFunction.__new__(cls)
 
-    def __init__(self, argument):
+    def __init__(self, argument: Expr) -> None:
         """Initialise."""
         MathFunction.__init__(self, "sqrt", argument)
 
@@ -113,7 +124,7 @@ class Exp(MathFunction):
 
     __slots__ = ()
 
-    def __new__(cls, argument):
+    def __new__(cls, argument: Expr) -> Expr:  # type: ignore[misc]
         """Create a new Exp."""
         if isinstance(argument, RealValue | Zero):
             return FloatValue(math.exp(float(argument)))
@@ -121,7 +132,7 @@ class Exp(MathFunction):
             return ComplexValue(cmath.exp(complex(argument)))
         return MathFunction.__new__(cls)
 
-    def __init__(self, argument):
+    def __init__(self, argument: Expr) -> None:
         """Initialise."""
         MathFunction.__init__(self, "exp", argument)
 
@@ -132,7 +143,7 @@ class Ln(MathFunction):
 
     __slots__ = ()
 
-    def __new__(cls, argument):
+    def __new__(cls, argument: Expr) -> Expr:  # type: ignore[misc]
         """Create a new Ln."""
         if isinstance(argument, RealValue | Zero):
             return FloatValue(math.log(float(argument)))
@@ -140,11 +151,17 @@ class Ln(MathFunction):
             return ComplexValue(cmath.log(complex(argument)))
         return MathFunction.__new__(cls)
 
-    def __init__(self, argument):
+    def __init__(self, argument: Expr) -> None:
         """Initialise."""
         MathFunction.__init__(self, "ln", argument)
 
-    def evaluate(self, x, mapping, component, index_values):
+    def evaluate(
+        self,
+        x: Any,
+        mapping: Mapping[Expr, Any],
+        component: tuple[int, ...],
+        index_values: StackDict[Index, int],
+    ) -> complex:
         """Evaluate."""
         a = self.ufl_operands[0].evaluate(x, mapping, component, index_values)
         try:
@@ -159,7 +176,7 @@ class Cos(MathFunction):
 
     __slots__ = ()
 
-    def __new__(cls, argument):
+    def __new__(cls, argument: Expr) -> Expr:  # type: ignore[misc]
         """Create a new Cos."""
         if isinstance(argument, RealValue | Zero):
             return FloatValue(math.cos(float(argument)))
@@ -167,7 +184,7 @@ class Cos(MathFunction):
             return ComplexValue(cmath.cos(complex(argument)))
         return MathFunction.__new__(cls)
 
-    def __init__(self, argument):
+    def __init__(self, argument: Expr) -> None:
         """Initialise."""
         MathFunction.__init__(self, "cos", argument)
 
@@ -178,7 +195,7 @@ class Sin(MathFunction):
 
     __slots__ = ()
 
-    def __new__(cls, argument):
+    def __new__(cls, argument: Expr) -> Expr:  # type: ignore[misc]
         """Create a new Sin."""
         if isinstance(argument, RealValue | Zero):
             return FloatValue(math.sin(float(argument)))
@@ -186,7 +203,7 @@ class Sin(MathFunction):
             return ComplexValue(cmath.sin(complex(argument)))
         return MathFunction.__new__(cls)
 
-    def __init__(self, argument):
+    def __init__(self, argument: Expr) -> None:
         """Initialise."""
         MathFunction.__init__(self, "sin", argument)
 
@@ -197,7 +214,7 @@ class Tan(MathFunction):
 
     __slots__ = ()
 
-    def __new__(cls, argument):
+    def __new__(cls, argument: Expr) -> Expr:  # type: ignore[misc]
         """Create a new Tan."""
         if isinstance(argument, RealValue | Zero):
             return FloatValue(math.tan(float(argument)))
@@ -205,7 +222,7 @@ class Tan(MathFunction):
             return ComplexValue(cmath.tan(complex(argument)))
         return MathFunction.__new__(cls)
 
-    def __init__(self, argument):
+    def __init__(self, argument: Expr) -> None:
         """Initialise."""
         MathFunction.__init__(self, "tan", argument)
 
@@ -216,7 +233,7 @@ class Cosh(MathFunction):
 
     __slots__ = ()
 
-    def __new__(cls, argument):
+    def __new__(cls, argument: Expr) -> Expr:  # type: ignore[misc]
         """Create a new Cosh."""
         if isinstance(argument, RealValue | Zero):
             return FloatValue(math.cosh(float(argument)))
@@ -224,7 +241,7 @@ class Cosh(MathFunction):
             return ComplexValue(cmath.cosh(complex(argument)))
         return MathFunction.__new__(cls)
 
-    def __init__(self, argument):
+    def __init__(self, argument: Expr) -> None:
         """Initialise."""
         MathFunction.__init__(self, "cosh", argument)
 
@@ -235,7 +252,7 @@ class Sinh(MathFunction):
 
     __slots__ = ()
 
-    def __new__(cls, argument):
+    def __new__(cls, argument: Expr) -> Expr:  # type: ignore[misc]
         """Create a new Sinh."""
         if isinstance(argument, RealValue | Zero):
             return FloatValue(math.sinh(float(argument)))
@@ -243,7 +260,7 @@ class Sinh(MathFunction):
             return ComplexValue(cmath.sinh(complex(argument)))
         return MathFunction.__new__(cls)
 
-    def __init__(self, argument):
+    def __init__(self, argument: Expr) -> None:
         """Initialise."""
         MathFunction.__init__(self, "sinh", argument)
 
@@ -254,7 +271,7 @@ class Tanh(MathFunction):
 
     __slots__ = ()
 
-    def __new__(cls, argument):
+    def __new__(cls, argument: Expr) -> Expr:  # type: ignore[misc]
         """Create a new Tanh."""
         if isinstance(argument, RealValue | Zero):
             return FloatValue(math.tanh(float(argument)))
@@ -262,7 +279,7 @@ class Tanh(MathFunction):
             return ComplexValue(cmath.tanh(complex(argument)))
         return MathFunction.__new__(cls)
 
-    def __init__(self, argument):
+    def __init__(self, argument: Expr) -> None:
         """Initialise."""
         MathFunction.__init__(self, "tanh", argument)
 
@@ -273,7 +290,7 @@ class Acos(MathFunction):
 
     __slots__ = ()
 
-    def __new__(cls, argument):
+    def __new__(cls, argument: Expr) -> Expr:  # type: ignore[misc]
         """Create a new Acos."""
         if isinstance(argument, RealValue | Zero):
             return FloatValue(math.acos(float(argument)))
@@ -281,7 +298,7 @@ class Acos(MathFunction):
             return ComplexValue(cmath.acos(complex(argument)))
         return MathFunction.__new__(cls)
 
-    def __init__(self, argument):
+    def __init__(self, argument: Expr) -> None:
         """Initialise."""
         MathFunction.__init__(self, "acos", argument)
 
@@ -292,7 +309,7 @@ class Asin(MathFunction):
 
     __slots__ = ()
 
-    def __new__(cls, argument):
+    def __new__(cls, argument: Expr) -> Expr:  # type: ignore[misc]
         """Create a new Asin."""
         if isinstance(argument, RealValue | Zero):
             return FloatValue(math.asin(float(argument)))
@@ -300,7 +317,7 @@ class Asin(MathFunction):
             return ComplexValue(cmath.asin(complex(argument)))
         return MathFunction.__new__(cls)
 
-    def __init__(self, argument):
+    def __init__(self, argument: Expr) -> None:
         """Initialise."""
         MathFunction.__init__(self, "asin", argument)
 
@@ -311,7 +328,7 @@ class Atan(MathFunction):
 
     __slots__ = ()
 
-    def __new__(cls, argument):
+    def __new__(cls, argument: Expr) -> Expr:  # type: ignore[misc]
         """Create a new Atan."""
         if isinstance(argument, RealValue | Zero):
             return FloatValue(math.atan(float(argument)))
@@ -319,7 +336,7 @@ class Atan(MathFunction):
             return ComplexValue(cmath.atan(complex(argument)))
         return MathFunction.__new__(cls)
 
-    def __init__(self, argument):
+    def __init__(self, argument: Expr) -> None:
         """Initialise."""
         MathFunction.__init__(self, "atan", argument)
 
@@ -333,7 +350,7 @@ class Atan2(Operator):
     ufl_index_dimensions = ()
     __slots__ = ()
 
-    def __new__(cls, arg1, arg2):
+    def __new__(cls, arg1: Expr, arg2: Expr) -> Expr:  # type: ignore[misc]
         """Create a new Atan2."""
         if isinstance(arg1, RealValue | Zero) and isinstance(arg2, RealValue | Zero):
             return FloatValue(math.atan2(float(arg1), float(arg2)))
@@ -341,7 +358,7 @@ class Atan2(Operator):
             raise TypeError("Atan2 does not support complex numbers.")
         return Operator.__new__(cls)
 
-    def __init__(self, arg1, arg2):
+    def __init__(self, arg1: Expr, arg2: Expr) -> None:
         """Initialise."""
         Operator.__init__(self, (arg1, arg2))
         if isinstance(arg1, ComplexValue | complex) or isinstance(arg2, ComplexValue | complex):
@@ -351,7 +368,13 @@ class Atan2(Operator):
         if not is_true_ufl_scalar(arg2):
             raise ValueError("Expecting scalar argument 2.")
 
-    def evaluate(self, x, mapping, component, index_values):
+    def evaluate(
+        self,
+        x: Any,
+        mapping: Mapping[Expr, Any],
+        component: tuple[int, ...],
+        index_values: StackDict[Index, int],
+    ) -> float:
         """Evaluate."""
         a = self.ufl_operands[0].evaluate(x, mapping, component, index_values)
         b = self.ufl_operands[1].evaluate(x, mapping, component, index_values)
@@ -364,7 +387,7 @@ class Atan2(Operator):
             raise
         return res
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Format as a string."""
         return f"atan2({self.ufl_operands[0]},{self.ufl_operands[1]})"
 
@@ -375,7 +398,7 @@ class Erf(MathFunction):
 
     __slots__ = ()
 
-    def __new__(cls, argument):
+    def __new__(cls, argument: Expr) -> Expr:  # type: ignore[misc]
         """Create a new Erf."""
         if isinstance(argument, RealValue | Zero):
             return FloatValue(math.erf(float(argument)))
@@ -383,11 +406,17 @@ class Erf(MathFunction):
         # constant stays symbolic.
         return MathFunction.__new__(cls)
 
-    def __init__(self, argument):
+    def __init__(self, argument: Expr) -> None:
         """Initialise."""
         MathFunction.__init__(self, "erf", argument)
 
-    def evaluate(self, x, mapping, component, index_values):
+    def evaluate(
+        self,
+        x: Any,
+        mapping: Mapping[Expr, Any],
+        component: tuple[int, ...],
+        index_values: StackDict[Index, int],
+    ) -> complex:
         """Evaluate."""
         a = self.ufl_operands[0].evaluate(x, mapping, component, index_values)
         if isinstance(a, numbers.Real):
@@ -410,26 +439,35 @@ class BesselFunction(Operator):
     ufl_index_dimensions = ()
     __slots__ = "_name"
 
-    def __init__(self, name, nu, argument):
+    def __init__(self, name: str, nu: Expr, argument: Expr) -> None:
         """Initialise."""
         if not is_true_ufl_scalar(nu):
             raise ValueError("Expecting scalar nu.")
         if not is_true_ufl_scalar(argument):
             raise ValueError("Expecting scalar argument.")
+        # The order is stored as an int or a float literal
+        if not isinstance(nu, RealValue | Zero):
+            raise ValueError(f"Expecting a real number for nu, not {ufl_err_str(nu)}.")
 
         # Use integer representation if suitable
         fnu = float(nu)
         inu = int(nu)
         if fnu == inu:
-            nu = as_ufl(inu)
+            order = as_ufl(inu)
         else:
-            nu = as_ufl(fnu)
+            order = as_ufl(fnu)
 
-        Operator.__init__(self, (nu, argument))
+        Operator.__init__(self, (order, argument))
 
         self._name = name
 
-    def evaluate(self, x, mapping, component, index_values):
+    def evaluate(
+        self,
+        x: Any,
+        mapping: Mapping[Expr, Any],
+        component: tuple[int, ...],
+        index_values: StackDict[Index, int],
+    ) -> Any:
         """Evaluate."""
         a = self.ufl_operands[1].evaluate(x, mapping, component, index_values)
         try:
@@ -448,7 +486,7 @@ class BesselFunction(Operator):
         func = getattr(scipy.special, name + functype)
         return func(nu, a)
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Format as a string."""
         return f"{self._name}({self.ufl_operands[0]}, {self.ufl_operands[1]})"
 
@@ -459,7 +497,7 @@ class BesselJ(BesselFunction):
 
     __slots__ = ()
 
-    def __init__(self, nu, argument):
+    def __init__(self, nu: Expr, argument: Expr) -> None:
         """Initialise."""
         BesselFunction.__init__(self, "cyl_bessel_j", nu, argument)
 
@@ -470,7 +508,7 @@ class BesselY(BesselFunction):
 
     __slots__ = ()
 
-    def __init__(self, nu, argument):
+    def __init__(self, nu: Expr, argument: Expr) -> None:
         """Initialise."""
         BesselFunction.__init__(self, "cyl_bessel_y", nu, argument)
 
@@ -481,7 +519,7 @@ class BesselI(BesselFunction):
 
     __slots__ = ()
 
-    def __init__(self, nu, argument):
+    def __init__(self, nu: Expr, argument: Expr) -> None:
         """Initialise."""
         BesselFunction.__init__(self, "cyl_bessel_i", nu, argument)
 
@@ -492,6 +530,6 @@ class BesselK(BesselFunction):
 
     __slots__ = ()
 
-    def __init__(self, nu, argument):
+    def __init__(self, nu: Expr, argument: Expr) -> None:
         """Initialise."""
         BesselFunction.__init__(self, "cyl_bessel_k", nu, argument)

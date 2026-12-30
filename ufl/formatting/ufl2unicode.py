@@ -3,12 +3,15 @@
 import functools
 import numbers
 import warnings
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
+from typing import Literal
 
 import ufl
 from ufl.algorithms import compute_form_data
-from ufl.core.multiindex import FixedIndex, Index
+from ufl.algorithms.formdata import FormData
+from ufl.core.multiindex import FixedIndex, Index, IndexBase
 from ufl.corealg.dag_traverser import DAGTraverser
+from ufl.domain import AbstractDomain
 from ufl.form import Form
 
 try:
@@ -221,12 +224,12 @@ def bolden_letter(c: str) -> str:
     return c
 
 
-def superscript_digit(digit):
+def superscript_digit(digit: str) -> str:
     """Make a digit superscript."""
     return UC.superscript_digits[ord(digit) - ord("0")]
 
 
-def subscript_digit(digit):
+def subscript_digit(digit: str) -> str:
     """Make a digit subscript."""
     return UC.subscript_digits[ord(digit) - ord("0")]
 
@@ -236,24 +239,22 @@ def bolden_string(s: str) -> str:
     return "".join(bolden_letter(c) for c in s)
 
 
-def overline_string(f):
+def overline_string(f: str) -> str:
     """Overline a string."""
     return "".join(f"{c}{UC.combining_overline}" for c in f)
 
 
-def subscript_number(number):
+def subscript_number(number: int) -> str:
     """Make a number subscript."""
     assert isinstance(number, int)
     prefix = UC.subscript_minus if number < 0 else ""
-    number = str(number)
     return prefix + "".join(subscript_digit(c) for c in str(number))
 
 
-def superscript_number(number):
+def superscript_number(number: int) -> str:
     """Make a number superscript."""
     assert isinstance(number, int)
     prefix = UC.superscript_minus if number < 0 else ""
-    number = str(number)
     return prefix + "".join(superscript_digit(c) for c in str(number))
 
 
@@ -262,14 +263,15 @@ def opfont(opname: str) -> str:
     return bolden_string(opname)
 
 
-def measure_font(dx):
+def measure_font(dx: str) -> str:
     """Use the font for measures."""
     return bolden_string(dx)
 
 
 integral_by_dim = {3: UC.integral_triple, 2: UC.integral_double, 1: UC.integral, 0: UC.integral}
 
-integral_type_to_codim = {
+# The codimension of the integration domain, "tdim" for the vertices
+integral_type_to_codim: dict[str, int | Literal["tdim"]] = {
     "cell": 0,
     "exterior_facet": 1,
     "interior_facet": 1,
@@ -288,11 +290,15 @@ integral_postfixes = {
 }
 
 
-def get_integral_symbol(integral_type, domain, subdomain_id):
+def get_integral_symbol(
+    integral_type: str,
+    domain: AbstractDomain,
+    subdomain_id: Iterable[int | numbers.Integral | str],
+) -> tuple[str, str]:
     """Get the symbol for an integral."""
     tdim = domain.topological_dimension
     codim = integral_type_to_codim[integral_type]
-    itgdim = tdim - codim
+    itgdim = 0 if codim == "tdim" else tdim - codim
 
     # ipost = integral_postfixes[integral_type]
     istr = integral_by_dim[itgdim]
@@ -320,7 +326,7 @@ def par(s: str) -> str:
     return f"({s})"
 
 
-def is_int(s):
+def is_int(s: str) -> bool:
     """Check if a value is an integer."""
     try:
         int(s)
@@ -329,7 +335,7 @@ def is_int(s):
         return False
 
 
-def format_index(ii):
+def format_index(ii: IndexBase) -> str:
     """Format an index."""
     if isinstance(ii, FixedIndex):
         s = f"{ii._value}"
@@ -340,7 +346,7 @@ def format_index(ii):
     return s
 
 
-def ufl2unicode(expression):
+def ufl2unicode(expression: Form | ufl.classes.Expr | complex) -> str:
     """Generate Unicode string for a UFL expression or form."""
     if isinstance(expression, Form):
         form_data = compute_form_data(expression)
@@ -350,13 +356,17 @@ def ufl2unicode(expression):
         return expression2unicode(ufl.as_ufl(expression))
 
 
-def expression2unicode(expression, argument_names=None, coefficient_names=None):
+def expression2unicode(
+    expression: ufl.classes.Expr,
+    argument_names: Mapping[tuple[int, int | None], str] | None = None,
+    coefficient_names: Mapping[int, str] | None = None,
+) -> str:
     """Generate Unicode string for a UFL expression."""
     rules = Expression2UnicodeHandler(argument_names, coefficient_names)
     return rules(expression)
 
 
-def form2unicode(form, formdata):
+def form2unicode(form: Form, formdata: FormData) -> str:
     """Generate Unicode string for a UFL form."""
     argument_names = None
     coefficient_names = None
@@ -367,7 +377,11 @@ def form2unicode(form, formdata):
     for itg in integrals:
         integrand_string = expression2unicode(itg.integrand(), argument_names, coefficient_names)
 
-        istr, dxstr = get_integral_symbol(itg.integral_type(), itg.ufl_domain(), itg.subdomain_id())
+        # A preprocessed form has tuples of subdomain ids, another form can have a single id
+        subdomain_id = itg.subdomain_id()
+        if not isinstance(subdomain_id, tuple):
+            subdomain_id = (subdomain_id,)
+        istr, dxstr = get_integral_symbol(itg.integral_type(), itg.ufl_domain(), subdomain_id)
 
         line = f"{istr} {integrand_string} {dxstr}"
         lines.append(line)

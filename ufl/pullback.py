@@ -14,7 +14,12 @@ import numpy as np
 
 from ufl.core.expr import Expr
 from ufl.core.multiindex import indices
-from ufl.domain import AbstractDomain, MeshSequence, extract_unique_domain
+from ufl.domain import (
+    AbstractDomain,
+    MeshSequence,
+    extract_unique_domain,
+    require_unique_domain,
+)
 from ufl.tensors import as_tensor
 
 if TYPE_CHECKING:
@@ -104,7 +109,7 @@ class IdentityPullback(AbstractPullback):
         """Is this pull back the identity (or the identity applied to mutliple components)."""
         return True
 
-    def apply(self, expr, domain=None):
+    def apply(self, expr: Expr, domain: AbstractDomain | None = None) -> Expr:
         """Apply the pull back.
 
         Args:
@@ -115,7 +120,7 @@ class IdentityPullback(AbstractPullback):
         """
         return expr
 
-    def apply_inverse(self, expr, domain=None):
+    def apply_inverse(self, expr: Expr, domain: AbstractDomain | None = None) -> Expr:
         """Apply the inverse of the pull back.
 
         Args:
@@ -153,7 +158,7 @@ class ContravariantPiola(AbstractPullback):
         """Is this pull back the identity (or the identity applied to mutliple components)."""
         return False
 
-    def apply(self, expr, domain=None):
+    def apply(self, expr: Expr, domain: AbstractDomain | None = None) -> Expr:
         """Apply the pull back.
 
         Args:
@@ -173,7 +178,7 @@ class ContravariantPiola(AbstractPullback):
         kj = (*k, j)
         return as_tensor(transform[i, j] * expr[kj], (*k, i))
 
-    def apply_inverse(self, expr, domain=None):
+    def apply_inverse(self, expr: Expr, domain: AbstractDomain | None = None) -> Expr:
         """Apply the inverse of the pull back.
 
         Args:
@@ -220,7 +225,7 @@ class CovariantPiola(AbstractPullback):
         """Is this pull back the identity (or the identity applied to mutliple components)."""
         return False
 
-    def apply(self, expr, domain=None):
+    def apply(self, expr: Expr, domain: AbstractDomain | None = None) -> Expr:
         """Apply the pull back.
 
         Args:
@@ -238,7 +243,7 @@ class CovariantPiola(AbstractPullback):
         kj = (*k, j)
         return as_tensor(K[j, i] * expr[kj], (*k, i))
 
-    def apply_inverse(self, expr, domain=None):
+    def apply_inverse(self, expr: Expr, domain: AbstractDomain | None = None) -> Expr:
         """Apply the inverse of the pull back.
 
         Args:
@@ -283,7 +288,7 @@ class L2Piola(AbstractPullback):
         """Is this pull back the identity (or the identity applied to mutliple components)."""
         return False
 
-    def apply(self, expr, domain=None):
+    def apply(self, expr: Expr, domain: AbstractDomain | None = None) -> Expr:
         """Apply the pull back.
 
         Args:
@@ -298,7 +303,7 @@ class L2Piola(AbstractPullback):
         detJ = JacobianDeterminant(domain)
         return expr / detJ
 
-    def apply_inverse(self, expr, domain=None):
+    def apply_inverse(self, expr: Expr, domain: AbstractDomain | None = None) -> Expr:
         """Apply the inverse of the pull back.
 
         Args:
@@ -340,7 +345,7 @@ class DoubleContravariantPiola(AbstractPullback):
         """Is this pull back the identity (or the identity applied to mutliple components)."""
         return False
 
-    def apply(self, expr, domain=None):
+    def apply(self, expr: Expr, domain: AbstractDomain | None = None) -> Expr:
         """Apply the pull back.
 
         Args:
@@ -359,7 +364,7 @@ class DoubleContravariantPiola(AbstractPullback):
         kmn = (*k, m, n)
         return as_tensor((1.0 / detJ) ** 2 * J[i, m] * expr[kmn] * J[j, n], (*k, i, j))
 
-    def apply_inverse(self, expr, domain=None):
+    def apply_inverse(self, expr: Expr, domain: AbstractDomain | None = None) -> Expr:
         """Apply the inverse of the pull back.
 
         Args:
@@ -405,7 +410,7 @@ class DoubleCovariantPiola(AbstractPullback):
         """Is this pull back the identity (or the identity applied to mutliple components)."""
         return False
 
-    def apply(self, expr, domain=None):
+    def apply(self, expr: Expr, domain: AbstractDomain | None = None) -> Expr:
         """Apply the pull back.
 
         Args:
@@ -423,7 +428,7 @@ class DoubleCovariantPiola(AbstractPullback):
         kmn = (*k, m, n)
         return as_tensor(K[m, i] * expr[kmn] * K[n, j], (*k, i, j))
 
-    def apply_inverse(self, expr, domain=None):
+    def apply_inverse(self, expr: Expr, domain: AbstractDomain | None = None) -> Expr:
         """Apply the inverse of the pull back.
 
         Args:
@@ -468,7 +473,7 @@ class CovariantContravariantPiola(AbstractPullback):
         """Is this pull back the identity (or the identity applied to mutliple components)."""
         return False
 
-    def apply(self, expr, domain=None):
+    def apply(self, expr: Expr, domain: AbstractDomain | None = None) -> Expr:
         """Apply the pull back.
 
         Args:
@@ -488,7 +493,7 @@ class CovariantContravariantPiola(AbstractPullback):
         kmn = (*k, m, n)
         return as_tensor((1.0 / detJ) * K[m, i] * expr[kmn] * J[j, n], (*k, i, j))
 
-    def apply_inverse(self, expr, domain=None):
+    def apply_inverse(self, expr: Expr, domain: AbstractDomain | None = None) -> Expr:
         """Apply the inverse of the pull back.
 
         Args:
@@ -543,7 +548,7 @@ class MixedPullback(AbstractPullback):
         """Is this pull back the identity (or the identity applied to mutliple components)."""
         return all(e.pullback.is_identity for e in self._element.sub_elements)
 
-    def apply(self, expr, domain=None):
+    def apply(self, expr: Expr, domain: AbstractDomain | None = None) -> Expr:
         """Apply the pull back.
 
         Args:
@@ -556,7 +561,7 @@ class MixedPullback(AbstractPullback):
         g_components: list[Expr] = []
         offset = 0
         # For each unique piece in reference space, apply the appropriate pullback
-        domain = domain or extract_unique_domain(expr, expand_mesh_sequence=False)
+        domain = domain or require_unique_domain(expr, expand_mesh_sequence=False)
         if isinstance(domain, MeshSequence):
             if len(domain) != self._element.num_sub_elements:
                 raise ValueError(f"""num. component meshes ({len(domain)}) !=
@@ -581,7 +586,7 @@ class MixedPullback(AbstractPullback):
             )
         return f
 
-    def apply_inverse(self, expr, domain=None):
+    def apply_inverse(self, expr: Expr, domain: AbstractDomain | None = None) -> Expr:
         """Apply the inverse of the pull back.
 
         Args:
@@ -590,7 +595,7 @@ class MixedPullback(AbstractPullback):
 
         Returns: The function mapped to the reference cell
         """
-        domain = domain or extract_unique_domain(expr, expand_mesh_sequence=False)
+        domain = domain or require_unique_domain(expr, expand_mesh_sequence=False)
         gflat = [expr[idx] for idx in np.ndindex(expr.ufl_shape)]
         r_components: list[Expr] = []
         offset = 0
@@ -658,7 +663,7 @@ class SymmetricPullback(AbstractPullback):
         """Is this pull back the identity (or the identity applied to mutliple components)."""
         return all(e.pullback.is_identity for e in self._element.sub_elements)
 
-    def apply(self, expr, domain=None):
+    def apply(self, expr: Expr, domain: AbstractDomain | None = None) -> Expr:
         """Apply the pull back.
 
         Args:
@@ -691,7 +696,9 @@ class SymmetricPullback(AbstractPullback):
             # Flatten into the pulled back expression for the whole thing
             g_components.extend(rmapped[idx] for idx in np.ndindex(rmapped.ufl_shape))
         # And reshape appropriately
-        value_shape = self.physical_value_shape(self._element, domain)
+        # The domain may be None (function space without a domain); a pull back that
+        # needs one fails on its own.
+        value_shape = self.physical_value_shape(self._element, domain)  # type: ignore[arg-type]
         f = as_tensor(np.asarray(g_components).reshape(value_shape))
         if f.ufl_shape != value_shape:
             raise ValueError(
@@ -699,7 +706,7 @@ class SymmetricPullback(AbstractPullback):
             )
         return f
 
-    def apply_inverse(self, expr, domain=None):
+    def apply_inverse(self, expr: Expr, domain: AbstractDomain | None = None) -> Expr:
         """Apply the inverse of the pull back.
 
         Args:
@@ -710,7 +717,12 @@ class SymmetricPullback(AbstractPullback):
         """
         domain = domain or extract_unique_domain(expr, expand_mesh_sequence=False)
         subelem = self._element.sub_elements[0]
-        physical_shape = subelem.pullback.physical_value_shape(subelem, domain)
+        # The domain may be None (function space without a domain); a pull back that
+        # needs one fails on its own.
+        physical_shape = subelem.pullback.physical_value_shape(
+            subelem,
+            domain,  # type: ignore[arg-type]
+        )
         size = int(np.prod(physical_shape, dtype=int))
         gflat = [expr[idx] for idx in np.ndindex(expr.ufl_shape)]
         # Symmetry repeats a reference piece across several physical blocks, so
@@ -763,7 +775,7 @@ class PhysicalPullback(AbstractPullback):
         """Is this pull back the identity (or the identity applied to mutliple components)."""
         return True
 
-    def apply(self, expr, domain=None):
+    def apply(self, expr: Expr, domain: AbstractDomain | None = None) -> Expr:
         """Apply the pull back.
 
         Args:
@@ -774,7 +786,7 @@ class PhysicalPullback(AbstractPullback):
         """
         return expr
 
-    def apply_inverse(self, expr, domain=None):
+    def apply_inverse(self, expr: Expr, domain: AbstractDomain | None = None) -> Expr:
         """Apply the inverse of the pull back.
 
         Args:
@@ -815,7 +827,7 @@ class CustomPullback(AbstractPullback):
         """Is this pull back the identity (or the identity applied to mutliple components)."""
         return True
 
-    def apply(self, expr, domain=None):
+    def apply(self, expr: Expr, domain: AbstractDomain | None = None) -> Expr:
         """Apply the pull back.
 
         Args:
@@ -826,7 +838,7 @@ class CustomPullback(AbstractPullback):
         """
         return expr
 
-    def apply_inverse(self, expr, domain=None):
+    def apply_inverse(self, expr: Expr, domain: AbstractDomain | None = None) -> Expr:
         """Apply the inverse of the pull back.
 
         Args:

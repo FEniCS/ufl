@@ -13,15 +13,30 @@ be evaluated as well as its derivatives from a given set of operands.
 #
 # Modified by Nacime Bouziani, 2023
 
+import collections.abc
+import typing
+
+import ufl.form  # Qualified: Sphinx documents a class imported by name again.
 from ufl.core.base_form_operator import BaseFormOperator
+from ufl.core.expr import Expr
 from ufl.core.ufl_type import ufl_type
+from ufl.functionspace import AbstractFunctionSpace
 
 
 @ufl_type
 class ExternalOperator(BaseFormOperator):
     """External operator."""
 
-    def __init__(self, *operands, function_space, derivatives=None, argument_slots=()):
+    # An external operator always has a derivative multi-index
+    derivatives: tuple[int, ...]
+
+    def __init__(
+        self,
+        *operands: Expr | complex,
+        function_space: AbstractFunctionSpace,
+        derivatives: tuple[int, ...] | None = None,
+        argument_slots: collections.abc.Iterable[ufl.form.BaseForm | Expr | complex] = (),
+    ) -> None:
         """Initialise.
 
         Args:
@@ -58,7 +73,7 @@ class ExternalOperator(BaseFormOperator):
             argument_slots=argument_slots,
         )
 
-    def grad(self):
+    def grad(self) -> Expr:
         """Returns the symbolic grad of the external operator."""
         # By default, differential rules produce `grad(assembled_o)`
         # `where assembled_o` is the `Coefficient` resulting from
@@ -71,13 +86,18 @@ class ExternalOperator(BaseFormOperator):
             "Symbolic gradient not defined for the external operator considered."
         )
 
-    def assemble(self, *args, **kwargs):
+    def assemble(self, *args: typing.Any, **kwargs: typing.Any) -> typing.Any:
         """Assemble the external operator."""
         raise NotImplementedError(f"Symbolic evaluation of {type(self).__name__} not available.")
 
     def _ufl_expr_reconstruct_(
-        self, *operands, function_space=None, derivatives=None, argument_slots=None, add_kwargs={}
-    ):
+        self,
+        *operands: typing.Any,
+        function_space: AbstractFunctionSpace | None = None,
+        derivatives: tuple[int, ...] | None = None,
+        argument_slots: tuple[typing.Any, ...] | None = None,
+        add_kwargs: collections.abc.Mapping[str, typing.Any] = {},
+    ) -> typing.Self:
         """Return a new object of the same type with new operands."""
         return type(self)(
             *operands,
@@ -87,7 +107,7 @@ class ExternalOperator(BaseFormOperator):
             **add_kwargs,
         )
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Default str string for ExternalOperator operators."""
         d = "\N{PARTIAL DIFFERENTIAL}"
         derivatives = self.derivatives

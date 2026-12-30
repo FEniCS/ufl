@@ -8,22 +8,33 @@
 # Modified by Massimiliano Leoni, 2016
 
 import warnings
+from collections.abc import Callable
 from inspect import signature
+from typing import TYPE_CHECKING, Any, NoReturn, TypeVar
 
 from ufl.core.ufl_type import UFLType, registry, ufl_handler_names
 
+if TYPE_CHECKING:
+    from ufl.core.expr import Expr
+    from ufl.form import BaseForm
 
-def get_num_args(function):
+_S = TypeVar("_S")
+_O = TypeVar("_O")
+_R = TypeVar("_R")
+_N = TypeVar("_N", "Expr", "BaseForm")
+
+
+def get_num_args(function: Callable[..., Any]) -> int:
     """Return the number of arguments accepted by *function*."""
     sig = signature(function)
     return len(sig.parameters) + 1
 
 
-def memoized_handler(handler):
+def memoized_handler(handler: Callable[[_S, _O], _R]) -> Callable[[_S, _O], _R]:
     """Function decorator to memoize ``MultiFunction`` handlers."""
 
-    def _memoized_handler(self, o):
-        c = getattr(self, "_memoized_handler_cache")
+    def _memoized_handler(self: _S, o: _O) -> _R:
+        c: dict[_O, _R] = getattr(self, "_memoized_handler_cache")
         r = c.get(o)
         if r is None:
             r = handler(self, o)
@@ -51,7 +62,7 @@ class MultiFunction:
 
     _handlers_cache: dict[type, tuple[list[str], list[bool]]] = {}
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialise."""
         warnings.warn(
             "MultiFunction is deprecated, use ufl.corealg.dag_traverser.DAGTraverser instead.",
@@ -61,9 +72,9 @@ class MultiFunction:
         self._update_handlers()
 
         # Create cache for memoized_handler
-        self._memoized_handler_cache = {}
+        self._memoized_handler_cache: dict[Any, Any] = {}
 
-    def _update_handlers(self):
+    def _update_handlers(self) -> None:
         """Build the handler table, indexed by typecode, for all registered types."""
         # The handler names are cached for each algorithm class, and rebuilt
         # when types have been registered since
@@ -86,10 +97,10 @@ class MultiFunction:
         # Build handler list for this particular class (get functions
         # bound to self, these cannot be cached)
         handler_names, is_cutoff_type = cache_data
-        self._handlers = [getattr(self, name) for name in handler_names]
+        self._handlers: list[Callable[..., Any]] = [getattr(self, name) for name in handler_names]
         self._is_cutoff_type = is_cutoff_type
 
-    def __call__(self, o, *args):
+    def __call__(self, o: UFLType, *args: Any) -> Any:
         """Delegate to handler function based on typecode of first argument."""
         try:
             handler = self._handlers[o._ufl_typecode_]
@@ -99,11 +110,11 @@ class MultiFunction:
             handler = self._handlers[o._ufl_typecode_]
         return handler(o, *args)
 
-    def undefined(self, o, *args):
+    def undefined(self, o: UFLType, *args: Any) -> NoReturn:
         """Trigger error for types with missing handlers."""
         raise ValueError(f"No handler defined for {type(o).__name__}.")
 
-    def reuse_if_untouched(self, o, *ops):
+    def reuse_if_untouched(self, o: _N, *ops: Any) -> _N:
         """Reuse object if operands are the same objects.
 
         Use in your own subclass by setting e.g.

@@ -8,9 +8,15 @@
 #
 # Modified by Massimiliano Leoni, 2016.
 
+import collections.abc
+import typing
+
+import ufl  # For annotations only: Sphinx documents a class imported by name again.
+from ufl.core.expr import Expr
 from ufl.core.terminal import Terminal
 from ufl.core.ufl_type import ufl_type
 from ufl.utils.counted import Counted
+from ufl.utils.stacks import StackDict
 
 # Export list for ufl.classes
 __all_classes__ = ["IndexBase", "FixedIndex", "Index"]
@@ -21,7 +27,7 @@ class IndexBase:
 
     __slots__ = ()
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialise."""
 
 
@@ -32,11 +38,12 @@ class FixedIndex(IndexBase):
 
     _cache: dict[int, "FixedIndex"] = {}
 
-    def __getnewargs__(self):
+    def __getnewargs__(self) -> tuple[int]:
         """Get new args."""
         return (self._value,)
 
-    def __new__(cls, value):
+    # Returns the cached instance for the value, which need not be of type cls.
+    def __new__(cls, value: int) -> "FixedIndex":
         """Create new FixedIndex."""
         self = FixedIndex._cache.get(value)
         if self is None:
@@ -47,32 +54,32 @@ class FixedIndex(IndexBase):
             FixedIndex._cache[value] = self
         return self
 
-    def _init(self, value):
+    def _init(self, value: int) -> None:
         """Initialise."""
         IndexBase.__init__(self)
         self._value = value
         self._hash = hash(("FixedIndex", self._value))
 
-    def __init__(self, value):
+    def __init__(self, value: int) -> None:
         """Initialise."""
 
-    def __hash__(self):
+    def __hash__(self) -> int:
         """Hash."""
         return self._hash
 
-    def __eq__(self, other):
+    def __eq__(self, other: object) -> bool:
         """Check equality."""
         return isinstance(other, FixedIndex | int) and int(self) == int(other)
 
-    def __int__(self):
+    def __int__(self) -> int:
         """Convert to int."""
         return self._value
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Represent with a string."""
         return f"{self._value}"
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         """Return representation."""
         return f"FixedIndex({self._value})"
 
@@ -85,27 +92,27 @@ class Index(IndexBase, Counted):
 
     __slots__ = ("_count", "_counted_class")
 
-    def __init__(self, count=None):
+    def __init__(self, count: int | None = None) -> None:
         """Initialise."""
         IndexBase.__init__(self)
         Counted.__init__(self, count, Index)
 
-    def __hash__(self):
+    def __hash__(self) -> int:
         """Hash."""
         return hash(("Index", self._count))
 
-    def __eq__(self, other):
+    def __eq__(self, other: object) -> bool:
         """Check equality."""
         return isinstance(other, Index) and (self._count == other._count)
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Represent as a string."""
         c = f"{self._count}"
         if len(c) > 1:
             c = f"{{{c}}}"
         return f"i_{c}"
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         """Return representation."""
         return f"Index({self._count})"
 
@@ -116,13 +123,15 @@ class MultiIndex(Terminal):
 
     __slots__ = ("_indices",)
 
-    _cache: dict[tuple[int], "MultiIndex"] = {}
+    _cache: dict[tuple[int, ...], "MultiIndex"] = {}
+    _indices: tuple[IndexBase, ...]
 
-    def __getnewargs__(self):
+    def __getnewargs__(self) -> tuple[tuple[IndexBase, ...]]:
         """Get new args."""
         return (self._indices,)
 
-    def __new__(cls, indices):
+    # Returns the cached instance for purely fixed indices, which need not be of type cls.
+    def __new__(cls, indices: tuple[IndexBase, ...]) -> "MultiIndex":
         """Create new MultiIndex."""
         if not isinstance(indices, tuple):
             raise ValueError("Expecting a tuple of indices.")
@@ -130,7 +139,8 @@ class MultiIndex(Terminal):
         if all(isinstance(ind, FixedIndex) for ind in indices):
             # Cache multiindices consisting of purely fixed indices
             # (aka flyweight pattern)
-            key = tuple(ind._value for ind in indices)
+            # The isinstance check repeats the one above for the type checker.
+            key = tuple(ind._value for ind in indices if isinstance(ind, FixedIndex))
             self = MultiIndex._cache.get(key)
             if self is not None:
                 return self
@@ -148,39 +158,47 @@ class MultiIndex(Terminal):
         self._init(indices)
         return self
 
-    def __init__(self, indices):
+    def __init__(self, indices: tuple[IndexBase, ...]) -> None:
         """Initialise."""
 
-    def _init(self, indices):
+    def _init(self, indices: tuple[IndexBase, ...]) -> None:
         """Initialise."""
         Terminal.__init__(self)
         self._indices = indices
 
-    def indices(self):
+    def indices(self) -> tuple[IndexBase, ...]:
         """Return tuple of indices."""
         return self._indices
 
-    def _ufl_compute_hash_(self):
+    def _ufl_compute_hash_(self) -> int:
         """Compute UFL hash."""
         return hash(("MultiIndex", *map(hash, self._indices)))
 
-    def __eq__(self, other):
+    def __eq__(self, other: object) -> bool:
         """Check equality."""
         return isinstance(other, MultiIndex) and self._indices == other._indices
 
-    def evaluate(self, x, mapping, component, index_values, derivatives=()):
+    # The component passed in is not used: Indexed.evaluate passes None.
+    def evaluate(
+        self,
+        x: typing.Any,
+        mapping: collections.abc.Mapping[Expr, typing.Any],
+        component: tuple[int, ...] | None,
+        index_values: StackDict[Index, int],
+        derivatives: tuple[int, ...] = (),
+    ) -> tuple[int, ...]:
         """Evaluate index."""
         # Build component from index values
-        component = []
+        values = []
         for i in self._indices:
             if isinstance(i, FixedIndex):
-                component.append(i._value)
+                values.append(i._value)
             elif isinstance(i, Index):
-                component.append(index_values[i])
-        return tuple(component)
+                values.append(index_values[i])
+        return tuple(values)
 
     @property
-    def ufl_shape(self):
+    def ufl_shape(self) -> tuple[int, ...]:
         """Get the UFL shape.
 
         This should not be used.
@@ -188,7 +206,7 @@ class MultiIndex(Terminal):
         raise ValueError("Multiindex has no shape (it is not a tensor expression).")
 
     @property
-    def ufl_free_indices(self):
+    def ufl_free_indices(self) -> tuple[int, ...]:
         """Get the UFL free indices.
 
         This should not be used.
@@ -196,27 +214,27 @@ class MultiIndex(Terminal):
         raise ValueError("Multiindex has no free indices (it is not a tensor expression).")
 
     @property
-    def ufl_index_dimensions(self):
+    def ufl_index_dimensions(self) -> tuple[int, ...]:
         """Get the UFL index dimensions.
 
         This should not be used.
         """
         raise ValueError("Multiindex has no free indices (it is not a tensor expression).")
 
-    def is_cellwise_constant(self):
+    def is_cellwise_constant(self) -> bool:
         """Check if cellwise constant.
 
         Always True.
         """
         return True
 
-    def ufl_domains(self):
+    def ufl_domains(self) -> "tuple[ufl.AbstractDomain, ...]":
         """Return tuple of domains related to this terminal object."""
         return ()
 
     # --- Adding multiindices ---
 
-    def __add__(self, other):
+    def __add__(self, other: "tuple[IndexBase, ...] | MultiIndex") -> "MultiIndex":
         """Add."""
         if isinstance(other, tuple):
             return MultiIndex(self._indices + other)
@@ -224,7 +242,7 @@ class MultiIndex(Terminal):
             return MultiIndex(self._indices + other._indices)
         return NotImplemented
 
-    def __radd__(self, other):
+    def __radd__(self, other: "tuple[IndexBase, ...] | MultiIndex") -> "MultiIndex":
         """Add."""
         if isinstance(other, tuple):
             return MultiIndex(other + self._indices)
@@ -234,24 +252,25 @@ class MultiIndex(Terminal):
 
     # --- String formatting ---
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Format as a string."""
         return ", ".join(map(str, self._indices))
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         """Return representation."""
         return f"MultiIndex({self._indices!r})"
 
     # --- Iteration protocol ---
-    def __len__(self):
+    # A MultiIndex is a sequence of indices, not of expressions as for an Expr.
+    def __len__(self) -> int:
         """Get length."""
         return len(self._indices)
 
-    def __getitem__(self, i):
+    def __getitem__(self, i: int) -> IndexBase:  # type: ignore[override]
         """Get an item."""
         return self._indices[i]
 
-    def __iter__(self):
+    def __iter__(self) -> collections.abc.Iterator[IndexBase]:  # type: ignore[override]
         """Return iteratable."""
         return iter(self._indices)
 

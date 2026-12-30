@@ -3,7 +3,9 @@
 In the stripped version, any data-carrying objects have been extracted to a mapping.
 """
 
+from collections.abc import Mapping
 from functools import singledispatchmethod
+from typing import overload
 
 import ufl.classes
 from ufl.algorithms.replace import replace
@@ -19,12 +21,19 @@ from ufl.classes import (
     TensorProductFunctionSpace,
 )
 from ufl.corealg.dag_traverser import DAGTraverser
+from ufl.domain import AbstractDomain
+from ufl.functionspace import AbstractFunctionSpace, BaseFunctionSpace
+
+_TerminalData = tuple[
+    dict[ufl.classes.Expr, ufl.classes.Expr], dict[AbstractDomain, AbstractDomain]
+]
+"""Maps from the stripped terminals and domains to the original ones."""
 
 
 class TerminalStripper(DAGTraverser[ufl.classes.Expr]):
     """Terminal stripper."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialise."""
         super().__init__()
         self.mapping: dict[ufl.classes.Expr, ufl.classes.Expr] = {}
@@ -57,7 +66,15 @@ class TerminalStripper(DAGTraverser[ufl.classes.Expr]):
         return self.mapping.setdefault(o, o_new)
 
 
-def strip_terminal_data(o):
+@overload
+def strip_terminal_data(o: Form) -> tuple[Form, _TerminalData]: ...
+
+
+@overload
+def strip_terminal_data(o: Integral) -> tuple[Integral, _TerminalData]: ...
+
+
+def strip_terminal_data(o: Form | Integral) -> tuple[Form | Integral, _TerminalData]:
     """Return a new form where all terminals have been replaced by UFL-only equivalents.
 
     This function is useful for forms containing augmented UFL objects that
@@ -74,6 +91,8 @@ def strip_terminal_data(o):
     """
     # We need to keep track of two maps because integrals store references to the
     # domain and ``replace`` expects only a mapping containing ``Expr`` objects.
+    expr_map: dict[ufl.classes.Expr, ufl.classes.Expr]
+    domain_map: dict[AbstractDomain, AbstractDomain]
     if isinstance(o, Form):
         integrals = []
         expr_map = {}
@@ -96,7 +115,30 @@ def strip_terminal_data(o):
         raise ValueError("Only Form or Integral inputs expected")
 
 
-def replace_terminal_data(o, mapping):
+@overload
+def replace_terminal_data(
+    o: Form,
+    mapping: tuple[
+        Mapping[ufl.classes.Expr, ufl.classes.Expr], Mapping[AbstractDomain, AbstractDomain]
+    ],
+) -> Form: ...
+
+
+@overload
+def replace_terminal_data(
+    o: Integral,
+    mapping: tuple[
+        Mapping[ufl.classes.Expr, ufl.classes.Expr], Mapping[AbstractDomain, AbstractDomain]
+    ],
+) -> Integral: ...
+
+
+def replace_terminal_data(
+    o: Form | Integral,
+    mapping: tuple[
+        Mapping[ufl.classes.Expr, ufl.classes.Expr], Mapping[AbstractDomain, AbstractDomain]
+    ],
+) -> Form | Integral:
     """Return a new form where the terminals have been replaced using the provided mapping.
 
     Args:
@@ -119,7 +161,19 @@ def replace_terminal_data(o, mapping):
         raise ValueError("Only Form or Integral inputs expected")
 
 
-def strip_function_space(function_space):
+@overload
+def strip_function_space(function_space: BaseFunctionSpace) -> FunctionSpace: ...
+
+
+@overload
+def strip_function_space(
+    function_space: AbstractFunctionSpace,
+) -> FunctionSpace | TensorProductFunctionSpace | MixedFunctionSpace: ...
+
+
+def strip_function_space(
+    function_space: AbstractFunctionSpace,
+) -> FunctionSpace | TensorProductFunctionSpace | MixedFunctionSpace:
     """Return a new function space with all non-UFL information removed."""
     if isinstance(function_space, FunctionSpace):
         return FunctionSpace(
@@ -129,13 +183,25 @@ def strip_function_space(function_space):
         subspaces = [strip_function_space(sub) for sub in function_space.ufl_sub_spaces()]
         return TensorProductFunctionSpace(*subspaces)
     elif isinstance(function_space, MixedFunctionSpace):
-        subspaces = [strip_function_space(sub) for sub in function_space.ufl_sub_spaces()]
-        return MixedFunctionSpace(*subspaces)
+        stripped_subspaces = [strip_function_space(sub) for sub in function_space.ufl_sub_spaces()]
+        return MixedFunctionSpace(*stripped_subspaces)
     else:
         raise NotImplementedError(f"{type(function_space)} cannot be stripped")
 
 
-def strip_domain(domain):
+@overload
+def strip_domain(domain: Mesh) -> Mesh: ...
+
+
+@overload
+def strip_domain(domain: MeshView) -> MeshView: ...
+
+
+@overload
+def strip_domain(domain: AbstractDomain | None) -> Mesh | MeshView: ...
+
+
+def strip_domain(domain: AbstractDomain | None) -> Mesh | MeshView:
     """Return a new domain with all non-UFL information removed."""
     if isinstance(domain, Mesh):
         return Mesh(domain.ufl_coordinate_element(), domain.ufl_id())

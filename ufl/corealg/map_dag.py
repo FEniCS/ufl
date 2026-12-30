@@ -7,6 +7,9 @@
 #
 # Modified by Massimiliano Leoni, 2016
 
+from collections.abc import Callable, Iterator, Sequence
+from typing import TypeVar
+
 from ufl.core.expr import Expr
 from ufl.core.ufl_type import registry
 from ufl.corealg.multifunction import MultiFunction
@@ -14,8 +17,16 @@ from ufl.corealg.traversal import cutoff_unique_post_traversal, unique_post_trav
 
 __all__ = ["map_expr_dag", "map_expr_dags"]
 
+_T = TypeVar("_T")
 
-def map_expr_dag(function, expression, compress=True, vcache=None, rcache=None):
+
+def map_expr_dag(
+    function: Callable[..., _T],
+    expression: Expr,
+    compress: bool = True,
+    vcache: dict[Expr, _T] | None = None,
+    rcache: dict[_T, _T] | None = None,
+) -> _T:
     """Apply a function to each subexpression node in an expression DAG.
 
     If the same function is called multiple times in a transformation
@@ -46,7 +57,13 @@ def map_expr_dag(function, expression, compress=True, vcache=None, rcache=None):
     return result
 
 
-def map_expr_dags(function, expressions, compress=True, vcache=None, rcache=None):
+def map_expr_dags(
+    function: Callable[..., _T],
+    expressions: Sequence[Expr],
+    compress: bool = True,
+    vcache: dict[Expr, _T] | None = None,
+    rcache: dict[_T, _T] | None = None,
+) -> list[_T]:
     """Apply a function to each sub-expression node in an expression DAG.
 
     If *compress* is ``True`` (default) the output object from
@@ -97,11 +114,11 @@ def map_expr_dags(function, expressions, compress=True, vcache=None, rcache=None
     # Pick faster traversal algorithm if we have no cutoffs
     if any(cutoff_types):
 
-        def traversal(expression):
+        def traversal(expression: Expr) -> Iterator[Expr]:
             return cutoff_unique_post_traversal(expression, cutoff_types, visited)
     else:
 
-        def traversal(expression):
+        def traversal(expression: Expr) -> Iterator[Expr]:
             return unique_post_traversal(expression, visited)
 
     for expression in expressions:

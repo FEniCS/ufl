@@ -11,6 +11,7 @@
 
 import os
 import re
+from collections.abc import Mapping
 from typing import Any
 
 from ufl.argument import Argument
@@ -25,17 +26,18 @@ from ufl.utils.sorting import sorted_by_key
 class FileData:
     """File data."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialise."""
-        self.elements = []
-        self.coefficients = []
-        self.expressions = []
-        self.forms = []
-        self.object_names = {}
-        self.object_by_name = {}
-        self.reserved_objects = {}
+        self.elements: list[AbstractFiniteElement] | tuple[AbstractFiniteElement, ...] = []
+        self.coefficients: list[Coefficient] | tuple[Coefficient, ...] = []
+        # Each entry is a sequence that starts with an expression.
+        self.expressions: list[Any] | tuple[Any, ...] = []
+        self.forms: list[Form] | tuple[Form, ...] = []
+        self.object_names: dict[int, str] = {}
+        self.object_by_name: dict[str, AbstractFiniteElement | Form | Expr] = {}
+        self.reserved_objects: dict[str, Any] = {}
 
-    def __bool__(self):
+    def __bool__(self) -> bool:
         """Convert to a bool."""
         return bool(
             self.elements
@@ -50,13 +52,13 @@ class FileData:
     __nonzero__ = __bool__
 
 
-def read_lines_decoded(fn):
+def read_lines_decoded(fn: str | os.PathLike[str]) -> list[str]:
     """Read decoded lines of a UFL file."""
     r = re.compile(b".*coding: *([^ ]+)")
 
-    def match(line):
+    def match(line: bytes) -> re.Match[bytes] | None:
         """Match."""
-        return r.match(line, re.ASCII)
+        return r.match(line)
 
     # First read lines as bytes
     with open(fn, "rb") as f:
@@ -66,7 +68,8 @@ def read_lines_decoded(fn):
     for i in range(min(2, len(lines))):
         m = match(lines[i])
         if m:
-            (encoding,) = m.groups()
+            # The name of the encoding, without the line ending
+            encoding = m.group(1).strip().decode("ascii")
             # Drop encoding line
             lines = lines[:i] + lines[i + 1 :]
             break
@@ -79,7 +82,7 @@ def read_lines_decoded(fn):
     return [line.decode(encoding=encoding) for line in lines]
 
 
-def read_ufl_file(filename):
+def read_ufl_file(filename: str | os.PathLike[str]) -> str:
     """Read a UFL file."""
     if not os.path.exists(filename):
         raise ValueError(f"File '{filename}' doesn't exist.")
@@ -88,14 +91,14 @@ def read_ufl_file(filename):
     return code
 
 
-def execute_ufl_code(uflcode):
+def execute_ufl_code(uflcode: str) -> dict[str, Any]:
     """Execute code."""
     namespace: dict[str, Any] = {}
     exec(uflcode, namespace)
     return namespace
 
 
-def interpret_ufl_namespace(namespace):
+def interpret_ufl_namespace(namespace: Mapping[str, Any]) -> FileData:
     """Take a namespace dict from an executed ufl file and convert it to a FileData object."""
     # Object to hold all returned data
     ufd = FileData()
@@ -123,7 +126,7 @@ def interpret_ufl_namespace(namespace):
     if forms is None:
         # Get forms from object_by_name, which has already mapped
         # tuple->Form where needed
-        def get_form(name):
+        def get_form(name: str) -> Form | None:
             form = ufd.object_by_name.get(name)
             return form if isinstance(form, Form) else None
 
@@ -188,7 +191,7 @@ def interpret_ufl_namespace(namespace):
     return ufd
 
 
-def load_ufl_file(filename):
+def load_ufl_file(filename: str | os.PathLike[str]) -> FileData:
     """Load a UFL file with elements, coefficients, expressions and forms."""
     # Read code from file and execute it
     uflcode = read_ufl_file(filename)
@@ -196,7 +199,7 @@ def load_ufl_file(filename):
     return interpret_ufl_namespace(namespace)
 
 
-def load_forms(filename):
+def load_forms(filename: str | os.PathLike[str]) -> list[Form] | tuple[Form, ...]:
     """Return a list of all forms in a file."""
     ufd = load_ufl_file(filename)
     return ufd.forms

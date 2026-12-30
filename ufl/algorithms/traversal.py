@@ -8,6 +8,9 @@
 #
 # Modified by Anders Logg, 2008
 
+from collections.abc import Iterable
+from typing import overload
+
 from ufl.action import Action
 from ufl.adjoint import Adjoint
 from ufl.core.expr import Expr
@@ -16,7 +19,15 @@ from ufl.form import BaseForm, Form, FormSum
 from ufl.integral import Integral
 
 
-def iter_expressions(a):
+@overload
+def iter_expressions(a: Form | Integral) -> Iterable[Expr]: ...
+
+
+@overload
+def iter_expressions(a: Expr | BaseForm) -> Iterable[Expr | BaseForm]: ...
+
+
+def iter_expressions(a: Expr | BaseForm | Integral) -> Iterable[Expr | BaseForm]:
     """Handle Form, Integral and any Expr the same way when inspecting expressions.
 
     Returns an iterable over Expr instances:

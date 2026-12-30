@@ -6,14 +6,18 @@
 # SPDX-License-Identifier:    LGPL-3.0-or-later
 
 import warnings
+from collections.abc import Mapping
+from typing import Any
 
 from ufl.checks import is_true_ufl_scalar
 from ufl.constantvalue import as_ufl
 from ufl.core.expr import Expr, ufl_err_str
+from ufl.core.multiindex import Index
 from ufl.core.operator import Operator
 from ufl.core.ufl_type import ufl_type
 from ufl.exprequals import expr_equals
 from ufl.precedence import parstr
+from ufl.utils.stacks import StackDict
 
 # --- Condition classes ---
 
@@ -30,11 +34,11 @@ class Condition(Operator):
     ufl_index_dimensions = ()
     __slots__ = ()
 
-    def __init__(self, operands):
+    def __init__(self, operands: tuple[Expr, ...]) -> None:
         """Initialise."""
         Operator.__init__(self, operands)
 
-    def __bool__(self):
+    def __bool__(self) -> bool:
         """Convert to a bool."""
         # Showing explicit error here to protect against misuse
         raise ValueError("UFL conditions cannot be evaluated as bool in a Python context.")
@@ -48,7 +52,7 @@ class BinaryCondition(Condition):
 
     __slots__ = ("_name",)
 
-    def __init__(self, name, left, right):
+    def __init__(self, name: str, left: Expr | complex, right: Expr | complex) -> None:
         """Initialise."""
         left = as_ufl(left)
         right = as_ufl(right)
@@ -77,13 +81,13 @@ class BinaryCondition(Condition):
             if left.ufl_free_indices != () or right.ufl_free_indices != ():
                 raise ValueError("Expecting scalar arguments.")
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Format as a string."""
         a, b = self.ufl_operands
         return f"{parstr(a, self)} {self._name} {parstr(b, self)}"
 
 
-def _check_has_value(*values):
+def _check_has_value(*values: object) -> None:
     """Raise an error if a value is an expression that could not be evaluated.
 
     Python compares expressions by their representation, so ``==`` and ``!=`` would
@@ -101,20 +105,27 @@ class EQ(BinaryCondition):
 
     __slots__ = ()
 
-    def __init__(self, left, right):
+    def __init__(self, left: Expr | complex, right: Expr | complex) -> None:
         """Initialise."""
         BinaryCondition.__init__(self, "==", left, right)
 
-    def evaluate(self, x, mapping, component, index_values):
+    def evaluate(
+        self,
+        x: Any,
+        mapping: Mapping[Expr, Any],
+        component: tuple[int, ...],
+        index_values: StackDict[Index, int],
+    ) -> bool:
         """Evaluate."""
         a = self.ufl_operands[0].evaluate(x, mapping, component, index_values)
         b = self.ufl_operands[1].evaluate(x, mapping, component, index_values)
         _check_has_value(a, b)
         return bool(a == b)
 
-    def __bool__(self):
+    def __bool__(self) -> bool:
         """Convert to a bool."""
-        return expr_equals(self.ufl_operands[0], self.ufl_operands[1])
+        equal: bool = expr_equals(self.ufl_operands[0], self.ufl_operands[1])
+        return equal
 
     __nonzero__ = __bool__
 
@@ -127,18 +138,24 @@ class NE(BinaryCondition):
 
     __slots__ = ()
 
-    def __init__(self, left, right):
+    def __init__(self, left: Expr | complex, right: Expr | complex) -> None:
         """Initialise."""
         BinaryCondition.__init__(self, "!=", left, right)
 
-    def evaluate(self, x, mapping, component, index_values):
+    def evaluate(
+        self,
+        x: Any,
+        mapping: Mapping[Expr, Any],
+        component: tuple[int, ...],
+        index_values: StackDict[Index, int],
+    ) -> bool:
         """Evaluate."""
         a = self.ufl_operands[0].evaluate(x, mapping, component, index_values)
         b = self.ufl_operands[1].evaluate(x, mapping, component, index_values)
         _check_has_value(a, b)
         return bool(a != b)
 
-    def __bool__(self):
+    def __bool__(self) -> bool:
         """Convert to a bool."""
         return not expr_equals(self.ufl_operands[0], self.ufl_operands[1])
 
@@ -151,11 +168,17 @@ class LE(BinaryCondition):
 
     __slots__ = ()
 
-    def __init__(self, left, right):
+    def __init__(self, left: Expr | complex, right: Expr | complex) -> None:
         """Initialise."""
         BinaryCondition.__init__(self, "<=", left, right)
 
-    def evaluate(self, x, mapping, component, index_values):
+    def evaluate(
+        self,
+        x: Any,
+        mapping: Mapping[Expr, Any],
+        component: tuple[int, ...],
+        index_values: StackDict[Index, int],
+    ) -> bool:
         """Evaluate."""
         a = self.ufl_operands[0].evaluate(x, mapping, component, index_values)
         b = self.ufl_operands[1].evaluate(x, mapping, component, index_values)
@@ -168,11 +191,17 @@ class GE(BinaryCondition):
 
     __slots__ = ()
 
-    def __init__(self, left, right):
+    def __init__(self, left: Expr | complex, right: Expr | complex) -> None:
         """Initialise."""
         BinaryCondition.__init__(self, ">=", left, right)
 
-    def evaluate(self, x, mapping, component, index_values):
+    def evaluate(
+        self,
+        x: Any,
+        mapping: Mapping[Expr, Any],
+        component: tuple[int, ...],
+        index_values: StackDict[Index, int],
+    ) -> bool:
         """Evaluate."""
         a = self.ufl_operands[0].evaluate(x, mapping, component, index_values)
         b = self.ufl_operands[1].evaluate(x, mapping, component, index_values)
@@ -185,11 +214,17 @@ class LT(BinaryCondition):
 
     __slots__ = ()
 
-    def __init__(self, left, right):
+    def __init__(self, left: Expr | complex, right: Expr | complex) -> None:
         """Initialise."""
         BinaryCondition.__init__(self, "<", left, right)
 
-    def evaluate(self, x, mapping, component, index_values):
+    def evaluate(
+        self,
+        x: Any,
+        mapping: Mapping[Expr, Any],
+        component: tuple[int, ...],
+        index_values: StackDict[Index, int],
+    ) -> bool:
         """Evaluate."""
         a = self.ufl_operands[0].evaluate(x, mapping, component, index_values)
         b = self.ufl_operands[1].evaluate(x, mapping, component, index_values)
@@ -202,11 +237,17 @@ class GT(BinaryCondition):
 
     __slots__ = ()
 
-    def __init__(self, left, right):
+    def __init__(self, left: Expr | complex, right: Expr | complex) -> None:
         """Initialise."""
         BinaryCondition.__init__(self, ">", left, right)
 
-    def evaluate(self, x, mapping, component, index_values):
+    def evaluate(
+        self,
+        x: Any,
+        mapping: Mapping[Expr, Any],
+        component: tuple[int, ...],
+        index_values: StackDict[Index, int],
+    ) -> bool:
         """Evaluate."""
         a = self.ufl_operands[0].evaluate(x, mapping, component, index_values)
         b = self.ufl_operands[1].evaluate(x, mapping, component, index_values)
@@ -219,11 +260,17 @@ class AndCondition(BinaryCondition):
 
     __slots__ = ()
 
-    def __init__(self, left, right):
+    def __init__(self, left: Expr, right: Expr) -> None:
         """Initialise."""
         BinaryCondition.__init__(self, "&&", left, right)
 
-    def evaluate(self, x, mapping, component, index_values):
+    def evaluate(
+        self,
+        x: Any,
+        mapping: Mapping[Expr, Any],
+        component: tuple[int, ...],
+        index_values: StackDict[Index, int],
+    ) -> bool:
         """Evaluate."""
         a = self.ufl_operands[0].evaluate(x, mapping, component, index_values)
         b = self.ufl_operands[1].evaluate(x, mapping, component, index_values)
@@ -236,11 +283,17 @@ class OrCondition(BinaryCondition):
 
     __slots__ = ()
 
-    def __init__(self, left, right):
+    def __init__(self, left: Expr, right: Expr) -> None:
         """Initialise."""
         BinaryCondition.__init__(self, "||", left, right)
 
-    def evaluate(self, x, mapping, component, index_values):
+    def evaluate(
+        self,
+        x: Any,
+        mapping: Mapping[Expr, Any],
+        component: tuple[int, ...],
+        index_values: StackDict[Index, int],
+    ) -> bool:
         """Evaluate."""
         a = self.ufl_operands[0].evaluate(x, mapping, component, index_values)
         b = self.ufl_operands[1].evaluate(x, mapping, component, index_values)
@@ -253,18 +306,24 @@ class NotCondition(Condition):
 
     __slots__ = ()
 
-    def __init__(self, condition):
+    def __init__(self, condition: Expr) -> None:
         """Initialise."""
         Condition.__init__(self, (condition,))
         if not isinstance(condition, Condition):
             raise ValueError("Expecting a condition.")
 
-    def evaluate(self, x, mapping, component, index_values):
+    def evaluate(
+        self,
+        x: Any,
+        mapping: Mapping[Expr, Any],
+        component: tuple[int, ...],
+        index_values: StackDict[Index, int],
+    ) -> bool:
         """Evaluate."""
         a = self.ufl_operands[0].evaluate(x, mapping, component, index_values)
         return bool(not a)
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Format as a string."""
         return f"!({self.ufl_operands[0]!s})"
 
@@ -279,7 +338,9 @@ class Conditional(Operator):
     __slots__ = ("_initialised",)
     _initialised: bool
 
-    def __new__(cls, condition, true_value, false_value):
+    def __new__(  # type: ignore[misc]
+        cls, condition: Expr, true_value: Expr | complex, false_value: Expr | complex
+    ) -> Expr | complex:
         """Create a new Conditional."""
         # Simplify
         if bool(true_value == false_value):
@@ -289,7 +350,9 @@ class Conditional(Operator):
         self._initialised = False
         return self
 
-    def __init__(self, condition, true_value, false_value):
+    def __init__(
+        self, condition: Expr, true_value: Expr | complex, false_value: Expr | complex
+    ) -> None:
         """Initialise."""
         if self._initialised:
             return
@@ -319,7 +382,13 @@ class Conditional(Operator):
         Operator.__init__(self, (condition, true_value, false_value))
         self._initialised = True
 
-    def evaluate(self, x, mapping, component, index_values):
+    def evaluate(
+        self,
+        x: Any,
+        mapping: Mapping[Expr, Any],
+        component: tuple[int, ...],
+        index_values: StackDict[Index, int],
+    ) -> Any:
         """Evaluate."""
         c = self.ufl_operands[0].evaluate(x, mapping, component, index_values)
         if c:
@@ -328,22 +397,22 @@ class Conditional(Operator):
             a = self.ufl_operands[2]
         return a.evaluate(x, mapping, component, index_values)
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Format as a string."""
         return "{} ? {} : {}".format(*tuple(parstr(o, self) for o in self.ufl_operands))
 
     @property
-    def ufl_shape(self):
+    def ufl_shape(self) -> tuple[int, ...]:
         """Return shape."""
         return self.ufl_operands[1].ufl_shape
 
     @property
-    def ufl_free_indices(self):
+    def ufl_free_indices(self) -> tuple[int, ...]:
         """Return free indices."""
         return self.ufl_operands[1].ufl_free_indices
 
     @property
-    def ufl_index_dimensions(self):
+    def ufl_index_dimensions(self) -> tuple[int, ...]:
         """Return index dimensions."""
         return self.ufl_operands[1].ufl_index_dimensions
 
@@ -360,13 +429,19 @@ class MinValue(Operator):
     ufl_index_dimensions = ()
     __slots__ = ()
 
-    def __init__(self, left, right):
+    def __init__(self, left: Expr, right: Expr) -> None:
         """Initialise."""
         Operator.__init__(self, (left, right))
         if not (is_true_ufl_scalar(left) and is_true_ufl_scalar(right)):
             raise ValueError("Expecting scalar arguments.")
 
-    def evaluate(self, x, mapping, component, index_values):
+    def evaluate(
+        self,
+        x: Any,
+        mapping: Mapping[Expr, Any],
+        component: tuple[int, ...],
+        index_values: StackDict[Index, int],
+    ) -> Any:
         """Evaluate."""
         a, b = self.ufl_operands
         a = a.evaluate(x, mapping, component, index_values)
@@ -381,7 +456,7 @@ class MinValue(Operator):
             raise
         return res
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Format as a string."""
         return "min_value({}, {})".format(*self.ufl_operands)
 
@@ -395,13 +470,19 @@ class MaxValue(Operator):
     ufl_index_dimensions = ()
     __slots__ = ()
 
-    def __init__(self, left, right):
+    def __init__(self, left: Expr, right: Expr) -> None:
         """Initialise."""
         Operator.__init__(self, (left, right))
         if not (is_true_ufl_scalar(left) and is_true_ufl_scalar(right)):
             raise ValueError("Expecting scalar arguments.")
 
-    def evaluate(self, x, mapping, component, index_values):
+    def evaluate(
+        self,
+        x: Any,
+        mapping: Mapping[Expr, Any],
+        component: tuple[int, ...],
+        index_values: StackDict[Index, int],
+    ) -> Any:
         """Evaluate."""
         a, b = self.ufl_operands
         a = a.evaluate(x, mapping, component, index_values)
@@ -415,6 +496,6 @@ class MaxValue(Operator):
             raise
         return res
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Format as a string."""
         return "max_value({}, {})".format(*self.ufl_operands)

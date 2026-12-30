@@ -11,8 +11,15 @@ import warnings
 
 import numpy as np
 
+from ufl.utils.counted import Counted
 
-def topological_sorting(nodes, edges):
+_T = typing.TypeVar("_T")
+_K = typing.TypeVar("_K")
+_V = typing.TypeVar("_V")
+_C = typing.TypeVar("_C", bound=Counted)
+
+
+def topological_sorting(nodes: list[_T], edges: typing.Mapping[_T, list[_T]]) -> list[_T]:
     """Return a topologically sorted list of the nodes.
 
     Implemented algorithm from Wikipedia (http://en.wikipedia.org/wiki/Topological_sorting).
@@ -44,17 +51,17 @@ def topological_sorting(nodes, edges):
     return L
 
 
-def sorted_by_count(seq):
+def sorted_by_count(seq: typing.Iterable[_C]) -> list[_C]:
     """Sort a sequence by the item.count()."""
     return sorted(seq, key=lambda x: x.count())
 
 
-def sorted_by_key(mapping):
+def sorted_by_key(mapping: typing.Mapping[_K, _V]) -> list[tuple[_K, _V]]:
     """Sort dict items by key, allowing different key types."""
 
     # Python3 doesn't allow comparing builtins of different type,
     # therefore the typename trick here
-    def _key(x):
+    def _key(x: tuple[_K, _V]) -> tuple[str, _K]:
         return (type(x[0]).__name__, x[0])
 
     return sorted(mapping.items(), key=_key)

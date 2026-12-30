@@ -99,7 +99,7 @@ class LowerCompoundAlgebra(DAGTraverser[ufl.classes.Expr | ufl.classes.BaseForm]
     def _(self, o: ufl.classes.Cross, a: ufl.classes.Expr, b: ufl.classes.Expr) -> ufl.classes.Expr:
         """Lower a cross."""
 
-        def c(i, j):
+        def c(i: int, j: int) -> ufl.classes.Expr:
             return Product(a[i], b[j]) - Product(a[j], b[i])
 
         return as_vector((c(1, 2), c(2, 0), c(0, 1)))

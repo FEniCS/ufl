@@ -16,8 +16,8 @@ objects.
 
 import operator
 import warnings
-from collections.abc import Callable
-from typing import overload
+from collections.abc import Callable, Iterable
+from typing import TypeAlias, overload
 
 import numpy as np
 
@@ -38,6 +38,7 @@ from ufl.conditional import (
 )
 from ufl.constantvalue import ComplexValue, RealValue, Zero, as_ufl, zero
 from ufl.core.expr import Expr
+from ufl.core.multiindex import IndexBase
 from ufl.core.terminal import FormArgument
 from ufl.differentiation import Curl, Div, Grad, NablaDiv, NablaGrad, VariableDerivative
 from ufl.domain import extract_domains, extract_unique_domain, find_geometric_dimension
@@ -82,16 +83,19 @@ from ufl.tensoralgebra import (
 from ufl.tensors import as_matrix, as_tensor, as_vector
 from ufl.variable import Variable
 
+# A list of expressions, nested as deeply as the rank of a tensor
+_NestedExprList: TypeAlias = "list[Expr] | list[_NestedExprList]"
+
 # --- Basic operators ---
 
 
-def rank(f):
+def rank(f: Expr | complex) -> int:
     """The rank of f."""
     f = as_ufl(f)
     return len(f.ufl_shape)
 
 
-def shape(f):
+def shape(f: Expr | complex) -> tuple[int, ...]:
     """The shape of f."""
     f = as_ufl(f)
     return f.ufl_shape
@@ -126,13 +130,15 @@ def imag(f: Expr | complex) -> Expr:
 # --- Elementwise tensor operators ---
 
 
-def elem_op_items(op_ind, indices, *args):
+def elem_op_items(
+    op_ind: Callable[..., Expr], indices: Iterable[int], *args: Expr
+) -> _NestedExprList:
     """Elem op items."""
     sh = args[0].ufl_shape
     indices = tuple(indices)
     n = sh[len(indices)]
 
-    def extind(ii):
+    def extind(ii: int) -> tuple[int, ...]:
         return indices + (ii,)
 
     if len(sh) == len(indices) + 1:
@@ -141,7 +147,7 @@ def elem_op_items(op_ind, indices, *args):
         return [elem_op_items(op_ind, extind(i), *args) for i in range(n)]
 
 
-def elem_op(op, *args):
+def elem_op(op: Callable[..., Expr], *args: Expr | complex) -> Expr:
     """Apply element-wise operations.
 
     Take the element-wise application of operator op on scalar values
@@ -155,23 +161,23 @@ def elem_op(op, *args):
     if sh == ():
         return op(*ufl_args)
 
-    def op_ind(ind, *args):
+    def op_ind(ind: tuple[int, ...], *args: Expr) -> Expr:
         return op(*[x[ind] for x in args])
 
     return as_tensor(elem_op_items(op_ind, (), *ufl_args))
 
 
-def elem_mult(A, B):
+def elem_mult(A: Expr | complex, B: Expr | complex) -> Expr:
     """Take the elementwise multiplication of tensors A and B with the same shape."""
     return elem_op(operator.mul, A, B)
 
 
-def elem_div(A, B):
+def elem_div(A: Expr | complex, B: Expr | complex) -> Expr:
     """Take the elementwise division of tensors A and B with the same shape."""
     return elem_op(operator.truediv, A, B)
 
 
-def elem_pow(A, B):
+def elem_pow(A: Expr | complex, B: Expr | complex) -> Expr:
     """Take the elementwise power of tensors A and B with the same shape."""
     return elem_op(operator.pow, A, B)
 
@@ -179,7 +185,7 @@ def elem_pow(A, B):
 # --- Tensor operators ---
 
 
-def transpose(A):
+def transpose(A: Expr | complex) -> Expr:
     """Take the transposed of tensor A."""
     A = as_ufl(A)
     if A.ufl_shape == ():
@@ -187,7 +193,19 @@ def transpose(A):
     return Transposed(A)
 
 
-def outer(*operands):
+@overload
+def outer(a: Expr, /) -> Expr: ...
+
+
+@overload
+def outer(a: complex, /) -> complex: ...
+
+
+@overload
+def outer(a: Expr | complex, b: Expr | complex, /, *operands: Expr | complex) -> Expr: ...
+
+
+def outer(*operands: Expr | complex) -> Expr | complex:
     """Take the outer product of two or more operands.
 
     The complex conjugate of the first argument is taken.
@@ -207,7 +225,7 @@ def outer(*operands):
     return Outer(a, b)
 
 
-def inner(a, b):
+def inner(a: Expr | complex, b: Expr | complex) -> Expr:
     """Take the inner product of a and b.
 
     The complex conjugate of the second argument is taken.
@@ -219,7 +237,7 @@ def inner(a, b):
     return Inner(a, b)
 
 
-def dot(a, b):
+def dot(a: Expr | complex, b: Expr | complex) -> Expr:
     """Take the dot product of a and b.
 
     This won't take the complex conjugate of the second argument.
@@ -231,7 +249,7 @@ def dot(a, b):
     return Dot(a, b)
 
 
-def perp(v):
+def perp(v: Expr | complex) -> Expr:
     """Take the perp of v.
 
     I.e. :math:`(-v_1, +v_0)`.
@@ -242,14 +260,14 @@ def perp(v):
     return Perp(v)
 
 
-def cross(a, b):
+def cross(a: Expr | complex, b: Expr | complex) -> Expr:
     """Take the cross product of a and b."""
     a = as_ufl(a)
     b = as_ufl(b)
     return Cross(a, b)
 
 
-def det(A):
+def det(A: Expr | complex) -> Expr:
     """Take the determinant of A."""
     A = as_ufl(A)
     if A.ufl_shape == ():
@@ -257,7 +275,7 @@ def det(A):
     return Determinant(A)
 
 
-def inv(A):
+def inv(A: Expr | complex) -> Expr:
     """Take the inverse of A."""
     A = as_ufl(A)
     if A.ufl_shape == ():
@@ -265,19 +283,19 @@ def inv(A):
     return Inverse(A)
 
 
-def cofac(A):
+def cofac(A: Expr | complex) -> Expr:
     """Take the cofactor of A."""
     A = as_ufl(A)
     return Cofactor(A)
 
 
-def tr(A):
+def tr(A: Expr | complex) -> Expr:
     """Take the trace of A."""
     A = as_ufl(A)
     return Trace(A)
 
 
-def diag(A):
+def diag(A: Expr) -> Expr:
     """Diagonal rank-2 tensor.
 
     Take the diagonal part of rank 2 tensor A or make a diagonal rank 2
@@ -301,13 +319,13 @@ def diag(A):
     # Build matrix row by row
     rows = []
     for i in range(n):
-        row = [0] * n
+        row: list[Expr | int] = [0] * n
         row[i] = A[i] if r == 1 else A[i, i]
         rows.append(row)
     return as_matrix(rows)
 
 
-def diag_vector(A):
+def diag_vector(A: Expr) -> Expr:
     """Take the diagonal part of rank 2 tensor A and return as a vector.
 
     See also diag.
@@ -325,13 +343,13 @@ def diag_vector(A):
     return as_vector([A[i, i] for i in range(n)])
 
 
-def dev(A):
+def dev(A: Expr | complex) -> Expr:
     """Take the deviatoric part of A."""
     A = as_ufl(A)
     return Deviatoric(A)
 
 
-def skew(A):
+def skew(A: Expr | complex) -> Expr:
     """Take the skew symmetric part of A."""
     A = as_ufl(A)
     return Skew(A)
@@ -346,7 +364,7 @@ def sym(A: Expr) -> Expr:
 # --- Differential operators
 
 
-def Dx(f, *i):
+def Dx(f: Expr | complex, *i: int | IndexBase | tuple[int | IndexBase, ...]) -> Expr:
     """Take the partial derivative of f with respect to spatial variable number i.
 
     Equivalent to ``f.dx(*i)``.
@@ -356,7 +374,7 @@ def Dx(f, *i):
     return f.dx(*i)
 
 
-def Dn(f):
+def Dn(f: Expr | complex) -> Expr:
     """Take the directional derivative of f in the facet normal direction.
 
     The facet normal is Dn(f) := dot(grad(f), n).
@@ -367,7 +385,15 @@ def Dn(f):
     return dot(grad(f), FacetNormal(extract_unique_domain(f)))
 
 
-def diff(f, v):
+@overload
+def diff(f: Form, v: Variable | Coefficient | SpatialCoordinate) -> Form: ...
+
+
+@overload
+def diff(f: Expr | complex, v: Variable | Coefficient | SpatialCoordinate) -> Expr: ...
+
+
+def diff(f: Form | Expr | complex, v: Variable | Coefficient | SpatialCoordinate) -> Form | Expr:
     """Take the derivative of f with respect to the variable v.
 
     If f is a form, diff is applied to each integrand.
@@ -388,7 +414,7 @@ def diff(f, v):
         raise ValueError("Expecting a Variable or SpatialCoordinate in diff.")
 
 
-def grad(f):
+def grad(f: Expr | complex) -> Expr:
     """Take the gradient of f.
 
     This operator follows the grad convention where
@@ -409,7 +435,7 @@ def grad(f):
     return Grad(f)
 
 
-def div(f):
+def div(f: Expr | complex) -> Expr:
     """Take the divergence of f.
 
     This operator follows the div convention where
@@ -428,7 +454,7 @@ def div(f):
     return Div(f)
 
 
-def nabla_grad(f):
+def nabla_grad(f: Expr | complex) -> Expr:
     """Take the gradient of f.
 
     This operator follows the grad convention where
@@ -448,7 +474,7 @@ def nabla_grad(f):
     return NablaGrad(f)
 
 
-def nabla_div(f):
+def nabla_div(f: Expr | complex) -> Expr:
     """Take the divergence of f.
 
     This operator follows the div convention where
@@ -467,7 +493,7 @@ def nabla_div(f):
     return NablaDiv(f)
 
 
-def curl(f):
+def curl(f: Expr | complex) -> Expr:
     """Take the curl of f."""
     f = as_ufl(f)
     return Curl(f)
@@ -479,7 +505,7 @@ rot = curl
 # --- DG operators ---
 
 
-def jump(v, n=None):
+def jump(v: Expr | complex, n: Expr | None = None) -> Expr:
     """Take the jump of v across a facet."""
     v = as_ufl(v)
     is_constant = len(extract_domains(v)) > 0
@@ -505,7 +531,7 @@ def jump(v, n=None):
         return Zero(v.ufl_shape, v.ufl_free_indices, v.ufl_index_dimensions)
 
 
-def avg(v):
+def avg(v: Expr | complex) -> Expr:
     """Take the average of v across a facet."""
     v = as_ufl(v)
     return 0.5 * (v("+") + v("-"))
@@ -524,7 +550,7 @@ def facet_avg(f: Expr) -> Expr:
 # --- Other operators ---
 
 
-def variable(e):
+def variable(e: Expr | complex) -> Variable:
     """Define a variable representing the given expression.
 
     See also diff().
@@ -550,17 +576,17 @@ def eq(left: Expr | complex, right: Expr | complex) -> Expr:
     return EQ(left, right)
 
 
-def ne(left, right):
+def ne(left: Expr | complex, right: Expr | complex) -> Expr:
     """A boolean expression (left != right) for use with conditional."""
     return NE(left, right)
 
 
-def le(left, right):
+def le(left: Expr | complex, right: Expr | complex) -> Expr:
     """A boolean expression (left <= right) for use with conditional."""
     return as_ufl(left) <= as_ufl(right)
 
 
-def ge(left, right):
+def ge(left: Expr | complex, right: Expr | complex) -> Expr:
     """A boolean expression (left >= right) for use with conditional."""
     return as_ufl(left) >= as_ufl(right)
 
@@ -570,22 +596,22 @@ def lt(left: Expr | complex, right: Expr | complex) -> Expr:
     return as_ufl(left) < as_ufl(right)
 
 
-def gt(left, right):
+def gt(left: Expr | complex, right: Expr | complex) -> Expr:
     """A boolean expression (left > right) for use with conditional."""
     return as_ufl(left) > as_ufl(right)
 
 
-def And(left, right):
+def And(left: Expr, right: Expr) -> Expr:
     """A boolean expression (left and right) for use with conditional."""
     return AndCondition(left, right)
 
 
-def Or(left, right):
+def Or(left: Expr, right: Expr) -> Expr:
     """A boolean expression (left or right) for use with conditional."""
     return OrCondition(left, right)
 
 
-def Not(condition):
+def Not(condition: Expr) -> Expr:
     """A boolean expression (not condition) for use with conditional."""
     return NotCondition(condition)
 
@@ -825,29 +851,41 @@ def erf(f: Expr | complex) -> Expr | float | complex:
     return _mathfunction(f, Erf)
 
 
-def bessel_J(nu: Expr | complex, f: Expr | complex) -> Expr:
-    """Cylindrical Bessel function of the first kind."""
+def bessel_J(nu: Expr | float, f: Expr | complex) -> Expr:
+    """Cylindrical Bessel function of the first kind.
+
+    The order ``nu`` must be a real number: a Python number or a real UFL literal.
+    """
     nu = as_ufl(nu)
     f = as_ufl(f)
     return BesselJ(nu, f)
 
 
-def bessel_Y(nu: Expr | complex, f: Expr | complex) -> Expr:
-    """Cylindrical Bessel function of the second kind."""
+def bessel_Y(nu: Expr | float, f: Expr | complex) -> Expr:
+    """Cylindrical Bessel function of the second kind.
+
+    The order ``nu`` must be a real number: a Python number or a real UFL literal.
+    """
     nu = as_ufl(nu)
     f = as_ufl(f)
     return BesselY(nu, f)
 
 
-def bessel_I(nu: Expr | complex, f: Expr | complex) -> Expr:
-    """Regular modified cylindrical Bessel function."""
+def bessel_I(nu: Expr | float, f: Expr | complex) -> Expr:
+    """Regular modified cylindrical Bessel function.
+
+    The order ``nu`` must be a real number: a Python number or a real UFL literal.
+    """
     nu = as_ufl(nu)
     f = as_ufl(f)
     return BesselI(nu, f)
 
 
-def bessel_K(nu: Expr | complex, f: Expr | complex) -> Expr:
-    """Irregular modified cylindrical Bessel function."""
+def bessel_K(nu: Expr | float, f: Expr | complex) -> Expr:
+    """Irregular modified cylindrical Bessel function.
+
+    The order ``nu`` must be a real number: a Python number or a real UFL literal.
+    """
     nu = as_ufl(nu)
     f = as_ufl(f)
     return BesselK(nu, f)
@@ -856,7 +894,7 @@ def bessel_K(nu: Expr | complex, f: Expr | complex) -> Expr:
 # --- Special function for exterior_derivative
 
 
-def _smallest_sub_space(f):
+def _smallest_sub_space(f: Expr) -> FunctionSpace:
     """Return the smallest sub space of a function space that holds ``f``.
 
     ``f`` consists of consecutive components of a function ``w`` in ``V = V_1 x ... x V_n``.
@@ -878,7 +916,7 @@ def _smallest_sub_space(f):
     return FunctionSpace(domain, element)
 
 
-def _sobolev_space(f):
+def _sobolev_space(f: Expr) -> sobolevspace.SobolevSpace:
     """Return the Sobolev space of ``f``, which tells the kind of differential form ``f`` is."""
     components = [f[i] for i in np.ndindex(f.ufl_shape)]
 
@@ -897,7 +935,7 @@ def _sobolev_space(f):
     return V.ufl_element().sobolev_space
 
 
-def exterior_derivative(f):
+def exterior_derivative(f: Expr) -> Expr:
     """Take the exterior derivative of f.
 
     The exterior derivative uses the element Sobolev space to

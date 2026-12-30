@@ -13,13 +13,16 @@ Terminal the superclass for all types that are terminal nodes in an expression t
 
 from __future__ import annotations
 
+import collections.abc
+import typing
 import warnings
-from typing import TYPE_CHECKING
 
+import ufl  # For annotations only: importing the classes here would be circular.
+import ufl.utils.stacks  # Qualified: Sphinx documents a class imported by name again.
 from ufl.core.expr import Expr
 from ufl.core.ufl_type import ufl_type
 
-if TYPE_CHECKING:
+if typing.TYPE_CHECKING:
     from ufl.finiteelement import AbstractFiniteElement
     from ufl.functionspace import BaseFunctionSpace
 
@@ -34,7 +37,7 @@ class Terminal(Expr):
     _ufl_is_terminal_ = True
     __slots__ = ()
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialise the terminal."""
         Expr.__init__(self)
 
@@ -50,9 +53,18 @@ class Terminal(Expr):
         """A terminal has no free indices, unless a subclass defines them."""
         return ()
 
-    def ufl_domains(self):
+    def ufl_domains(self) -> tuple[ufl.AbstractDomain, ...]:
         """Return tuple of domains related to this terminal object."""
         raise NotImplementedError("Missing implementation of domains().")
+
+    if typing.TYPE_CHECKING:
+        # Declared for type checking only. Every concrete terminal defines this. Some
+        # inherit it from a class that follows this one in their method resolution
+        # order (``BaseArgument``, ``BaseCoefficient``), so defining it here would
+        # shadow it.
+
+        def is_cellwise_constant(self) -> bool:
+            """Return whether this terminal is spatially constant over each cell."""
 
     def _ufl_converted_value_(self) -> float | complex | None:
         """Return the value from the type's own conversion to a number, or None.
@@ -71,7 +83,14 @@ class Terminal(Expr):
                     continue
         return None
 
-    def evaluate(self, x, mapping, component, index_values, derivatives=()):
+    def evaluate(
+        self,
+        x: typing.Any,
+        mapping: collections.abc.Mapping[Expr, typing.Any],
+        component: tuple[int, ...],
+        index_values: ufl.utils.stacks.StackDict[ufl.Index, int],
+        derivatives: tuple[int, ...] = (),
+    ) -> typing.Any:
         """Get *self* from *mapping* and return the component asked for."""
         f = mapping.get(self)
         # No mapping, trying to evaluate self as a constant
@@ -106,19 +125,28 @@ class Terminal(Expr):
             f = f[c]
         return f
 
-    def _evaluate_derivatives(self, x, mapping, component, index_values, derivatives):
+    def _evaluate_derivatives(
+        self,
+        x: typing.Any,
+        mapping: collections.abc.Mapping[Expr, typing.Any],
+        component: tuple[int, ...],
+        index_values: ufl.utils.stacks.StackDict[ufl.Index, int],
+        derivatives: tuple[int, ...],
+    ) -> typing.Any:
         """Evaluate derivatives of the terminal in the given directions."""
         return self.evaluate(x, mapping, component, index_values, derivatives=derivatives)
 
-    def _ufl_signature_data_(self, renumbering):
+    def _ufl_signature_data_(
+        self, renumbering: collections.abc.Mapping[typing.Any, int]
+    ) -> collections.abc.Hashable:
         """Default signature data for of terminals just return the repr string."""
         return repr(self)
 
-    def _ufl_compute_hash_(self):
+    def _ufl_compute_hash_(self) -> int:
         """Default hash of terminals just hash the repr string."""
         return hash(repr(self))
 
-    def __eq__(self, other):
+    def __eq__(self, other: object) -> bool:
         """Default comparison of terminals just compare repr strings."""
         return repr(self) == repr(other)
 
@@ -132,11 +160,11 @@ class FormArgument(Terminal):
 
     __slots__ = ()
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialise the form argument."""
         Terminal.__init__(self)
 
-    if TYPE_CHECKING:
+    if typing.TYPE_CHECKING:
         # Declared for type checking only. The concrete form arguments inherit these
         # from ``BaseArgument`` and ``BaseCoefficient``, which follow this class in
         # their method resolution order, so defining them here would shadow them.

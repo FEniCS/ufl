@@ -118,10 +118,15 @@ def map_integrands(
             total = sum(component * w for component, w in nonzero_components)
             assert isinstance(total, Expr)
             return total
-        return FormSum(*nonzero_components)
+        # FormSum expects BaseForm components. A mix of forms and of expressions that
+        # are not forms is not ruled out here.
+        return FormSum(*nonzero_components)  # type: ignore[arg-type]
     elif isinstance(form, Adjoint):
         # Zeros are caught inside `Adjoint.__new__`
-        return Adjoint(map_integrands(function, form._form, only_integral_type))
+        mapped = map_integrands(function, form._form, only_integral_type)
+        # Adjoint takes a BaseForm, and fails for any other expression.
+        assert isinstance(mapped, BaseForm)
+        return Adjoint(mapped)
     elif isinstance(form, Action):
         left = map_integrands(function, form._left, only_integral_type)
         right = map_integrands(function, form._right, only_integral_type)
@@ -129,7 +134,11 @@ def map_integrands(
         return Action(left, right)
     elif isinstance(form, ZeroBaseForm):
         # An argument is not a form with integrands, so it is mapped as a whole.
-        return ZeroBaseForm(tuple(function(arg) for arg in form._arguments))
+        # The function is expected to return an argument for an argument, which its
+        # declared type does not say.
+        return ZeroBaseForm(
+            tuple(function(arg) for arg in form._arguments)  # type: ignore[misc]
+        )
     elif isinstance(form, Expr | BaseForm):
         integrand = form
         return function(integrand)
@@ -137,7 +146,48 @@ def map_integrands(
         raise ValueError("Expecting Form, Integral or Expr.")
 
 
-def map_integrand_dags(function, form, only_integral_type=None, compress=True):
+@overload
+def map_integrand_dags(
+    function: Callable[..., Expr | BaseForm],
+    form: Form,
+    only_integral_type: Container[str] | None = None,
+    compress: bool = True,
+) -> Form: ...
+
+
+@overload
+def map_integrand_dags(
+    function: Callable[..., Expr | BaseForm],
+    form: Integral,
+    only_integral_type: Container[str] | None = None,
+    compress: bool = True,
+) -> Integral: ...
+
+
+@overload
+def map_integrand_dags(
+    function: Callable[..., Expr | BaseForm],
+    form: Expr,
+    only_integral_type: Container[str] | None = None,
+    compress: bool = True,
+) -> Expr: ...
+
+
+@overload
+def map_integrand_dags(
+    function: Callable[..., Expr | BaseForm],
+    form: BaseForm,
+    only_integral_type: Container[str] | None = None,
+    compress: bool = True,
+) -> BaseForm | Expr: ...
+
+
+def map_integrand_dags(
+    function: Callable[..., Expr | BaseForm],
+    form: Expr | BaseForm | Integral,
+    only_integral_type: Container[str] | None = None,
+    compress: bool = True,
+) -> Expr | BaseForm | Integral:
     """Map integrand dags."""
     return map_integrands(
         lambda expr: map_expr_dag(function, expr, compress), form, only_integral_type

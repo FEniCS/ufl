@@ -85,12 +85,14 @@ class RestrictionPropagator(DAGTraverser[ufl.classes.Expr]):
 
     # --- Reusable rules
 
-    def _extract_and_check_domain(self, o):
+    def _extract_and_check_domain(self, o: ufl.classes.Expr) -> AbstractDomain:
         """Extract single domain from a ufl."""
         domain = extract_unique_domain(o, expand_mesh_sequence=True)
         assert self.default_restrictions is not None
         if domain not in self.default_restrictions:
             raise RuntimeError(f"Integral type on {domain} not known")
+        # The keys of default_restrictions are domains.
+        assert domain is not None
         return domain
 
     def _ignore_restriction(self, o: ufl.classes.Expr) -> ufl.classes.Expr:

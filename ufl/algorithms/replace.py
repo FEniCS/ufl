@@ -11,12 +11,12 @@
 from collections import OrderedDict
 from collections.abc import Mapping
 from functools import singledispatchmethod
-from typing import Any, overload
+from typing import Any, TypeAlias, overload
 
 import ufl.classes
 from ufl.algorithms.analysis import extract_type, has_exact_type
 from ufl.algorithms.map_integrands import map_integrands
-from ufl.argument import Argument, Coargument
+from ufl.argument import Argument, BaseArgument, Coargument
 from ufl.classes import BaseForm, CoefficientDerivative
 from ufl.constantvalue import Zero, as_ufl
 from ufl.core.base_form_operator import _split_dual_slot_arguments
@@ -36,7 +36,7 @@ class Replacer(DAGTraverser[Expr | BaseForm]):
         self.mapping = mapping
 
         # One can replace Coarguments by 1-Forms
-        def get_shape(x):
+        def get_shape(x: Expr | BaseForm) -> tuple[int, ...]:
             """Get the shape of an object."""
             if isinstance(x, BaseForm) and not isinstance(x, Expr):
                 arguments = x.arguments()
@@ -141,21 +141,25 @@ class Replacer(DAGTraverser[Expr | BaseForm]):
         return replace(expand_coefficient_derivatives(o), self.mapping)
 
 
-@overload
-def replace(e: Form, mapping: Mapping[Any, Expr | BaseForm | complex]) -> Form: ...
+# What a subexpression can be replaced with. The arguments of a form are named because their
+# class BaseArgument is neither an Expr nor a BaseForm for a type checker, although each
+# argument is one of the two.
+_Replacement: TypeAlias = Expr | BaseForm | BaseArgument | complex
 
 
 @overload
-def replace(e: Expr, mapping: Mapping[Any, Expr | BaseForm | complex]) -> Expr: ...
+def replace(e: Form, mapping: Mapping[Any, _Replacement]) -> Form: ...
 
 
 @overload
-def replace(e: BaseForm, mapping: Mapping[Any, Expr | BaseForm | complex]) -> BaseForm | Expr: ...
+def replace(e: Expr, mapping: Mapping[Any, _Replacement]) -> Expr: ...
 
 
-def replace(
-    e: Expr | BaseForm, mapping: Mapping[Any, Expr | BaseForm | complex]
-) -> Expr | BaseForm:
+@overload
+def replace(e: BaseForm, mapping: Mapping[Any, _Replacement]) -> BaseForm | Expr: ...
+
+
+def replace(e: Expr | BaseForm, mapping: Mapping[Any, _Replacement]) -> Expr | BaseForm:
     """Replace subexpressions in expression.
 
     Params:

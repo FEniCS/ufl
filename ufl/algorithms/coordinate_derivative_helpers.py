@@ -9,12 +9,21 @@ This is used in compute_form_data.
 #
 # SPDX-License-Identifier:    LGPL-3.0-or-later
 
+from collections.abc import Sequence
 from functools import singledispatchmethod
+from typing import overload
 
 import ufl.classes
-from ufl.classes import Integral
+from ufl.classes import Expr, Integral
 from ufl.corealg.dag_traverser import DAGTraverser
 from ufl.differentiation import CoordinateDerivative
+from ufl.exprcontainers import ExprList, ExprMapping
+
+_CoordinateDerivativeOperands = tuple[ExprList, ExprList, ExprMapping]
+"""The operands of a ``CoordinateDerivative`` after its integrand.
+
+These are the coefficients, the arguments and the coefficient derivatives.
+"""
 
 
 class CoordinateDerivativeIsOutermostChecker(DAGTraverser[bool]):
@@ -58,7 +67,25 @@ class CoordinateDerivativeIsOutermostChecker(DAGTraverser[bool]):
         return True
 
 
-def strip_coordinate_derivatives(integrals):
+@overload
+def strip_coordinate_derivatives(
+    integrals: list[Integral],
+) -> list[tuple[Integral, list[_CoordinateDerivativeOperands]]] | tuple[list[Integral], None]: ...
+
+
+@overload
+def strip_coordinate_derivatives(
+    integrals: Integral,
+) -> tuple[Integral, list[_CoordinateDerivativeOperands]]: ...
+
+
+def strip_coordinate_derivatives(
+    integrals: list[Integral] | Integral,
+) -> (
+    list[tuple[Integral, list[_CoordinateDerivativeOperands]]]
+    | tuple[list[Integral], None]
+    | tuple[Integral, list[_CoordinateDerivativeOperands]]
+):
     """Strip coordinate derivatives."""
     if isinstance(integrals, list):
         if len(integrals) == 0:
@@ -74,15 +101,15 @@ def strip_coordinate_derivatives(integrals):
         integrand = integral.integrand()
         checker = CoordinateDerivativeIsOutermostChecker()
         checker(integrand)
-        coordinate_derivatives = []
+        coordinate_derivatives: list[_CoordinateDerivativeOperands] = []
 
-        def take_top_coordinate_derivatives(o):
+        def take_top_coordinate_derivatives(o: Expr) -> Expr:
             """Get all coordinate derivatives and store them.
 
             So we can apply them later again.
             """
-            o_ = o.ufl_operands
             if isinstance(o, CoordinateDerivative):
+                o_ = o.ufl_operands
                 coordinate_derivatives.append((o_[1], o_[2], o_[3]))
                 return take_top_coordinate_derivatives(o_[0])
             else:
@@ -95,7 +122,9 @@ def strip_coordinate_derivatives(integrals):
         raise ValueError(f"Invalid type {integrals.__class__.__name__}")
 
 
-def attach_coordinate_derivatives(integral, coordinate_derivatives):
+def attach_coordinate_derivatives(
+    integral: Integral, coordinate_derivatives: Sequence[_CoordinateDerivativeOperands] | None
+) -> Integral:
     """Attach coordinate derivatives."""
     if coordinate_derivatives is None:
         return integral

@@ -14,14 +14,17 @@ ExternalOperator or Interpolate.
 # Modified by Nacime Bouziani, 2021-2022
 
 from collections import OrderedDict
+from collections.abc import Iterable, Sequence
 from typing import Any
 
-from ufl.argument import Argument, Coargument
+from ufl.argument import Argument, BaseArgument, Coargument
+from ufl.coefficient import BaseCoefficient
 from ufl.constantvalue import as_ufl
 from ufl.core.expr import Expr
 from ufl.core.operator import Operator
 from ufl.core.ufl_type import ufl_type
-from ufl.domain import collect_domains
+from ufl.domain import AbstractDomain, collect_domains
+from ufl.finiteelement import AbstractFiniteElement
 from ufl.form import BaseForm
 from ufl.functionspace import AbstractFunctionSpace
 from ufl.utils.counted import Counted
@@ -29,7 +32,9 @@ from ufl.utils.counted import Counted
 __all__ = ["BaseFormOperator"]
 
 
-def _split_dual_slot_arguments(dual_arg, slot_args):
+def _split_dual_slot_arguments(
+    dual_arg: BaseForm, slot_args: Iterable[BaseArgument]
+) -> tuple[BaseArgument | None, tuple[BaseArgument, ...]]:
     """Return the contracted argument and the free arguments of a dual slot.
 
     If both the primal slots and the slot use number 0, the output replaces Argument 0
@@ -37,7 +42,7 @@ def _split_dual_slot_arguments(dual_arg, slot_args):
     is the left operand and contracts its highest-numbered primal argument. The other
     arguments stay free.
     """
-    arguments = dual_arg.arguments()
+    arguments: tuple[BaseArgument, ...] = dual_arg.arguments()
     form_arguments = [a for a in arguments if not isinstance(a, Coargument)]
     if not form_arguments:
         return None, arguments
@@ -46,7 +51,9 @@ def _split_dual_slot_arguments(dual_arg, slot_args):
     return contracted, tuple(a for a in arguments if a != contracted)
 
 
-def _number_contracted_argument(N, A, others):
+def _number_contracted_argument(
+    N: "BaseFormOperator", A: BaseForm, others: Iterable[BaseArgument]
+) -> BaseForm | Expr:
     """Return ``A`` with its contracted argument numbered as a dual slot of ``N`` contracts it.
 
     The contracted argument is bound in the dual slot, so its number is free. Number it
@@ -68,8 +75,13 @@ def _number_contracted_argument(N, A, others):
     return replace(A, {contracted: contracted.reconstruct(number=number)})
 
 
+# A BaseFormOperator is both an expression and a BaseForm, whose interfaces differ:
+# the arithmetic operators of Expr return an Expr and those of BaseForm a BaseForm
+# (mypy names the first one inherited from both, __neg__), and Expr.__eq__ returns a
+# bool where BaseForm.__eq__ builds an Equation. The ignores on the class and on
+# __eq__ mark these conflicts.
 @ufl_type
-class BaseFormOperator(Operator, BaseForm, Counted):
+class BaseFormOperator(Operator, BaseForm, Counted):  # type: ignore[misc]
     """Base form operator ``N(u; v*, uhat)``.
 
     ``N`` is nonlinear in its operands ``u`` and linear in its argument slots: the
@@ -105,7 +117,13 @@ class BaseFormOperator(Operator, BaseForm, Counted):
 
     ufl_operands: tuple[Expr, ...]
 
-    def __init__(self, *operands, function_space, derivatives=None, argument_slots=()):
+    def __init__(
+        self,
+        *operands: Expr | complex,
+        function_space: AbstractFunctionSpace,
+        derivatives: tuple[int, ...] | None = None,
+        argument_slots: Iterable[BaseForm | Expr | complex] = (),
+    ) -> None:
         """Initialise.
 
         Args:
@@ -143,8 +161,8 @@ class BaseFormOperator(Operator, BaseForm, Counted):
         from ufl.algorithms.analysis import extract_type  # Avoid cyclic import
 
         BaseForm.__init__(self)
-        ufl_operands = tuple(map(as_ufl, operands))
-        argument_slots = tuple(map(as_ufl, argument_slots))
+        ufl_operands = tuple(as_ufl(operand) for operand in operands)
+        slots: tuple[Expr | BaseForm, ...] = tuple(as_ufl(slot) for slot in argument_slots)
         Operator.__init__(self, ufl_operands)
         Counted.__init__(self, counted_class=BaseFormOperator)
 
@@ -158,21 +176,19 @@ class BaseFormOperator(Operator, BaseForm, Counted):
         self.derivatives = derivatives
 
         # -- Argument slots -- #
-        if len(argument_slots) == 0:
+        if len(slots) == 0:
             # Make v*
             v_star = Argument(function_space.dual(), 0)
-            argument_slots = (v_star,)
+            slots = (v_star,)
 
-        dual_slot = argument_slots[0]
+        dual_slot = slots[0]
         if not isinstance(dual_slot, BaseForm):
             raise ValueError("The dual slot must be a BaseForm.")
 
-        self._argument_slots = argument_slots
+        self._argument_slots = slots
 
         slot_args = [
-            a
-            for slot in argument_slots[1:]
-            for a in extract_type(slot, Argument, base_form_op_as_expr=True)
+            a for slot in slots[1:] for a in extract_type(slot, Argument, base_form_op_as_expr=True)
         ]
         contracted, _ = _split_dual_slot_arguments(dual_slot, slot_args)
         # The contracted argument may be on a plain UFL space when the supplied
@@ -198,7 +214,7 @@ class BaseFormOperator(Operator, BaseForm, Counted):
         """A base form operator has no free indices."""
         return ()
 
-    def argument_slots(self):
+    def argument_slots(self) -> tuple[Any, ...]:
         """Returns a tuple of expressions containing argument and coefficient based expressions.
 
         We get an argument uhat when we take the Gateaux derivative in
@@ -213,22 +229,25 @@ class BaseFormOperator(Operator, BaseForm, Counted):
         """Analyze domains in the operands and the argument slots."""
         self._domains = collect_domains((*self.ufl_operands, *self.argument_slots()))
 
-    def ufl_domains(self):
+    def ufl_domains(self) -> tuple[AbstractDomain, ...]:
         """Return all domains found in the operands and the argument slots."""
         if self._domains is None:
             self._analyze_domains()
+        assert self._domains is not None
         return self._domains
 
-    def coefficients(self):
+    def coefficients(self) -> tuple[BaseCoefficient, ...]:
         """Return all BaseCoefficient objects found in base form operator."""
         if self._coefficients is None:
             self._analyze_form_arguments()
+        assert self._coefficients is not None
         return self._coefficients
 
     def _analyze_form_arguments(self) -> None:
         """Analyze which Argument and Coefficient objects can be found in the base form."""
         from ufl.algorithms.analysis import extract_coefficients, extract_type
 
+        arguments: Sequence[Expr | BaseArgument]
         dual_arg, *arguments = self.argument_slots()
         slot_args = tuple(
             a for arg in arguments for a in extract_type(arg, Argument, base_form_op_as_expr=True)
@@ -247,17 +266,18 @@ class BaseFormOperator(Operator, BaseForm, Counted):
         self._arguments = tuple(sorted(OrderedDict.fromkeys(arguments), key=lambda x: x.number()))
         self._coefficients = tuple(sorted(set(coefficients), key=lambda x: x.count()))
 
-    def count(self):
+    def count(self) -> int:
         """Return the count associated to the base form operator."""
         return self._count
 
     @property
-    def ufl_shape(self):
+    def ufl_shape(self) -> tuple[int, ...]:
         """Return the value shape of the reported function space, or () for a scalar."""
         function_space = self.ufl_function_space()
-        return function_space.value_shape if function_space is not None else ()
+        # Not every AbstractFunctionSpace has a value shape, but the space of an argument has one
+        return function_space.value_shape if function_space is not None else ()  # type: ignore[attr-defined]
 
-    def ufl_function_space(self):
+    def ufl_function_space(self) -> AbstractFunctionSpace | None:
         """Return the function space associated with the operator's free arguments.
 
         With more than one free argument, return the operator's target space.
@@ -266,7 +286,7 @@ class BaseFormOperator(Operator, BaseForm, Counted):
         With no free arguments, return ``None``.
         Use ``target_space`` for the target whatever the free arguments.
         """
-        arguments = self.arguments()
+        arguments: tuple[BaseArgument, ...] = self.arguments()
         if len(arguments) > 1:
             return self.target_space
         elif len(arguments) == 1:
@@ -274,7 +294,7 @@ class BaseFormOperator(Operator, BaseForm, Counted):
         else:
             return None
 
-    def ufl_element(self):
+    def ufl_element(self) -> AbstractFiniteElement | None:
         """Return the element of the reported function space, or None for a scalar."""
         function_space = self.ufl_function_space()
         return function_space.ufl_element() if function_space is not None else None
@@ -294,7 +314,7 @@ class BaseFormOperator(Operator, BaseForm, Counted):
             argument_slots=argument_slots or self.argument_slots(),
         )
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         """Default repr string construction for base form operators."""
         r = f"{type(self).__name__}("
         r += ", ".join(repr(op) for op in self.ufl_operands)
@@ -303,7 +323,7 @@ class BaseFormOperator(Operator, BaseForm, Counted):
         r += f"; derivatives={self.derivatives!r})"
         return r
 
-    def _ufl_compute_hash_(self):
+    def _ufl_compute_hash_(self) -> int:
         """Hash code for use in dicts."""
         hashdata = (
             self._ufl_typecode_,
@@ -314,7 +334,7 @@ class BaseFormOperator(Operator, BaseForm, Counted):
         )
         return hash(hashdata)
 
-    def __eq__(self, other):
+    def __eq__(self, other: object) -> bool:  # type: ignore[override]
         """Check for structural equality, over the same data as the hash."""
         if self is other:
             return True
@@ -338,7 +358,7 @@ class BaseFormOperator(Operator, BaseForm, Counted):
         return not any(isinstance(a, Coargument) for a in dual_slot_arguments)
 
     @property
-    def _parent_type(self):
+    def _parent_type(self) -> type[BaseForm] | type[Operator]:
         """Is this an expression or a form?
 
         The operator is an expression if its dual slot leaves the output free, or if
@@ -349,35 +369,35 @@ class BaseFormOperator(Operator, BaseForm, Counted):
             return BaseForm
         return Operator
 
-    def __add__(self, other):
+    def __add__(self, other: Any) -> Any:
         """Add."""
         return self._parent_type.__add__(self, other)
 
-    def __radd__(self, other):
+    def __radd__(self, other: Any) -> Any:
         """Add."""
         return self._parent_type.__radd__(self, other)
 
-    def __sub__(self, other):
+    def __sub__(self, other: Any) -> Any:
         """Subtract."""
         return self._parent_type.__sub__(self, other)
 
-    def __rsub__(self, other):
+    def __rsub__(self, other: Any) -> Any:
         """Subtract."""
         return self._parent_type.__rsub__(self, other)
 
-    def __mul__(self, other):
+    def __mul__(self, other: Any) -> Any:
         """Multiply."""
         return self._parent_type.__mul__(self, other)
 
-    def __rmul__(self, other):
+    def __rmul__(self, other: Any) -> Any:
         """Multiply."""
         return self._parent_type.__rmul__(self, other)
 
-    def __truediv__(self, other):
+    def __truediv__(self, other: Any) -> Any:
         """Divide."""
         return self._parent_type.__truediv__(self, other)
 
-    def __rtruediv__(self, other):
+    def __rtruediv__(self, other: Any) -> Expr:
         """Divide by the operator, unless it is a form."""
         if self._parent_type is BaseForm:
             return NotImplemented

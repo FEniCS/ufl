@@ -36,7 +36,7 @@ modifier_precedence = {
 }
 
 
-def _is_modifiable(expr):
+def _is_modifiable(expr: Expr) -> bool:
     """Check whether ``expr`` is a terminal or an interpolation, a field of its target space."""
     return expr._ufl_is_terminal_ or isinstance(expr, Interpolate)
 
@@ -101,6 +101,6 @@ class BalanceModifiers(DAGTraverser[Expr]):
         return balance_modified_terminal(expr)
 
 
-def balance_modifiers(expr):
+def balance_modifiers(expr: Expr) -> Expr:
     """Balance modifiers."""
     return BalanceModifiers()(expr)

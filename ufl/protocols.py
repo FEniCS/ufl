@@ -6,7 +6,7 @@
 # SPDX-License-Identifier:    LGPL-3.0-or-later
 
 
-def id_or_none(obj):
+def id_or_none(obj: object) -> int | None:
     """Returns None if the object is None, obj.ufl_id() if available, or id(obj) if not.
 
     This allows external libraries to implement an alternative
@@ -16,6 +16,8 @@ def id_or_none(obj):
     if obj is None:
         return None
     elif hasattr(obj, "ufl_id"):
-        return obj.ufl_id()
+        # ufl_id() is an alternative to id(obj), so it is an int by contract.
+        ufl_id: int = obj.ufl_id()
+        return ufl_id
     else:
         return id(obj)

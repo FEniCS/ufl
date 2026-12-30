@@ -68,6 +68,7 @@ warn_return_any = true
 [[tool.mypy.overrides]]
 module = "ufl.*"
 check_untyped_defs = true
+disallow_untyped_defs = true
 
 [tool.ruff]
 line-length = 100

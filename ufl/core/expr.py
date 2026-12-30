@@ -18,13 +18,16 @@ This is to avoid circular dependencies between ``Expr`` and its subclasses.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+import collections.abc
+import typing
 
+import ufl  # For annotations only: importing ufl.Index here would be circular.
+import ufl.utils.stacks  # Qualified: Sphinx documents a class imported by name again.
 from ufl.core.compute_expr_hash import compute_expr_hash
 from ufl.core.ufl_type import UFLType, ufl_type
 
-if TYPE_CHECKING:
-    from typing import Any, overload
+if typing.TYPE_CHECKING:
+    from ufl.core.multiindex import MultiIndex
 
 
 @ufl_type
@@ -99,14 +102,19 @@ class Expr(UFLType):
     _ufl_is_in_reference_frame_: bool = False
     # Whether the type is a literal constant; read by form compilers.
     _ufl_is_literal_: bool = False
+    # Operator precedence, used to parenthesise in str(). Assigned to every
+    # expression class by ufl.precedence.assign_precedences on first use.
+    _precedence: int
 
     # Subclasses should define __slots__ to freeze their member variables
     # and save memory by skipping the per-instance dict.
     __slots__ = ("__weakref__", "_hash")
 
+    _hash: int | None
+
     # --- Basic object behaviour ---
 
-    def __init_subclass__(cls, **kwargs):
+    def __init_subclass__(cls, **kwargs: typing.Any) -> None:
         """Keep every expression type hashable.
 
         Python sets ``__hash__`` to ``None`` on a class that defines ``__eq__``
@@ -117,7 +125,7 @@ class Expr(UFLType):
         if cls.__dict__.get("__hash__", Expr.__hash__) is None:
             cls.__hash__ = Expr.__hash__  # type: ignore[method-assign]
 
-    def __getnewargs__(self):
+    def __getnewargs__(self) -> tuple[typing.Any, ...]:
         """Get newargs tuple.
 
         The tuple returned here is passed to as args to cls.__new__(cls, *args).
@@ -128,7 +136,7 @@ class Expr(UFLType):
         """
         return self.ufl_operands
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialise."""
         self._hash = None
 
@@ -136,7 +144,7 @@ class Expr(UFLType):
 
     # --- Functions for reconstructing expression ---
 
-    def _ufl_expr_reconstruct_(self, *operands: Any) -> Expr:
+    def _ufl_expr_reconstruct_(self, *operands: typing.Any) -> Expr:
         """Return a new object of the same type with new operands."""
         raise NotImplementedError(self.__class__._ufl_expr_reconstruct_)
 
@@ -144,11 +152,24 @@ class Expr(UFLType):
 
     # --- Functions for float evaluation ---
 
-    def evaluate(self, x, mapping, component, index_values):
+    def evaluate(
+        self,
+        x: typing.Any,
+        mapping: collections.abc.Mapping[Expr, typing.Any],
+        component: tuple[int, ...],
+        index_values: ufl.utils.stacks.StackDict[ufl.Index, int],
+    ) -> typing.Any:
         """Evaluate expression at given coordinate with given values for terminals."""
         raise ValueError(f"Symbolic evaluation of {type(self).__name__} not available.")
 
-    def _evaluate_derivatives(self, x, mapping, component, index_values, derivatives):
+    def _evaluate_derivatives(
+        self,
+        x: typing.Any,
+        mapping: collections.abc.Mapping[Expr, typing.Any],
+        component: tuple[int, ...],
+        index_values: ufl.utils.stacks.StackDict[ufl.Index, int],
+        derivatives: tuple[int, ...],
+    ) -> typing.Any:
         """Evaluate derivatives of the expression in the given directions.
 
         Terminals and the operators that pass the derivatives on to a terminal implement this.
@@ -159,7 +180,7 @@ class Expr(UFLType):
             "Expand the derivatives first, for example with ufl.algorithms.expand_derivatives."
         )
 
-    def _ufl_evaluate_scalar_(self):
+    def _ufl_evaluate_scalar_(self) -> typing.Any:
         if self.ufl_shape or self.ufl_free_indices:
             raise TypeError("Cannot evaluate a nonscalar expression to a scalar value.")
         v = self(())  # No known x
@@ -168,7 +189,7 @@ class Expr(UFLType):
             raise TypeError("Cannot evaluate an expression that has no value to a scalar value.")
         return v
 
-    def __float__(self):
+    def __float__(self) -> float:
         """Try to evaluate as scalar and cast to float."""
         try:
             v = float(self._ufl_evaluate_scalar_())
@@ -176,7 +197,7 @@ class Expr(UFLType):
             v = NotImplemented
         return v
 
-    def __complex__(self):
+    def __complex__(self) -> complex:
         """Try to evaluate as scalar and cast to complex."""
         try:
             v = complex(self._ufl_evaluate_scalar_())
@@ -184,16 +205,16 @@ class Expr(UFLType):
             v = NotImplemented
         return v
 
-    def __bool__(self):
+    def __bool__(self) -> bool:
         """By default, all Expr are nonzero/False."""
         return True
 
-    def __nonzero__(self):
+    def __nonzero__(self) -> bool:
         """By default, all Expr are nonzero/False."""
         return self.__bool__()
 
     @staticmethod
-    def _ufl_coerce_(value):
+    def _ufl_coerce_(value: typing.Any) -> Expr:
         """Convert any value to a UFL type."""
         # Quick skip for most types
         if isinstance(value, Expr):
@@ -202,7 +223,8 @@ class Expr(UFLType):
         # Conversion from non-ufl types
         # (the _ufl_from_*_ functions are attached to Expr by ufl_type)
         ufl_from_type = f"_ufl_from_{value.__class__.__name__}_"
-        return getattr(Expr, ufl_from_type)(value)
+        converted: Expr = getattr(Expr, ufl_from_type)(value)
+        return converted
 
         # if hasattr(Expr, ufl_from_type):
         #     return getattr(Expr, ufl_from_type)(value)
@@ -212,31 +234,33 @@ class Expr(UFLType):
     # --- Special functions for string representations ---
 
     # All subclasses must implement _ufl_signature_data_
-    def _ufl_signature_data_(self, renumbering):
+    def _ufl_signature_data_(
+        self, renumbering: collections.abc.Mapping[typing.Any, int]
+    ) -> collections.abc.Hashable:
         """Return data that uniquely identifies form compiler relevant aspects of this object."""
         raise NotImplementedError(self.__class__._ufl_signature_data_)
 
     # All subclasses must implement __repr__
-    def __repr__(self):
+    def __repr__(self) -> str:
         """Return string representation this object can be reconstructed from."""
         raise NotImplementedError(self.__class__.__repr__)
 
     # All subclasses must implement __str__
-    def __str__(self):
+    def __str__(self) -> str:
         """Return pretty print string representation of this object."""
         raise NotImplementedError(self.__class__.__str__)
 
-    def _ufl_err_str_(self):
+    def _ufl_err_str_(self) -> str:
         """Return a short string to represent this Expr in an error message."""
         return f"<{type(self).__name__} id={id(self)}>"
 
-    def _simplify_indexed(self, multiindex):
+    def _simplify_indexed(self, multiindex: MultiIndex) -> Expr:
         """Return a simplified Expr used in the constructor of Indexed(self, multiindex)."""
         raise NotImplementedError(self.__class__._simplify_indexed)
 
     # --- Special functions used for processing expressions ---
 
-    def __eq__(self, other):
+    def __eq__(self, other: object) -> bool:
         """Checks whether the two expressions are represented the exact same way.
 
         This does not check if the expressions are
@@ -244,32 +268,37 @@ class Expr(UFLType):
         """
         raise NotImplementedError(self.__class__.__eq__)
 
-    def __hash__(self):
+    def _ufl_compute_hash_(self) -> int:
+        """Compute the hash of this expression from the hashes of its operands."""
+        raise NotImplementedError(self.__class__._ufl_compute_hash_)
+
+    def __hash__(self) -> int:
         """Return hash."""
         return compute_expr_hash(self)
 
-    def __len__(self):
+    def __len__(self) -> int:
         """Length of expression. Used for iteration over vector expressions."""
         s = self.ufl_shape
         if len(s) == 1:
             return s[0]
         raise NotImplementedError("Cannot take length of non-vector expression.")
 
-    def __iter__(self):
+    def __iter__(self) -> collections.abc.Iterator[Expr]:
         """Iteration over vector expressions."""
         for i in range(len(self)):
             yield self[i]
 
-    def __floordiv__(self, other):
+    def __floordiv__(self, other: typing.Any) -> typing.NoReturn:
         """UFL does not support integer division."""
         raise NotImplementedError(self.__class__.__floordiv__)
 
-    def __pos__(self):
+    def __pos__(self) -> typing.Self:
         """Unary + is a no-op."""
         return self
 
-    def __round__(self, n=None):
+    def __round__(self, n: int | None = None) -> typing.Any:
         """Round to nearest integer or to nearest nth decimal."""
+        val: typing.Any
         try:
             val = float(self._ufl_evaluate_scalar_())
             val = round(val, n)
@@ -283,38 +312,42 @@ class Expr(UFLType):
     # For definitions see exproperators.py
     T: property
 
-    if TYPE_CHECKING:
+    if typing.TYPE_CHECKING:
         # Declared for type checking only. exproperators.py attaches the
         # implementations to Expr.
 
-        def dx(self, *ii: Any) -> Expr:
+        def dx(self, *ii: typing.Any) -> Expr:
             """Return the partial derivative with respect to spatial variable number *ii*."""
 
-        @overload
+        @typing.overload
         def __call__(self, arg: str) -> Expr: ...
 
-        @overload
-        def __call__(self, arg: Any, mapping: Any = None, component: Any = ()) -> Any: ...
+        @typing.overload
+        def __call__(
+            self, arg: typing.Any, mapping: typing.Any = None, component: typing.Any = ()
+        ) -> typing.Any: ...
 
-        def __call__(self, arg: Any, mapping: Any = None, component: Any = ()) -> Any:
+        def __call__(
+            self, arg: typing.Any, mapping: typing.Any = None, component: typing.Any = ()
+        ) -> typing.Any:
             """Take the restriction or evaluate depending on argument."""
 
-        def __ne__(self, other: Any) -> bool:
+        def __ne__(self, other: typing.Any) -> bool:
             """Negate."""
 
-        def __lt__(self, other: Any) -> Expr:
+        def __lt__(self, other: typing.Any) -> Expr:
             """A boolean expresion (left < right) for use with conditional."""
 
-        def __gt__(self, other: Any) -> Expr:
+        def __gt__(self, other: typing.Any) -> Expr:
             """A boolean expresion (left > right) for use with conditional."""
 
-        def __le__(self, other: Any) -> Expr:
+        def __le__(self, other: typing.Any) -> Expr:
             """A boolean expresion (left <= right) for use with conditional."""
 
-        def __ge__(self, other: Any) -> Expr:
+        def __ge__(self, other: typing.Any) -> Expr:
             """A boolean expresion (left >= right) for use with conditional."""
 
-        def __xor__(self, other: Any) -> Expr:
+        def __xor__(self, other: typing.Any) -> Expr:
             """A^indices := as_tensor(A, indices)."""
 
         def __mul__(self, other: Expr | complex) -> Expr:
@@ -323,34 +356,34 @@ class Expr(UFLType):
         def __rmul__(self, other: Expr | complex) -> Expr:
             """Multiply."""
 
-        def __truediv__(self, other: Any) -> Expr:
+        def __truediv__(self, other: typing.Any) -> Expr:
             """Divide."""
 
-        def __rtruediv__(self, other: Any) -> Expr:
+        def __rtruediv__(self, other: typing.Any) -> Expr:
             """Divide."""
 
-        def __add__(self, other: Any) -> Expr:
+        def __add__(self, other: typing.Any) -> Expr:
             """Add."""
 
-        def __radd__(self, other: Any) -> Expr:
+        def __radd__(self, other: typing.Any) -> Expr:
             """Add."""
 
-        def __sub__(self, other: Any) -> Expr:
+        def __sub__(self, other: typing.Any) -> Expr:
             """Subtract."""
 
-        def __rsub__(self, other: Any) -> Expr:
+        def __rsub__(self, other: typing.Any) -> Expr:
             """Subtract."""
 
-        def __div__(self, other: Any) -> Expr:
+        def __div__(self, other: typing.Any) -> Expr:
             """Divide."""
 
-        def __rdiv__(self, other: Any) -> Expr:
+        def __rdiv__(self, other: typing.Any) -> Expr:
             """Divide."""
 
-        def __pow__(self, other: Any) -> Expr:
+        def __pow__(self, other: typing.Any) -> Expr:
             """Raise to a power."""
 
-        def __rpow__(self, other: Any) -> Expr:
+        def __rpow__(self, other: typing.Any) -> Expr:
             """Raise to a power."""
 
         def __neg__(self) -> Expr:
@@ -359,13 +392,14 @@ class Expr(UFLType):
         def __abs__(self) -> Expr:
             """Take the absolute value."""
 
-        def __getitem__(self, index: Any) -> Expr:
+        def __getitem__(self, index: typing.Any) -> Expr:
             """Get item."""
 
 
-def ufl_err_str(expr):
+def ufl_err_str(expr: object) -> str:
     """Return a UFL error string."""
     if hasattr(expr, "_ufl_err_str_"):
-        return expr._ufl_err_str_()
+        err_str: str = expr._ufl_err_str_()
+        return err_str
     else:
         return repr(expr)

@@ -6,13 +6,13 @@
 #
 # SPDX-License-Identifier:    LGPL-3.0-or-later
 
-from collections.abc import Iterable
+import collections.abc
 from functools import reduce
 
 import numpy as np
 
 
-def product(sequence: Iterable[int]) -> int:
+def product(sequence: collections.abc.Iterable[int]) -> int:
     """Return the product of all elements in a sequence."""
     p = 1
     for f in sequence:
@@ -20,7 +20,7 @@ def product(sequence: Iterable[int]) -> int:
     return p
 
 
-def max_degree(degrees):
+def max_degree(degrees: collections.abc.Iterable[int | tuple[int, ...]]) -> int | tuple[int, ...]:
     """Maximum degree for mixture of scalar and tuple degrees."""
     # np.maximum broadcasts scalar degrees to tuple degrees if
     # necessary.  reduce applies np.maximum pairwise.

@@ -6,6 +6,7 @@
 #
 # SPDX-License-Identifier:    LGPL-3.0-or-later
 
+import collections.abc
 import itertools
 
 
@@ -16,9 +17,11 @@ class Counted:
     # added to the __slots__ of the inheriting class
     __slots__ = ()
 
-    _counter = None
+    _counter: collections.abc.Iterator[int] | None = None
 
-    def __init__(self, count=None, counted_class=None):
+    def __init__(
+        self, count: int | None = None, counted_class: "type[Counted] | None" = None
+    ) -> None:
         """Initialize the Counted instance.
 
         Args:
@@ -37,6 +40,6 @@ class Counted:
         self._count = count if count is not None else next(counted_class._counter)  # type: ignore[misc]
         self._counted_class = counted_class  # type: ignore[misc]
 
-    def count(self):
+    def count(self) -> int:
         """Get count."""
         return self._count

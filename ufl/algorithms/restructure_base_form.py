@@ -180,7 +180,9 @@ class BaseFormRestructurer(DAGTraverser[Expr | BaseForm]):
         Composing a row with its left operand gives the column, so such a row stays as it is.
         """
         columns = [r if r.arguments()[0].number() == 0 else self(Adjoint(r)) for r in rows]
-        return FormSum(*zip(columns, map(Conj, weights)))
+        # FormSum expects BaseForm components. The declared type of a restructured Adjoint
+        # also allows an expression that is not a form, which is not ruled out here.
+        return FormSum(*zip(columns, map(Conj, weights)))  # type: ignore[arg-type]
 
     @singledispatchmethod
     def process(self, o: Expr | BaseForm) -> Expr | BaseForm:
@@ -383,7 +385,11 @@ class BaseFormRestructurer(DAGTraverser[Expr | BaseForm]):
             slot_arguments = [a for s in slots for a in extract_type(s, Argument, True)]
             _, free = _split_dual_slot_arguments(vstar, slot_arguments)
             A = _number_contracted_argument(o, vstar, free)
+            # Renumbering an argument of the dual slot gives a BaseForm, with the argument
+            # that the operator contracts. Checked for the type checker.
+            assert isinstance(A, BaseForm)
             contracted, _ = _split_dual_slot_arguments(A, slot_arguments)
+            assert contracted is not None
             slot_numbers = [a.number() for a in slot_arguments]
             operator_first = 0 in slot_numbers
             space = contracted.ufl_function_space().dual()
@@ -441,7 +447,10 @@ class BaseFormRestructurer(DAGTraverser[Expr | BaseForm]):
             # (A^H)^H x = A x
             return self(Action(right.form(), left))
         if left_is_rank_one and isinstance(right, Action) and _rank(right.left()) == 2:
-            if right.arguments()[0] == right.left().arguments()[0]:
+            A = right.left()
+            # An operand of rank two is a BaseForm. Checked for the type checker.
+            assert isinstance(A, BaseForm)
+            if right.arguments()[0] == A.arguments()[0]:
                 # x^H (A B) = (x^H A) B if A has the lowest free argument
                 # Action(x, Action(A, B)) = Action(Action(x, A), B)
                 return self(Action(Action(left, right.left()), right.right()))
@@ -455,7 +464,10 @@ class BaseFormRestructurer(DAGTraverser[Expr | BaseForm]):
             and _rank(left.left()) > 1
             and _rank(left.right()) == 2
         ):
-            if left.arguments()[-1] == left.right().arguments()[-1]:
+            B = left.right()
+            # An operand of rank two is a BaseForm. Checked for the type checker.
+            assert isinstance(B, BaseForm)
+            if left.arguments()[-1] == B.arguments()[-1]:
                 # (A B) x = A (B x) if B has the highest free argument
                 # Action(Action(A, B), x) = Action(A, Action(B, x))
                 return self(Action(left.left(), Action(left.right(), right)))
@@ -467,8 +479,10 @@ class BaseFormRestructurer(DAGTraverser[Expr | BaseForm]):
         # Distribute over a FormSum only to avoid assembling a sum of rank above one.
         if isinstance(left, FormSum) and _rank(left) > 1 and right_is_rank_one:
             # (c A + d B) x = c A x + d B x
+            # FormSum expects BaseForm components. The declared type of a restructured Action
+            # also allows an expression that is not a form, which is not ruled out here.
             return FormSum(
-                *((self(Action(A, right)), c) for A, c in zip(left.components(), left.weights()))
+                *((self(Action(A, right)), c) for A, c in zip(left.components(), left.weights()))  # type: ignore[arg-type]
             )
         if isinstance(right, FormSum) and _rank(right) > 1 and left_is_rank_one:
             # x^H (c A + d B) = c x^H A + d x^H B
@@ -501,10 +515,12 @@ class BaseFormRestructurer(DAGTraverser[Expr | BaseForm]):
             return self.compose(left, right)
 
         # An expression Sum cannot be assembled independently, unlike a FormSum.
+        # FormSum expects BaseForm components. The declared type of a restructured Action
+        # also allows an expression that is not a form, which is not ruled out here.
         if isinstance(left, Sum):
-            return FormSum(*((self(Action(w, right)), 1) for w in left.ufl_operands))
+            return FormSum(*((self(Action(w, right)), 1) for w in left.ufl_operands))  # type: ignore[arg-type]
         if isinstance(right, Sum):
-            return FormSum(*((self(Action(left, w)), 1) for w in right.ufl_operands))
+            return FormSum(*((self(Action(left, w)), 1) for w in right.ufl_operands))  # type: ignore[arg-type]
         return Action(left, right)
 
 

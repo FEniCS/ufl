@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import warnings
 from functools import singledispatchmethod
+from typing import TypeVar, overload
 
 from ufl.algorithms.map_integrands import map_integrands
 from ufl.classes import (
@@ -20,8 +21,12 @@ from ufl.classes import (
     ReferenceValue,
 )
 from ufl.corealg.dag_traverser import DAGTraverser
-from ufl.domain import extract_unique_domain
-from ufl.form import BaseForm
+from ufl.domain import AbstractDomain, extract_unique_domain
+from ufl.finiteelement import AbstractFiniteElement
+from ufl.form import BaseForm, Form
+from ufl.integral import Integral
+
+_T = TypeVar("_T", bound=Expr | BaseForm | Integral)
 
 
 class FunctionPullbackApplier(DAGTraverser[Expr | BaseForm]):
@@ -83,7 +88,9 @@ class FunctionPullbackApplier(DAGTraverser[Expr | BaseForm]):
         return element.pullback.apply(ReferenceValue(r), domain)
 
 
-def apply_inverse_pullback(expr, element, domain=None):
+def apply_inverse_pullback(
+    expr: Expr, element: AbstractFiniteElement, domain: AbstractDomain | None = None
+) -> Expr:
     """Map a physical expression onto the reference cell of an element.
 
     This is a rule on a single node, not a DAG traversal: the expression is
@@ -103,7 +110,12 @@ def apply_inverse_pullback(expr, element, domain=None):
     mesh = extract_unique_domain(expr) or domain
     if domain is not None and mesh != domain:
         raise NotImplementedError("Multiple domains not supported")
-    physical_value_shape = element.pullback.physical_value_shape(element, mesh)
+    # There is no mesh if the expression has no domain and none is given. A pull back whose
+    # physical value shape does not depend on the domain, like the identity, accepts that.
+    physical_value_shape = element.pullback.physical_value_shape(
+        element,
+        mesh,  # type: ignore[arg-type]
+    )
     if expr.ufl_shape != physical_value_shape:
         raise ValueError(
             f"Expecting physical expression with shape '{physical_value_shape}', "
@@ -118,7 +130,7 @@ def apply_inverse_pullback(expr, element, domain=None):
     return r
 
 
-def apply_interpolate_pullbacks(expr):
+def apply_interpolate_pullbacks(expr: _T) -> _T:
     """Return the expression unchanged.
 
     Deprecated: `apply_function_pullbacks` now changes the representation of
@@ -139,7 +151,23 @@ def apply_interpolate_pullbacks(expr):
     return expr
 
 
-def apply_function_pullbacks(expr):
+@overload
+def apply_function_pullbacks(expr: Form) -> Form: ...
+
+
+@overload
+def apply_function_pullbacks(expr: Integral) -> Integral: ...
+
+
+@overload
+def apply_function_pullbacks(expr: Expr) -> Expr: ...
+
+
+@overload
+def apply_function_pullbacks(expr: BaseForm) -> BaseForm | Expr: ...
+
+
+def apply_function_pullbacks(expr: Expr | BaseForm | Integral) -> Expr | BaseForm | Integral:
     """Change representation of coefficients and arguments in an expression.
 
     Applies Piola mappings where applicable and represents all

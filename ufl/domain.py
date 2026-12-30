@@ -9,8 +9,8 @@
 from __future__ import annotations  # To avoid cyclic import when type-hinting.
 
 import numbers
-from collections.abc import Hashable, Iterable, Sequence
-from typing import TYPE_CHECKING
+from collections.abc import Hashable, Iterable, Iterator, Mapping, Sequence
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from ufl.core.expr import Expr
@@ -34,7 +34,7 @@ class AbstractDomain:
     Domain has only a geometric and a topological dimension.
     """
 
-    def __init__(self, topological_dimension, geometric_dimension):
+    def __init__(self, topological_dimension: int, geometric_dimension: int) -> None:
         """Initialise."""
         # Validate dimensions
         if not isinstance(geometric_dimension, numbers.Integral):
@@ -49,20 +49,20 @@ class AbstractDomain:
             raise ValueError("Topological dimension cannot be larger than geometric dimension.")
 
         # Store validated dimensions
-        self._topological_dimension = topological_dimension
-        self._geometric_dimension = geometric_dimension
+        self._topological_dimension: int = topological_dimension
+        self._geometric_dimension: int = geometric_dimension
 
     @property
-    def geometric_dimension(self):
+    def geometric_dimension(self) -> int:
         """Return the dimension of the space this domain is embedded in."""
         return self._geometric_dimension
 
     @property
-    def topological_dimension(self):
+    def topological_dimension(self) -> int:
         """Return the dimension of the topology of this domain."""
         return self._topological_dimension
 
-    def _ufl_sort_key_(self):
+    def _ufl_sort_key_(self) -> tuple[int, int, str, tuple[object, ...]]:
         """Return UFL sort key."""
         raise NotImplementedError("_ufl_sort_key_() method not implemented")
 
@@ -70,10 +70,10 @@ class AbstractDomain:
         # Declared for type checking only. The concrete domains are UFLObjects,
         # which provide these.
 
-        def _ufl_hash_data_(self) -> Hashable:
+        def _ufl_hash_data_(self) -> tuple[Hashable, ...]:
             """Return hashable data that uniquely defines this domain."""
 
-        def _ufl_signature_data_(self, renumbering: dict[AbstractDomain, int]) -> Hashable:
+        def _ufl_signature_data_(self, renumbering: Mapping[Any, int]) -> tuple[Hashable, ...]:
             """Return the signature data of this domain."""
 
     def ufl_cell(self) -> AbstractCell:
@@ -93,17 +93,17 @@ class AbstractDomain:
         """Return the component meshes."""
         raise NotImplementedError("meshes() method not implemented")
 
-    def __len__(self):
+    def __len__(self) -> int:
         """Return number of component meshes."""
         return len(self.meshes)
 
-    def __getitem__(self, i):
+    def __getitem__(self, i: int) -> Mesh:
         """Return i-th component mesh."""
         if i >= len(self):
             raise ValueError(f"index ({i}) >= num. component meshes ({len(self)})")
         return self.meshes[i]
 
-    def __iter__(self):
+    def __iter__(self) -> Iterator[Mesh]:
         """Return iterable component meshes."""
         return iter(self.meshes)
 
@@ -138,7 +138,12 @@ class Mesh(AbstractDomain, UFLObject):
 
     _ufl_coordinate_element: AbstractFiniteElement
 
-    def __init__(self, coordinate_element, ufl_id=None, cargo=None):
+    def __init__(
+        self,
+        coordinate_element: AbstractFiniteElement,
+        ufl_id: int | None = None,
+        cargo: Any = None,
+    ) -> None:
         """Initialise."""
         self._ufl_id = self._init_ufl_id(ufl_id)
 
@@ -161,7 +166,7 @@ class Mesh(AbstractDomain, UFLObject):
         tdim = coordinate_element.cell.topological_dimension
         AbstractDomain.__init__(self, tdim, gdim)
 
-    def ufl_cargo(self):
+    def ufl_cargo(self) -> Any:
         """Return carried object that will not be used by UFL."""
         return self._ufl_cargo
 
@@ -179,26 +184,26 @@ class Mesh(AbstractDomain, UFLObject):
         degree = ce.embedded_superdegree
         return degree is not None and degree <= 1 and ce in H1 and self.ufl_cell().is_simplex
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         """Representation."""
         r = f"Mesh({self._ufl_coordinate_element!r}, {self._ufl_id!r})"
         return r
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Format as a string."""
         return f"<Mesh #{self._ufl_id}>"
 
-    def _ufl_hash_data_(self):
+    def _ufl_hash_data_(self) -> tuple[int, AbstractFiniteElement]:
         """UFL hash data."""
         return (self._ufl_id, self._ufl_coordinate_element)
 
-    def _ufl_signature_data_(self, renumbering):
+    def _ufl_signature_data_(self, renumbering: Mapping[Any, int]) -> tuple[Hashable, ...]:
         """UFL signature data."""
         return ("Mesh", renumbering[self], self._ufl_coordinate_element)
 
     # NB! Dropped __lt__ here, don't want users to write 'mesh1 <
     # mesh2'.
-    def _ufl_sort_key_(self):
+    def _ufl_sort_key_(self) -> tuple[int, int, str, tuple[int, AbstractFiniteElement]]:
         """UFL sort key."""
         typespecific = (self._ufl_id, self._ufl_coordinate_element)
         return (self.geometric_dimension, self.topological_dimension, "Mesh", typespecific)
@@ -263,23 +268,23 @@ class MeshSequence(AbstractDomain, UFLObject):
         """Get the cell."""
         return self._ufl_cell
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         """Representation."""
         return f"MeshSequence({self._meshes!r})"
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Format as a string."""
         return f"<MeshSequence #{self._meshes}>"
 
-    def _ufl_hash_data_(self):
+    def _ufl_hash_data_(self) -> tuple[Hashable, ...]:
         """UFL hash data."""
         return ("MeshSequence", tuple(m._ufl_hash_data_() for m in self._meshes))
 
-    def _ufl_signature_data_(self, renumbering):
+    def _ufl_signature_data_(self, renumbering: Mapping[Any, int]) -> tuple[Hashable, ...]:
         """UFL signature data."""
         return ("MeshSequence", tuple(m._ufl_signature_data_(renumbering) for m in self._meshes))
 
-    def _ufl_sort_key_(self):
+    def _ufl_sort_key_(self) -> tuple[int, int, str, tuple[tuple[object, ...], ...]]:
         """UFL sort key."""
         typespecific = tuple(m._ufl_sort_key_() for m in self._meshes)
         return (self.geometric_dimension, self.topological_dimension, "MeshSequence", typespecific)
@@ -319,7 +324,7 @@ class MeshView(AbstractDomain, UFLObject):
 
     _ufl_mesh: Mesh
 
-    def __init__(self, mesh, topological_dimension, ufl_id=None):
+    def __init__(self, mesh: Mesh, topological_dimension: int, ufl_id: int | None = None) -> None:
         """Initialise."""
         self._ufl_id = self._init_ufl_id(ufl_id)
 
@@ -328,11 +333,11 @@ class MeshView(AbstractDomain, UFLObject):
 
         # Derive dimensions from element
         coordinate_element = mesh.ufl_coordinate_element()
-        (gdim,) = coordinate_element.value_shape
+        (gdim,) = coordinate_element.reference_value_shape
         tdim = coordinate_element.cell.topological_dimension
         AbstractDomain.__init__(self, tdim, gdim)
 
-    def ufl_mesh(self):
+    def ufl_mesh(self) -> Mesh:
         """Get the mesh."""
         return self._ufl_mesh
 
@@ -344,47 +349,53 @@ class MeshView(AbstractDomain, UFLObject):
         """Check if the domain is a piecewise linear simplex."""
         return self._ufl_mesh.is_piecewise_linear_simplex_domain()
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         """Representation."""
         tdim = self.topological_dimension
         r = f"MeshView({self._ufl_mesh!r}, {tdim!r}, {self._ufl_id!r})"
         return r
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Format as a string."""
         return (
             f"<MeshView #{self._ufl_id} of dimension {self.topological_dimension} over"
             f" mesh {self._ufl_mesh}>"
         )
 
-    def _ufl_hash_data_(self):
+    def _ufl_hash_data_(self) -> tuple[Hashable, ...]:
         """UFL hash data."""
         return (self._ufl_id,) + self._ufl_mesh._ufl_hash_data_()
 
-    def _ufl_signature_data_(self, renumbering):
+    def _ufl_signature_data_(self, renumbering: Mapping[Any, int]) -> tuple[Hashable, ...]:
         """UFL signature data."""
         return ("MeshView", renumbering[self], self._ufl_mesh._ufl_signature_data_(renumbering))
 
     # NB! Dropped __lt__ here, don't want users to write 'mesh1 <
     # mesh2'.
-    def _ufl_sort_key_(self):
+    def _ufl_sort_key_(self) -> tuple[int, int, str, tuple[int, Mesh]]:
         """UFL sort key."""
         typespecific = (self._ufl_id, self._ufl_mesh)
         return (self.geometric_dimension, self.topological_dimension, "MeshView", typespecific)
 
 
-def as_domain(domain):
-    """Convert any valid object to an AbstractDomain type."""
+def as_domain(domain: Any) -> AbstractDomain:
+    """Convert any valid object to an AbstractDomain type.
+
+    Raises:
+        ValueError: If ``domain`` is an expression or form that is not defined on a domain.
+    """
+    # A separate name for the result: ``domain`` is of an arbitrary type.
+    mesh: Mesh
     if isinstance(domain, AbstractDomain):
         # Modern UFL files and dolfin behaviour
-        (domain,) = set(domain.meshes)
-        return domain
+        (mesh,) = set(domain.meshes)
+        return mesh
     try:
-        return extract_unique_domain(domain)
+        return require_unique_domain(domain)
     except AttributeError:
-        domain = domain.ufl_domain()
-        (domain,) = set(domain.meshes)
-        return domain
+        ufl_domain: AbstractDomain = domain.ufl_domain()
+        (mesh,) = set(ufl_domain.meshes)
+        return mesh
 
 
 def sort_domains(domains: Iterable[AbstractDomain]) -> tuple[AbstractDomain, ...]:
@@ -536,6 +547,7 @@ def extract_unique_domain(
     domains: tuple[AbstractDomain, ...]
     if isinstance(expr, BaseFormOperator):
         space = expr.ufl_function_space()
+        operator_domains: Iterable[AbstractDomain]
         if space is None:
             operator_domains = [
                 domain
@@ -579,7 +591,7 @@ def require_unique_domain(expr: Expr | Form, expand_mesh_sequence: bool = True) 
     return domain
 
 
-def find_geometric_dimension(expr):
+def find_geometric_dimension(expr: Expr) -> int:
     """Find the geometric dimension of an expression."""
     gdims = set()
     for t in traverse_unique_terminals(expr):

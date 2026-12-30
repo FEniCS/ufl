@@ -17,9 +17,14 @@ from ufl import (
     FunctionSpace,
     Matrix,
     Mesh,
+    MeshView,
+    SpatialCoordinate,
+    TensorConstant,
     TestFunction,
     TrialFunction,
+    VectorConstant,
     action,
+    as_ufl,
     dS,
     ds,
     dx,
@@ -37,6 +42,7 @@ from ufl.checks import is_scalar_constant_expression
 from ufl.core.expr import Expr
 from ufl.domain import (
     AbstractDomain,
+    as_domain,
     collect_domains,
     extract_domains,
 )
@@ -554,3 +560,30 @@ def test_abstract_domain_queries_not_implemented():
 def test_function_space_rejects_abstract_domain():
     with pytest.raises(ValueError, match="Expected non-abstract domain"):
         FunctionSpace(AbstractDomain(2, 2), LagrangeElement(triangle, 1))
+
+
+def test_as_domain_requires_a_domain():
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    space = FunctionSpace(domain, LagrangeElement(triangle, 1))
+    assert as_domain(domain) is domain
+    assert as_domain(space) is domain
+    assert as_domain(Coefficient(space)) is domain
+
+    # An expression that is not defined on a domain
+    one = as_ufl(1.0)
+    with pytest.raises(ValueError, match="Expecting an expression with a domain"):
+        as_domain(one)
+    for constructor in (SpatialCoordinate, FacetNormal, Constant, VectorConstant, TensorConstant):
+        with pytest.raises(ValueError, match="Expecting an expression with a domain"):
+            constructor(one)
+
+
+def test_mesh_view():
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    view = MeshView(domain, 1)
+    assert view.ufl_mesh() is domain
+    assert view.ufl_cell() == triangle
+    assert view.geometric_dimension == 2
+    assert view.topological_dimension == 2
+    assert view.is_piecewise_linear_simplex_domain()
+    assert repr(view) == f"MeshView({domain!r}, 2, {view.ufl_id()!r})"

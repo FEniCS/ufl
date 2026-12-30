@@ -9,6 +9,7 @@
 
 from ufl.argument import Argument
 from ufl.core.ufl_type import ufl_type
+from ufl.domain import AbstractDomain
 from ufl.form import BaseForm
 from ufl.functionspace import AbstractFunctionSpace
 from ufl.utils.counted import Counted
@@ -38,12 +39,19 @@ class Matrix(BaseForm, Counted):
         "_ufl_shape",
         "ufl_operands",
     )
+    _ufl_function_spaces: tuple[AbstractFunctionSpace, AbstractFunctionSpace]
+    _hash: int | None
 
-    def __getnewargs__(self):
+    def __getnewargs__(self) -> tuple[AbstractFunctionSpace, AbstractFunctionSpace, int]:
         """Get new args."""
         return (self._ufl_function_spaces[0], self._ufl_function_spaces[1], self._count)
 
-    def __init__(self, row_space, column_space, count=None):
+    def __init__(
+        self,
+        row_space: AbstractFunctionSpace,
+        column_space: AbstractFunctionSpace,
+        count: int | None = None,
+    ) -> None:
         """Initialise."""
         BaseForm.__init__(self)
         Counted.__init__(self, count, Matrix)
@@ -64,7 +72,7 @@ class Matrix(BaseForm, Counted):
             f"{self._ufl_function_spaces[1]!r}, {self._count!r})"
         )
 
-    def ufl_function_spaces(self):
+    def ufl_function_spaces(self) -> tuple[AbstractFunctionSpace, AbstractFunctionSpace]:
         """Get the tuple of function spaces of this coefficient."""
         return self._ufl_function_spaces
 
@@ -84,13 +92,14 @@ class Matrix(BaseForm, Counted):
         domains = (fs.ufl_domain() for fs in self._ufl_function_spaces)
         self._domains = sort_domains(join_domains([d for d in domains if d is not None]))
 
-    def ufl_domains(self):
+    def ufl_domains(self) -> tuple[AbstractDomain, ...]:
         """Return all domains found in the base form."""
         if self._domains is None:
             self._analyze_domains()
+        assert self._domains is not None
         return self._domains
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Format as a string."""
         count = str(self._count)
         if len(count) == 1:
@@ -98,11 +107,11 @@ class Matrix(BaseForm, Counted):
         else:
             return f"A_{{{count}}}"
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         """Representation."""
         return self._repr
 
-    def __hash__(self):
+    def __hash__(self) -> int:
         """Hash."""
         if self._hash is None:
             self._hash = hash(self._repr)

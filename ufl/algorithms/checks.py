@@ -25,8 +25,8 @@ from ufl.form import Form
 
 
 def validate_form(
-    form,
-):  # TODO: Can we make this return a list of errors instead of raising exception?
+    form: Form,
+) -> None:  # TODO: Can we make this return a list of errors instead of raising exception?
     """Performs all implemented validations on a form. Raises exception if something fails."""
     errors = []
 

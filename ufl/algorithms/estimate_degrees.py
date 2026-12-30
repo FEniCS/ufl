@@ -237,7 +237,8 @@ class SumDegreeEstimator(DAGTraverser[_Degree]):
                 element = self.element_replace_map.get(element, element)
             if element.num_sub_elements > 0 and len(multiindex) == len(op.ufl_shape):
                 component = flatten_multiindex(
-                    [int(idx) for idx in multiindex], shape_to_strides(op.ufl_shape)
+                    [int(idx) for idx in multiindex if isinstance(idx, FixedIndex)],
+                    shape_to_strides(op.ufl_shape),
                 )
                 domain = extract_unique_domain(op, expand_mesh_sequence=False)
                 sub_element = extract_component_element(element, domain, component)
@@ -449,7 +450,11 @@ class SumDegreeEstimator(DAGTraverser[_Degree]):
         return self._max_degrees(o, *ops)
 
 
-def estimate_total_polynomial_degree(e, default_degree=1, element_replace_map={}):
+def estimate_total_polynomial_degree(
+    e: Form | Integral | ufl.classes.Expr,
+    default_degree: _Degree = 1,
+    element_replace_map: Mapping[AbstractFiniteElement, AbstractFiniteElement] = {},
+) -> _Degree:
     """Estimate total polynomial degree of integrand.
 
     NB: Although some compound types are supported here,

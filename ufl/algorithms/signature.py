@@ -6,7 +6,7 @@
 # SPDX-License-Identifier:    LGPL-3.0-or-later
 
 import hashlib
-from collections.abc import Mapping
+from collections.abc import Hashable, Mapping
 from typing import Any
 
 from ufl.classes import (
@@ -17,6 +17,8 @@ from ufl.classes import (
     Expr,
     ExprList,
     ExprMapping,
+    FixedIndex,
+    Form,
     GeometricQuantity,
     Index,
     Label,
@@ -26,7 +28,9 @@ from ufl.corealg.traversal import traverse_unique_terminals, unique_post_travers
 from ufl.utils.sorting import canonicalize_metadata
 
 
-def compute_multiindex_hashdata(expr, index_numbering):
+def compute_multiindex_hashdata(
+    expr: MultiIndex, index_numbering: dict[Index, int]
+) -> tuple[int, ...]:
     """Compute multiindex hashdata."""
     data = []
     for i in expr:
@@ -39,11 +43,14 @@ def compute_multiindex_hashdata(expr, index_numbering):
             data.append(j)
         else:
             # Use nonnegative ints for FixedIndex
+            assert isinstance(i, FixedIndex)
             data.append(int(i))
     return tuple(data)
 
 
-def compute_terminal_hashdata(expressions, renumbering):
+def compute_terminal_hashdata(
+    expressions: Expr | list[Expr], renumbering: Mapping[Any, int]
+) -> dict[Expr, Any]:
     """Compute terminal hashdata."""
     if not isinstance(expressions, list):
         expressions = [expressions]
@@ -56,6 +63,7 @@ def compute_terminal_hashdata(expressions, renumbering):
     index_numbering: dict[Index, int] = {}
     for expression in expressions:
         for expr in traverse_unique_terminals(expression):
+            data: Hashable
             if isinstance(expr, MultiIndex):
                 # Indices need a canonical numbering for a stable
                 # signature, thus this algorithm
@@ -121,7 +129,9 @@ def compute_expression_hashdata(expression: Expr, terminal_hashdata: Mapping[Exp
     return cache[expression]
 
 
-def compute_expression_signature(expr, renumbering):  # FIXME: Fix callers
+def compute_expression_signature(
+    expr: Expr, renumbering: Mapping[Any, int]
+) -> str:  # FIXME: Fix callers
     """Compute expression signature."""
     # FIXME: Rewrite in terms of compute_form_signature?
 
@@ -136,7 +146,7 @@ def compute_expression_signature(expr, renumbering):  # FIXME: Fix callers
     return expression_hashdata.hex()
 
 
-def compute_form_signature(form, renumbering):  # FIXME: Fix callers
+def compute_form_signature(form: Form, renumbering: Mapping[Any, int]) -> str:  # FIXME: Fix callers
     """Compute form signature."""
     # Extract integrands
     integrals = form.integrals()
