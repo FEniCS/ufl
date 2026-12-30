@@ -34,24 +34,24 @@ class TerminalStripper(DAGTraverser):
         """Process ``o``."""
         return super().process(o)
 
-    @process.register(ufl.classes.Expr)
-    def _(self, o):
+    @process.register
+    def _(self, o: ufl.classes.Expr) -> ufl.classes.Expr:
         return self.reuse_if_untouched(o)
 
-    @process.register(ufl.classes.Argument)
-    def _(self, o):
+    @process.register
+    def _(self, o: ufl.classes.Argument) -> ufl.classes.Argument:
         """Apply to argument."""
         o_new = o.reconstruct(function_space=strip_function_space(o.ufl_function_space()))
         return self.mapping.setdefault(o, o_new)
 
-    @process.register(ufl.classes.Coefficient)
-    def _(self, o):
+    @process.register
+    def _(self, o: ufl.classes.Coefficient) -> ufl.classes.Coefficient:
         """Apply to coefficient."""
         o_new = Coefficient(strip_function_space(o.ufl_function_space()), o.count())
         return self.mapping.setdefault(o, o_new)
 
-    @process.register(ufl.classes.Constant)
-    def _(self, o):
+    @process.register
+    def _(self, o: ufl.classes.Constant) -> ufl.classes.Constant:
         """Apply to constant."""
         o_new = Constant(strip_domain(o.ufl_domain()), o.ufl_shape, o.count())
         return self.mapping.setdefault(o, o_new)

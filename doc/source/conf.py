@@ -16,8 +16,6 @@ import importlib.metadata
 import os
 import re
 
-import numpy as np
-
 # If extensions (or modules to document with autodoc) are in another directory,
 # add these directories to sys.path here. If the directory is relative to the
 # documentation root, use os.path.abspath to make it absolute, like shown here.
@@ -320,10 +318,7 @@ autoclass_content = "both"
 
 codeautolink_concat_default = True
 intersphinx_mapping = {
-    "numpy": (
-        f"https://numpy.org/doc/{'.'.join(np.__version__.split('.')[:-1])}/",  # major.minor
-        None,
-    ),
+    "numpy": ("https://numpy.org/doc/stable/", None),
 }
 
 

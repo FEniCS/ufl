@@ -128,62 +128,70 @@ class SingleValuedChecker(DAGTraverser):
         """Process an expression."""
         return super().process(o)
 
-    @process.register(ufl.classes.Operator)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.Operator, *operands: ufl.classes.Expr) -> None:
         return None
 
-    @process.register(ufl.classes.Terminal)
+    @process.register
     def _(self, o: ufl.classes.Terminal) -> None:
         self._check(o, False)
 
-    @process.register(ufl.classes.MultiIndex)
-    @process.register(ufl.classes.Label)
-    @process.register(ufl.classes.ConstantValue)
-    @process.register(ufl.classes.Constant)
-    @process.register(ufl.classes.QuadratureWeight)
-    @process.register(ufl.classes.ReferenceCellVolume)
-    @process.register(ufl.classes.ReferenceFacetVolume)
-    @process.register(ufl.classes.ReferenceRidgeVolume)
-    def _(self, o: ufl.classes.Terminal) -> None:
+    @process.register
+    def _(
+        self,
+        o: ufl.classes.MultiIndex
+        | ufl.classes.Label
+        | ufl.classes.ConstantValue
+        | ufl.classes.Constant
+        | ufl.classes.QuadratureWeight
+        | ufl.classes.ReferenceCellVolume
+        | ufl.classes.ReferenceFacetVolume
+        | ufl.classes.ReferenceRidgeVolume,
+    ) -> None:
         return None
 
-    @process.register(ufl.classes.FacetJacobianDeterminant)
-    @process.register(ufl.classes.FacetArea)
-    @process.register(ufl.classes.MinFacetEdgeLength)
-    @process.register(ufl.classes.MaxFacetEdgeLength)
-    @process.register(ufl.classes.RidgeJacobianDeterminant)
-    def _(self, o: ufl.classes.GeometricQuantity) -> None:
+    @process.register
+    def _(
+        self,
+        o: ufl.classes.FacetJacobianDeterminant
+        | ufl.classes.FacetArea
+        | ufl.classes.MinFacetEdgeLength
+        | ufl.classes.MaxFacetEdgeLength
+        | ufl.classes.RidgeJacobianDeterminant,
+    ) -> None:
         codim = 2 if isinstance(o, ufl.classes.RidgeJacobianDeterminant) else 1
         domain = cast(Mesh, extract_unique_domain(o))
         self._check(o, domain.topological_dimension - codim == self._entity_dim)
 
-    @process.register(ufl.classes.Derivative)
+    @process.register
     def _(self, o: ufl.classes.Derivative) -> None:
         # Other derivatives are removed by apply_derivatives
         self._check(o, False)
 
-    @process.register(ufl.classes.CoordinateDerivative)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.CoordinateDerivative, *operands: ufl.classes.Expr) -> None:
         return None
 
-    @process.register(ufl.classes.SpatialCoordinate)
+    @process.register
     def _(self, o: ufl.classes.SpatialCoordinate) -> None:
         domain = cast(Mesh, extract_unique_domain(o))
         self._check(o, domain.ufl_coordinate_element().sobolev_space <= H1)
 
-    @process.register(ufl.classes.Grad)
-    @process.register(ufl.classes.ReferenceGrad)
-    @process.register(ufl.classes.CellAvg)
-    @process.register(ufl.classes.FacetAvg)
-    @process.register(ufl.classes.GeometricCellQuantity)
-    @process.register(ufl.classes.GeometricFacetQuantity)
-    def _(self, o: ufl.classes.Expr) -> None:
+    @process.register
+    def _(
+        self,
+        o: ufl.classes.Grad
+        | ufl.classes.ReferenceGrad
+        | ufl.classes.CellAvg
+        | ufl.classes.FacetAvg
+        | ufl.classes.GeometricCellQuantity
+        | ufl.classes.GeometricFacetQuantity,
+    ) -> None:
         self._check(o, False)
 
-    @process.register(ufl.classes.Coefficient)
-    @process.register(ufl.classes.Argument)
+    @process.register
     def _(self, o: ufl.classes.Coefficient | ufl.classes.Argument) -> None:
         domain = extract_unique_domain(o, expand_mesh_sequence=False)
         if not isinstance(domain, MeshSequence):
@@ -194,7 +202,7 @@ class SingleValuedChecker(DAGTraverser):
             element, mesh = extract_component_element_and_domain(o.ufl_element(), domain, component)
             self._check_on(o, element.sobolev_space <= H1, mesh)
 
-    @process.register(ufl.classes.BaseFormOperator)
+    @process.register
     def _(self, o: ufl.classes.BaseFormOperator) -> None:
         element = o.ufl_element()
         if element is None:
@@ -210,7 +218,7 @@ class SingleValuedChecker(DAGTraverser):
             if isinstance(operand, ufl.classes.Expr):
                 self(operand)
 
-    @process.register(ufl.classes.Indexed)
+    @process.register
     def _(self, o: ufl.classes.Indexed) -> None:
         f, multi_index = o.ufl_operands
         if isinstance(f, ufl.classes.Coefficient | ufl.classes.Argument) and all(

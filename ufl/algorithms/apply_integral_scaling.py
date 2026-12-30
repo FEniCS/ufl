@@ -6,6 +6,7 @@
 #
 # SPDX-License-Identifier:    LGPL-3.0-or-later
 
+from ufl.algebra import Abs
 from ufl.algorithms.apply_geometry_lowering import apply_geometry_lowering
 from ufl.algorithms.estimate_degrees import estimate_total_polynomial_degree
 from ufl.classes import (
@@ -37,7 +38,7 @@ def compute_integrand_scaling_factor(integral):
             degree = estimate_total_polynomial_degree(apply_geometry_lowering(detJ))
             # Despite the abs, |detJ| is polynomial except for
             # self-intersecting cells, where we have other problems.
-            scale = abs(detJ) * weight
+            scale = Abs(detJ) * weight
         else:
             # No need to scale 'integral' over a vertex
             scale = 1

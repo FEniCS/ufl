@@ -37,11 +37,11 @@ from ufl import (
     triangle,
 )
 from ufl.pullback import contravariant_piola, identity_pullback
-from ufl.sobolevspace import H1, HDiv
+from ufl.sobolevspace import L2, HDiv
 
 cell = triangle
 BDM1 = FiniteElement("Brezzi-Douglas-Marini", cell, 1, (2,), contravariant_piola, HDiv)
-DG0 = FiniteElement("Discontinuous Lagrange", cell, 0, (), identity_pullback, H1)
+DG0 = FiniteElement("Discontinuous Lagrange", cell, 0, (), identity_pullback, L2)
 
 element = MixedElement([BDM1, DG0])
 domain = Mesh(LagrangeElement(cell, 1, (2,)))

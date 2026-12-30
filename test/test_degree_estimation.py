@@ -14,6 +14,7 @@ from ufl import (
     Mesh,
     SpatialCoordinate,
     TensorProductCell,
+    TestFunction,
     atan2,
     bessel_J,
     bessel_K,
@@ -282,8 +283,17 @@ def test_default_degree_estimation(degree, default_degree):
     # Interpolating into such an element uses the default degree too
     assert etpd(Interpolate(u, nodeg_space), default_degree=default_degree) == default_degree
 
+    # Arguments on such an element use the default degree as well
+    v = TestFunction(nodeg_space)
+    assert etpd(v, default_degree=default_degree) == default_degree
+    assert etpd(v * u, default_degree=default_degree) == default_degree + degree
+    assert etpd(v * f, default_degree=default_degree) == 2 * default_degree
+    assert etpd(v**2, default_degree=default_degree) == 2 * default_degree
+    assert etpd(f * v * dx(domain), default_degree=default_degree) == 2 * default_degree
+
     # The default degree is 1 when not given
     assert etpd(f) == 1
+    assert etpd(v) == 1
 
 
 @pytest.mark.parametrize("degree1", [1, 3])

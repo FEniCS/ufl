@@ -9,7 +9,7 @@ import warnings
 
 from ufl.checks import is_true_ufl_scalar
 from ufl.constantvalue import as_ufl
-from ufl.core.expr import ufl_err_str
+from ufl.core.expr import Expr, ufl_err_str
 from ufl.core.operator import Operator
 from ufl.core.ufl_type import ufl_type
 from ufl.exprequals import expr_equals
@@ -21,10 +21,13 @@ from ufl.precedence import parstr
 # is a boolean type not a float type
 
 
-@ufl_type(is_abstract=True, is_scalar=True)
+@ufl_type
 class Condition(Operator):
     """Condition."""
 
+    ufl_shape = ()
+    ufl_free_indices = ()
+    ufl_index_dimensions = ()
     __slots__ = ()
 
     def __init__(self, operands):
@@ -39,7 +42,7 @@ class Condition(Operator):
     __nonzero__ = __bool__
 
 
-@ufl_type(is_abstract=True, num_ops=2)
+@ufl_type
 class BinaryCondition(Condition):
     """Binary condition."""
 
@@ -80,9 +83,19 @@ class BinaryCondition(Condition):
         return f"{parstr(a, self)} {self._name} {parstr(b, self)}"
 
 
+def _check_has_value(*values):
+    """Raise an error if a value is an expression that could not be evaluated.
+
+    Python compares expressions by their representation, so ``==`` and ``!=`` would
+    give an answer that has nothing to do with the value of the expression.
+    """
+    if any(isinstance(v, Expr) and not v._ufl_is_literal_ for v in values):
+        raise TypeError("Cannot evaluate a comparison of an expression that has no value.")
+
+
 # Not associating with __eq__, the concept of equality with == is
 # reserved for object equivalence for use in set and dict.
-@ufl_type()
+@ufl_type
 class EQ(BinaryCondition):
     """Equality condition."""
 
@@ -96,6 +109,7 @@ class EQ(BinaryCondition):
         """Evaluate."""
         a = self.ufl_operands[0].evaluate(x, mapping, component, index_values)
         b = self.ufl_operands[1].evaluate(x, mapping, component, index_values)
+        _check_has_value(a, b)
         return bool(a == b)
 
     def __bool__(self):
@@ -107,7 +121,7 @@ class EQ(BinaryCondition):
 
 # Not associating with __ne__, the concept of equality with == is
 # reserved for object equivalence for use in set and dict.
-@ufl_type()
+@ufl_type
 class NE(BinaryCondition):
     """Not equal condition."""
 
@@ -121,6 +135,7 @@ class NE(BinaryCondition):
         """Evaluate."""
         a = self.ufl_operands[0].evaluate(x, mapping, component, index_values)
         b = self.ufl_operands[1].evaluate(x, mapping, component, index_values)
+        _check_has_value(a, b)
         return bool(a != b)
 
     def __bool__(self):
@@ -130,7 +145,7 @@ class NE(BinaryCondition):
     __nonzero__ = __bool__
 
 
-@ufl_type(binop="__le__")
+@ufl_type
 class LE(BinaryCondition):
     """Less than or equal condition."""
 
@@ -147,7 +162,7 @@ class LE(BinaryCondition):
         return bool(a <= b)
 
 
-@ufl_type(binop="__ge__")
+@ufl_type
 class GE(BinaryCondition):
     """Greater than or equal to condition."""
 
@@ -164,7 +179,7 @@ class GE(BinaryCondition):
         return bool(a >= b)
 
 
-@ufl_type(binop="__lt__")
+@ufl_type
 class LT(BinaryCondition):
     """Less than condition."""
 
@@ -181,7 +196,7 @@ class LT(BinaryCondition):
         return bool(a < b)
 
 
-@ufl_type(binop="__gt__")
+@ufl_type
 class GT(BinaryCondition):
     """Greater than condition."""
 
@@ -198,7 +213,7 @@ class GT(BinaryCondition):
         return bool(a > b)
 
 
-@ufl_type()
+@ufl_type
 class AndCondition(BinaryCondition):
     """And condition."""
 
@@ -215,7 +230,7 @@ class AndCondition(BinaryCondition):
         return bool(a and b)
 
 
-@ufl_type()
+@ufl_type
 class OrCondition(BinaryCondition):
     """Or condition."""
 
@@ -232,7 +247,7 @@ class OrCondition(BinaryCondition):
         return bool(a or b)
 
 
-@ufl_type(num_ops=1)
+@ufl_type
 class NotCondition(Condition):
     """Not condition."""
 
@@ -254,7 +269,7 @@ class NotCondition(Condition):
         return f"!({self.ufl_operands[0]!s})"
 
 
-@ufl_type(num_ops=3, inherit_shape_from_operand=1, inherit_indices_from_operand=1)
+@ufl_type
 class Conditional(Operator):
     """Conditional expression.
 
@@ -262,6 +277,7 @@ class Conditional(Operator):
     """
 
     __slots__ = ("_initialised",)
+    _initialised: bool
 
     def __new__(cls, condition, true_value, false_value):
         """Create a new Conditional."""
@@ -316,14 +332,32 @@ class Conditional(Operator):
         """Format as a string."""
         return "{} ? {} : {}".format(*tuple(parstr(o, self) for o in self.ufl_operands))
 
+    @property
+    def ufl_shape(self):
+        """Return shape."""
+        return self.ufl_operands[1].ufl_shape
+
+    @property
+    def ufl_free_indices(self):
+        """Return free indices."""
+        return self.ufl_operands[1].ufl_free_indices
+
+    @property
+    def ufl_index_dimensions(self):
+        """Return index dimensions."""
+        return self.ufl_operands[1].ufl_index_dimensions
+
 
 # --- Specific functions higher level than a conditional ---
 
 
-@ufl_type(is_scalar=True, num_ops=1)
+@ufl_type
 class MinValue(Operator):
     """Take the minimum of two values."""
 
+    ufl_shape = ()
+    ufl_free_indices = ()
+    ufl_index_dimensions = ()
     __slots__ = ()
 
     def __init__(self, left, right):
@@ -352,10 +386,13 @@ class MinValue(Operator):
         return "min_value({}, {})".format(*self.ufl_operands)
 
 
-@ufl_type(is_scalar=True, num_ops=1)
+@ufl_type
 class MaxValue(Operator):
     """Take the maximum of two values."""
 
+    ufl_shape = ()
+    ufl_free_indices = ()
+    ufl_index_dimensions = ()
     __slots__ = ()
 
     def __init__(self, left, right):

@@ -42,6 +42,10 @@ The development version can be found in the repository at
 
 A very brief overview of the language contents follows:
 
+* Expression base class::
+
+    -Expr
+
 * Cells::
 
     -AbstractCell
@@ -214,9 +218,8 @@ A very brief overview of the language contents follows:
 
 * Integral measures::
 
-    -dx, ds, dS, dP, dl
-    -dc, dC, dO, dI, dX
-    -ds_b, ds_t, ds_tb, ds_v, dS_h, dS_v
+    -dx, ds, dS, dP, dr
+    -ds_b, ds_t, ds_v, dS_h, dS_v
 
 * Form transformations::
 
@@ -252,6 +255,7 @@ __version__ = importlib.metadata.version("fenics-ufl")
 
 from math import e, pi
 
+from ufl import core as core
 from ufl.action import Action
 from ufl.adjoint import Adjoint
 from ufl.algorithms.replace import replace
@@ -268,6 +272,7 @@ from ufl.cell import AbstractCell, Cell, TensorProductCell, as_cell
 from ufl.coefficient import Coefficient, Coefficients, Cofunction
 from ufl.constant import Constant, TensorConstant, VectorConstant
 from ufl.constantvalue import Identity, PermutationSymbol, as_ufl, zero
+from ufl.core.expr import Expr
 from ufl.core.external_operator import ExternalOperator
 from ufl.core.interpolate import Interpolate, interpolate
 from ufl.core.multiindex import Index, indices
@@ -311,10 +316,6 @@ from ufl.integral_domain import DSIntegralDomain, DsIntegralDomain, DxIntegralDo
 from ufl.matrix import Matrix
 from ufl.measure import Measure, custom_integral_types, integral_types, register_integral_type
 from ufl.objects import (
-    dC,
-    dc,
-    dI,
-    dO,
     dP,
     dr,
     dS,
@@ -322,10 +323,8 @@ from ufl.objects import (
     ds_b,
     dS_h,
     ds_t,
-    ds_tb,
     dS_v,
     ds_v,
-    dX,
     dx,
     facet,
     hexahedron,
@@ -489,6 +488,7 @@ __all__ = [
     "DsIntegralDomain",
     "Dx",
     "DxIntegralDomain",
+    "Expr",
     "ExternalOperator",
     "FacetArea",
     "FacetNormal",
@@ -567,15 +567,10 @@ __all__ = [
     "cross",
     "curl",
     "custom_integral_types",
-    "dC",
-    "dI",
-    "dO",
     "dP",
     "dS",
     "dS_h",
     "dS_v",
-    "dX",
-    "dc",
     "derivative",
     "det",
     "dev",
@@ -590,7 +585,6 @@ __all__ = [
     "ds",
     "ds_b",
     "ds_t",
-    "ds_tb",
     "ds_v",
     "dx",
     "e",

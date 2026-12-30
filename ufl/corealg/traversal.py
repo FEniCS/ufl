@@ -38,29 +38,6 @@ def post_traversal(expr):
             lifo.pop()
 
 
-def cutoff_post_traversal(expr, cutofftypes):
-    """Cut-off post-tranversal.
-
-    Yield ``o`` for each node ``o`` in *expr*, child before parent, but
-    skipping subtrees of the cutofftypes.
-    """
-    lifo = [(expr, list(reversed(expr.ufl_operands)))]
-    while lifo:
-        expr, deps = lifo[-1]
-        if cutofftypes[expr._ufl_typecode_]:
-            yield expr
-            lifo.pop()
-        else:
-            for i, dep in enumerate(deps):
-                if dep is not None:
-                    lifo.append((dep, list(reversed(dep.ufl_operands))))
-                    deps[i] = None
-                    break
-            else:
-                yield expr
-                lifo.pop()
-
-
 def unique_pre_traversal(expr, visited=None):
     """Yield ``o`` for each tree node ``o`` in *expr*, parent before child.
 

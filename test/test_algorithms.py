@@ -5,7 +5,7 @@ __date__ = "2008-03-12 -- 2009-01-28"
 # Modified by Garth N. Wells, 2009
 
 import pytest
-from utils import LagrangeElement
+from utils import FiniteElement, LagrangeElement
 
 from ufl import (
     Argument,
@@ -44,6 +44,8 @@ from ufl.corealg.traversal import (
     unique_post_traversal,
     unique_pre_traversal,
 )
+from ufl.pullback import physical_pullback
+from ufl.sobolevspace import L2
 
 # TODO: add more tests, covering all utility algorithms
 
@@ -207,3 +209,14 @@ def test_lower_algebra_preserves_selected_types(domain, preserve_type):
     expression = div(u)
 
     assert LowerCompoundAlgebra(preserve_types=(preserve_type,))(expression) is expression
+
+
+def test_compute_form_data_keeps_element_without_degree():
+    cell = triangle
+    domain = Mesh(LagrangeElement(cell, 1, (2,)))
+    element = FiniteElement("Plane wave", cell, None, (), physical_pullback, L2)
+    f = Coefficient(FunctionSpace(domain, element))
+
+    fd = compute_form_data(f * dx, do_apply_function_pullbacks=True)
+
+    assert fd.function_replace_map[f].ufl_element() is element

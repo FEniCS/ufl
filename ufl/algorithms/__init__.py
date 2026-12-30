@@ -17,9 +17,6 @@
 __all__ = [
     "FormSplitter",
     "MultiFunction",
-    "ReuseTransformer",
-    "Transformer",
-    "apply_transformer",
     "change_to_reference_grad",
     "check_single_valued",
     "compute_energy_norm",
@@ -87,12 +84,7 @@ from ufl.algorithms.formtransformations import (
 from ufl.algorithms.replace import replace
 from ufl.algorithms.signature import compute_form_signature
 from ufl.algorithms.strip_terminal_data import replace_terminal_data, strip_terminal_data
-from ufl.algorithms.transformer import (
-    ReuseTransformer,
-    Transformer,
-    apply_transformer,
-    strip_variables,
-)
+from ufl.algorithms.strip_variables import strip_variables
 from ufl.corealg.multifunction import MultiFunction
 from ufl.corealg.traversal import post_traversal
 from ufl.utils.formatting import tree_format

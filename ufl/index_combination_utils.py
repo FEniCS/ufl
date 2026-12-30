@@ -5,7 +5,7 @@
 #
 # SPDX-License-Identifier:    LGPL-3.0-or-later
 
-from ufl.core.multiindex import FixedIndex, Index, indices
+from ufl.core.multiindex import FixedIndex, Index, IndexBase, indices
 
 # FIXME: Some of these might be merged into one function, some might
 # be optimized
@@ -130,7 +130,7 @@ def remove_indices(fi, fid, rfi):
 
 def create_slice_indices(component, shape, fi):
     """Create slice indices."""
-    all_indices = []
+    all_indices: list[IndexBase] = []
     slice_indices = []
     repeated_indices = []
     free_indices = []

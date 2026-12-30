@@ -414,9 +414,8 @@ def test_reference_value_derivative(V1, V2):
 def test_reference_value_derivative_from_mixed_space(domain_2d, make_operand):
     vector_element = LagrangeElement(triangle, 2, (2,))
     scalar_element = LagrangeElement(triangle, 1, ())
-    mixed_domain = MeshSequence((domain_2d, domain_2d))
     mixed_element = MixedElement([vector_element, scalar_element], make_cell_sequence=True)
-    source = FunctionSpace(mixed_domain, mixed_element)
+    source = FunctionSpace(domain_2d, mixed_element)
     target = FunctionSpace(domain_2d, LagrangeElement(triangle, 1, (2, 2)))
     u, _ = split(make_operand(source))
     interpolation = Interpolate(grad(u), target)
@@ -433,15 +432,15 @@ def test_reference_value_derivative_from_mixed_space(domain_2d, make_operand):
 def test_reference_value_derivative_into_mixed_space(domain_2d):
     vector_element = LagrangeElement(triangle, 2, (2,))
     scalar_element = LagrangeElement(triangle, 1, ())
-    mixed_domain = MeshSequence((domain_2d, domain_2d))
     mixed_element = MixedElement([scalar_element, scalar_element], make_cell_sequence=True)
     source = FunctionSpace(domain_2d, vector_element)
-    target = FunctionSpace(mixed_domain, mixed_element)
+    target = FunctionSpace(domain_2d, mixed_element)
     interpolation = Interpolate(TestFunction(source), target)
 
     reference_value = ReferenceValue(interpolation)
     expression = apply_derivatives(grad(reference_value))
     assert reference_value in {g.ufl_operands[0] for g in extract_type(expression, ReferenceGrad)}
+    mixed_domain = MeshSequence((domain_2d, domain_2d))
     assert extract_unique_domain(interpolation, expand_mesh_sequence=False) == mixed_domain
 
 
@@ -1475,11 +1474,9 @@ def test_operator_subclass_registered_later_is_checked_by_its_space(domain_2d, V
     c = Constant(domain_2d)
     assert is_scalar_constant_expression(c)
 
-    @ufl_type()
+    @ufl_type
     class LateOperator(ExternalOperator):
         """An operator type registered after the first constant check."""
-
-        _ufl_noslots_ = True
 
     real_space = FunctionSpace(domain_2d, RealElement(triangle))
     assert not is_scalar_constant_expression(LateOperator(c, function_space=V2))

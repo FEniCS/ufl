@@ -20,13 +20,7 @@ from ufl.sorting import sorted_expr
 # --- Algebraic operators ---
 
 
-@ufl_type(
-    num_ops=2,
-    inherit_shape_from_operand=0,
-    inherit_indices_from_operand=0,
-    binop="__add__",
-    rbinop="__radd__",
-)
+@ufl_type
 class Sum(Operator):
     """Sum."""
 
@@ -90,6 +84,21 @@ class Sum(Operator):
         """Initialise."""
         Operator.__init__(self)
 
+    @property
+    def ufl_shape(self):
+        """Return the shape of the first operand."""
+        return self.ufl_operands[0].ufl_shape
+
+    @property
+    def ufl_free_indices(self):
+        """Return the free indices of the first operand."""
+        return self.ufl_operands[0].ufl_free_indices
+
+    @property
+    def ufl_index_dimensions(self):
+        """Return the index dimensions of the first operand."""
+        return self.ufl_operands[0].ufl_index_dimensions
+
     def _simplify_indexed(self, multiindex):
         """Return a simplified Expr used in the constructor of Indexed(self, multiindex)."""
         a, b = self.ufl_operands
@@ -104,11 +113,13 @@ class Sum(Operator):
         return " + ".join([parstr(o, self) for o in self.ufl_operands])
 
 
-@ufl_type(num_ops=2, binop="__mul__", rbinop="__rmul__")
+@ufl_type
 class Product(Operator):
     """The product of two or more UFL objects."""
 
     __slots__ = ("ufl_free_indices", "ufl_index_dimensions")
+    ufl_free_indices: tuple[int, ...]
+    ufl_index_dimensions: tuple[int, ...]
 
     def __new__(cls, a, b):
         """Create a new product."""
@@ -201,7 +212,7 @@ class Product(Operator):
         return " * ".join((parstr(a, self), parstr(b, self)))
 
 
-@ufl_type(num_ops=2, inherit_indices_from_operand=0, binop="__div__", rbinop="__rdiv__")
+@ufl_type
 class Division(Operator):
     """Division."""
 
@@ -254,6 +265,16 @@ class Division(Operator):
 
     ufl_shape = ()  # self.ufl_operands[0].ufl_shape
 
+    @property
+    def ufl_free_indices(self):
+        """Return the free indices of the first operand."""
+        return self.ufl_operands[0].ufl_free_indices
+
+    @property
+    def ufl_index_dimensions(self):
+        """Return the index dimensions of the first operand."""
+        return self.ufl_operands[0].ufl_index_dimensions
+
     def evaluate(self, x, mapping, component, index_values):
         """Evaluate."""
         a, b = self.ufl_operands
@@ -266,7 +287,7 @@ class Division(Operator):
         return f"{parstr(self.ufl_operands[0], self)} / {parstr(self.ufl_operands[1], self)}"
 
 
-@ufl_type(num_ops=2, inherit_indices_from_operand=0, binop="__pow__", rbinop="__rpow__")
+@ufl_type
 class Power(Operator):
     """Power."""
 
@@ -315,6 +336,16 @@ class Power(Operator):
 
     ufl_shape = ()
 
+    @property
+    def ufl_free_indices(self):
+        """Return the free indices of the first operand."""
+        return self.ufl_operands[0].ufl_free_indices
+
+    @property
+    def ufl_index_dimensions(self):
+        """Return the index dimensions of the first operand."""
+        return self.ufl_operands[0].ufl_index_dimensions
+
     def evaluate(self, x, mapping, component, index_values):
         """Evalute."""
         a, b = self.ufl_operands
@@ -328,7 +359,7 @@ class Power(Operator):
         return f"{parstr(a, self)} ** {parstr(b, self)}"
 
 
-@ufl_type(num_ops=1, inherit_shape_from_operand=0, inherit_indices_from_operand=0, unop="__abs__")
+@ufl_type
 class Abs(Operator):
     """Absolute value."""
 
@@ -352,6 +383,21 @@ class Abs(Operator):
         """Initialise."""
         Operator.__init__(self, (a,))
 
+    @property
+    def ufl_shape(self):
+        """Return the shape of the first operand."""
+        return self.ufl_operands[0].ufl_shape
+
+    @property
+    def ufl_free_indices(self):
+        """Return the free indices of the first operand."""
+        return self.ufl_operands[0].ufl_free_indices
+
+    @property
+    def ufl_index_dimensions(self):
+        """Return the index dimensions of the first operand."""
+        return self.ufl_operands[0].ufl_index_dimensions
+
     def evaluate(self, x, mapping, component, index_values):
         """Evaluate."""
         a = self.ufl_operands[0].evaluate(x, mapping, component, index_values)
@@ -363,7 +409,7 @@ class Abs(Operator):
         return f"|{parstr(a, self)}|"
 
 
-@ufl_type(num_ops=1, inherit_shape_from_operand=0, inherit_indices_from_operand=0)
+@ufl_type
 class Conj(Operator):
     """Complex conjugate."""
 
@@ -387,6 +433,21 @@ class Conj(Operator):
         """Initialise."""
         Operator.__init__(self, (a,))
 
+    @property
+    def ufl_shape(self):
+        """Return the shape of the first operand."""
+        return self.ufl_operands[0].ufl_shape
+
+    @property
+    def ufl_free_indices(self):
+        """Return the free indices of the first operand."""
+        return self.ufl_operands[0].ufl_free_indices
+
+    @property
+    def ufl_index_dimensions(self):
+        """Return the index dimensions of the first operand."""
+        return self.ufl_operands[0].ufl_index_dimensions
+
     def evaluate(self, x, mapping, component, index_values):
         """Evaluate."""
         a = self.ufl_operands[0].evaluate(x, mapping, component, index_values)
@@ -398,7 +459,7 @@ class Conj(Operator):
         return f"conj({parstr(a, self)})"
 
 
-@ufl_type(num_ops=1, inherit_shape_from_operand=0, inherit_indices_from_operand=0)
+@ufl_type
 class Real(Operator):
     """Real part."""
 
@@ -424,6 +485,21 @@ class Real(Operator):
         """Initialise."""
         Operator.__init__(self, (a,))
 
+    @property
+    def ufl_shape(self):
+        """Return the shape of the first operand."""
+        return self.ufl_operands[0].ufl_shape
+
+    @property
+    def ufl_free_indices(self):
+        """Return the free indices of the first operand."""
+        return self.ufl_operands[0].ufl_free_indices
+
+    @property
+    def ufl_index_dimensions(self):
+        """Return the index dimensions of the first operand."""
+        return self.ufl_operands[0].ufl_index_dimensions
+
     def evaluate(self, x, mapping, component, index_values):
         """Evaluate."""
         a = self.ufl_operands[0].evaluate(x, mapping, component, index_values)
@@ -435,7 +511,7 @@ class Real(Operator):
         return f"Re[{parstr(a, self)}]"
 
 
-@ufl_type(num_ops=1, inherit_shape_from_operand=0, inherit_indices_from_operand=0)
+@ufl_type
 class Imag(Operator):
     """Imaginary part."""
 
@@ -458,6 +534,21 @@ class Imag(Operator):
     def __init__(self, a):
         """Initialise."""
         Operator.__init__(self, (a,))
+
+    @property
+    def ufl_shape(self):
+        """Return the shape of the first operand."""
+        return self.ufl_operands[0].ufl_shape
+
+    @property
+    def ufl_free_indices(self):
+        """Return the free indices of the first operand."""
+        return self.ufl_operands[0].ufl_free_indices
+
+    @property
+    def ufl_index_dimensions(self):
+        """Return the index dimensions of the first operand."""
+        return self.ufl_operands[0].ufl_index_dimensions
 
     def evaluate(self, x, mapping, component, index_values):
         """Evaluate."""
