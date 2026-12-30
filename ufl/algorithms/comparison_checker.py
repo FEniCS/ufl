@@ -4,6 +4,7 @@ from functools import singledispatchmethod
 from typing import Any
 
 from ufl.algebra import Abs, Imag, Power, Real
+from ufl.algorithms.ad import expand_derivatives
 from ufl.algorithms.map_integrands import map_integrands
 from ufl.argument import Argument
 from ufl.conditional import GE, GT, LE, LT, MaxValue, MinValue
@@ -12,9 +13,21 @@ from ufl.core.expr import Expr
 from ufl.core.multiindex import MultiIndex
 from ufl.core.terminal import Terminal
 from ufl.corealg.dag_traverser import DAGTraverser
+from ufl.corealg.traversal import traverse_unique_terminals
 from ufl.geometry import GeometricQuantity
 from ufl.indexed import Indexed
 from ufl.mathfunctions import Sqrt
+from ufl.variable import Label
+
+
+def _can_evaluate(t: Terminal) -> bool:
+    """Return whether a terminal can be evaluated without a mapping."""
+    return (
+        isinstance(t, Label)  # Not evaluated
+        or type(t).evaluate is not Terminal.evaluate
+        or hasattr(t, "ufl_evaluate")
+        or t._ufl_converted_value_() is not None
+    )
 
 
 class CheckComparisons(DAGTraverser):
@@ -112,16 +125,24 @@ class CheckComparisons(DAGTraverser):
     def _(self, o: Power, base: Expr, exponent: Expr, **kwargs: Any) -> Expr:
         """Apply to power."""
         result = self._reuse_if_untouched(o, base, exponent)
-        try:
-            # Attempt to diagnose circumstances in which the result must be real.
-            value = float(exponent)
-            if self.nodetype[base] == "real" and int(value) == value:
-                self.nodetype[result] = "real"
-                return result
-        except TypeError:
-            pass
-
         self.nodetype[result] = "complex"
+
+        # The result is real for a real base and an integer exponent. Only an
+        # exponent whose terminals all have a value can be checked. Derivatives
+        # are expanded first, since this can remove terminals without a value.
+        if self.nodetype[base] == "real":
+            try:
+                expanded = expand_derivatives(exponent)
+            except Exception:
+                return result
+            if all(_can_evaluate(t) for t in traverse_unique_terminals(expanded)):
+                try:
+                    value = float(exponent)
+                    if int(value) == value:
+                        self.nodetype[result] = "real"
+                except TypeError:
+                    pass
+
         return result
 
     @process.register

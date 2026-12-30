@@ -11,6 +11,7 @@ from utils import LagrangeElement
 from ufl import (
     Argument,
     Coefficient,
+    Constant,
     FunctionSpace,
     Identity,
     Mesh,
@@ -18,11 +19,13 @@ from ufl import (
     SpatialCoordinate,
     as_matrix,
     as_vector,
+    conditional,
     cos,
     cross,
     det,
     dev,
     dot,
+    eq,
     erf,
     exp,
     grad,
@@ -31,6 +34,7 @@ from ufl import (
     inner,
     j,
     ln,
+    ne,
     outer,
     sin,
     skew,
@@ -474,6 +478,48 @@ def test_erf_complex_without_scipy(monkeypatch):
 
     with pytest.raises(ImportError, match="scipy"):
         erf(as_ufl(1 + 1j))(())
+
+
+@pytest.mark.filterwarnings("ignore:Couldn't map")
+@pytest.mark.parametrize("convert", [float, complex, round])
+def test_convert_expression_without_value(convert):
+    """Converting an expression that has no value raises, without recursing."""
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    f = Coefficient(FunctionSpace(domain, LagrangeElement(triangle, 1)))
+    for expr in (f, f + 1, sin(f)):
+        with pytest.raises(TypeError):
+            convert(expr)
+
+
+@pytest.mark.filterwarnings("ignore:Couldn't map")
+@pytest.mark.parametrize("condition", [eq, ne])
+def test_equality_without_value(condition):
+    """Comparing an expression that has no value raises, rather than giving an answer."""
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    f = Coefficient(FunctionSpace(domain, LagrangeElement(triangle, 1)))
+    expr = conditional(condition(f, 1), 2, 3)
+    for convert in (float, complex, round):
+        with pytest.raises(TypeError):
+            convert(expr)
+    with pytest.raises(TypeError):
+        expr((0.1, 0.2))
+    assert expr((0.1, 0.2), {f: 1.0}) == (2 if condition is eq else 3)
+
+
+def test_convert_terminal_with_own_conversion():
+    """Terminals that define a conversion are evaluated with it."""
+
+    class RealConstant(Constant):
+        def __float__(self):
+            return 2.0
+
+    class ComplexConstant(Constant):
+        def __complex__(self):
+            return 2.0 + 1.0j
+
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    assert float(3 * RealConstant(domain)) == 6.0
+    assert complex(3 * ComplexConstant(domain)) == 6.0 + 3.0j
 
 
 def test_derivatives_of_operators():
