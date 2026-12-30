@@ -77,7 +77,7 @@ Part = tuple[Expr, frozenset[Argument]]
 """The part of an expression and the Arguments that it provides."""
 
 
-class PartExtracter(DAGTraverser):
+class PartExtracter(DAGTraverser[Part]):
     """PartExtracter extracts those parts of a form that contain the given argument(s)."""
 
     def __init__(self, arguments: Iterable[Argument]) -> None:

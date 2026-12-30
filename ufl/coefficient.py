@@ -34,6 +34,9 @@ class BaseCoefficient(UFLType, Counted):
     # __slots__ = ("_count", "_ufl_function_space", "_repr", "_ufl_shape")
     __slots__ = ()
 
+    _ufl_function_space: BaseFunctionSpace
+    _ufl_shape: tuple[int, ...]
+
     def __getnewargs__(self):
         """Get new args."""
         return (self._ufl_function_space, self._count)
@@ -154,7 +157,9 @@ class Cofunction(BaseCoefficient, BaseForm):
             return False
         if self is other:
             return True
-        return self._count == other._count and self._ufl_function_space == other._ufl_function_space
+        return bool(
+            self._count == other._count and self._ufl_function_space == other._ufl_function_space
+        )
 
     def __hash__(self):
         """Hash."""

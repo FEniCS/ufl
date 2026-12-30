@@ -106,6 +106,7 @@ Expr.__xor__ = _as_tensor  # type: ignore
 def _mult(a, b):
     """Multiply."""
     p: Expr
+    ti: tuple[Index, ...]
     # Discover repeated indices, which results in index sums
     afi = a.ufl_free_indices
     bfi = b.ufl_free_indices

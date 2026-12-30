@@ -256,6 +256,6 @@ class MultiIndex(Terminal):
         return iter(self._indices)
 
 
-def indices(n):
+def indices(n: int) -> tuple[Index, ...]:
     """Return a tuple of n new Index objects."""
     return tuple(Index() for i in range(n))

@@ -17,6 +17,7 @@ from ufl.classes import (
     QuadratureWeight,
     RidgeJacobianDeterminant,
 )
+from ufl.core.expr import Expr
 from ufl.differentiation import CoordinateDerivative
 from ufl.measure import custom_integral_types, point_integral_types
 
@@ -32,6 +33,7 @@ def compute_integrand_scaling_factor(integral):
 
     # Polynomial degree of integrand scaling
     degree = 0
+    scale: Expr | int
     if integral_type == "cell":
         if tdim > 0:
             detJ = JacobianDeterminant(domain)

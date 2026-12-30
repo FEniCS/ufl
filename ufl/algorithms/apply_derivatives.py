@@ -11,6 +11,7 @@ from __future__ import annotations
 import warnings
 from functools import singledispatchmethod
 from math import pi
+from typing import NoReturn, cast
 
 import numpy as np
 
@@ -21,7 +22,7 @@ from ufl.algorithms.apply_algebra_lowering import apply_algebra_lowering
 from ufl.algorithms.map_integrands import map_integrands
 from ufl.algorithms.remove_complex_nodes import remove_complex_nodes
 from ufl.algorithms.replace import replace
-from ufl.argument import Argument, Coargument
+from ufl.argument import Argument, BaseArgument, Coargument
 from ufl.averaging import CellAvg, FacetAvg
 from ufl.checks import is_cellwise_constant, is_true_ufl_scalar, is_ufl_scalar
 from ufl.classes import (
@@ -157,7 +158,7 @@ def flatten_domain_element(domain, element):
     return flattened
 
 
-class GenericDerivativeRuleset(DAGTraverser):
+class GenericDerivativeRuleset(DAGTraverser[Expr | BaseForm]):
     """A generic derivative."""
 
     def __init__(
@@ -182,14 +183,14 @@ class GenericDerivativeRuleset(DAGTraverser):
         """Raise error about unexpected type."""
         raise ValueError(f"Unexpected type {type(o).__name__} in AD rules.")
 
-    def override(self, o):
+    def override(self, o: Expr) -> NoReturn:
         """Raise error about overriding."""
         raise ValueError(f"Type {type(o).__name__} must be overridden in specialized AD rule set.")
 
     # --- Some types just don't have any derivative, this is just to
     # --- make algorithm structure generic
 
-    def non_differentiable_terminal(self, o):
+    def non_differentiable_terminal(self, o: Expr) -> Expr:
         """Return the non-differentiated object.
 
         Labels and indices are not differentiable: it's convenient to
@@ -199,11 +200,11 @@ class GenericDerivativeRuleset(DAGTraverser):
 
     # --- Helper functions for creating zeros with the right shapes
 
-    def independent_terminal(self, o):
+    def independent_terminal(self, o: Expr | BaseArgument) -> Zero:
         """A zero with correct shape for terminals independent of diff. variable."""
         return Zero(o.ufl_shape + self._var_shape)
 
-    def independent_operator(self, o):
+    def independent_operator(self, o: Expr) -> Zero:
         """A zero with correct shape and indices for operators independent of diff. variable."""
         return Zero(o.ufl_shape + self._var_shape, o.ufl_free_indices, o.ufl_index_dimensions)
 
@@ -318,7 +319,7 @@ class GenericDerivativeRuleset(DAGTraverser):
     # --- Default rules for operators
 
     @process.register
-    def _(self, o: Variable) -> Expr:
+    def _(self, o: Variable) -> Expr | BaseForm:
         """Differentiate a variable."""
         op, _ = o.ufl_operands
         return self(op)
@@ -335,7 +336,7 @@ class GenericDerivativeRuleset(DAGTraverser):
         r = len(Ap.ufl_shape) - len(ii)
         if r:
             kk = indices(r)
-            op = Indexed(Ap, MultiIndex(ii.indices() + kk))
+            op: Expr = Indexed(Ap, MultiIndex(ii.indices() + kk))
             op = as_tensor(op, kk)
         else:
             op = Indexed(Ap, ii)
@@ -351,7 +352,7 @@ class GenericDerivativeRuleset(DAGTraverser):
     def _(self, o: ComponentTensor, Ap: Expr, ii: MultiIndex) -> Expr:
         """Differentiate a component_tensor."""
         if isinstance(Ap, Zero):
-            op = self.independent_operator(o)
+            op: Expr = self.independent_operator(o)
         else:
             Ap, jj = as_scalar(Ap)
             op = as_tensor(Ap, ii.indices() + jj)
@@ -381,7 +382,7 @@ class GenericDerivativeRuleset(DAGTraverser):
         (da, db), ii = as_scalars(da, db)
         pa = Product(da, b)
         pb = Product(a, db)
-        s = Sum(pa, pb)
+        s: Expr = Sum(pa, pb)
         if ii:
             s = as_tensor(s, ii)
         return s
@@ -483,7 +484,8 @@ class GenericDerivativeRuleset(DAGTraverser):
         # FIXME: Introduce a UserOperator type instead of this hack
         # and define user derivative() function properly
         if hasattr(o, "derivative"):
-            return df * o.derivative()
+            derivative: Expr = o.derivative()
+            return df * derivative
         else:
             raise ValueError("Unknown math function.")
 
@@ -549,7 +551,7 @@ class GenericDerivativeRuleset(DAGTraverser):
         """Differentiate a tanh."""
         (f,) = o.ufl_operands
 
-        def sech(y):
+        def sech(y: Expr) -> Expr | float | complex:
             return (2.0 * cosh(y)) / (cosh(2.0 * y) + 1.0)
 
         return fp * sech(f) ** 2
@@ -880,7 +882,7 @@ class GradRuleset(GenericDerivativeRuleset):
                     # K_ji(d)[[0,rdim), [0,gdim)].
                     for idx in range(ndof):
                         for i in range(gdim):
-                            temp = Zero()
+                            temp: Expr = Zero()
                             for j in range(rdim):
                                 temp += rgrad[(dofoffset + idx,) + (j,)] * K[j, i]
                             components.append(temp)
@@ -940,7 +942,7 @@ class GradRuleset(GenericDerivativeRuleset):
                 for idx in range(ndof):
                     for midx in np.ndindex(rgrad.ufl_shape[1:-1]):
                         for i in range(gdim):
-                            temp = Zero()
+                            temp: Expr = Zero()
                             for j in range(rdim):
                                 temp += rgrad[(dofoffset + idx,) + midx + (j,)] * K[j, i]
                             components.append(temp)
@@ -982,7 +984,7 @@ class GradRuleset(GenericDerivativeRuleset):
         return self.independent_operator(o)
 
 
-def grad_to_reference_grad(o, K):
+def grad_to_reference_grad(o: Expr, K: Expr) -> Expr:
     """Relates grad(o) to reference_grad(o) using the Jacobian inverse.
 
     Args:
@@ -1130,12 +1132,12 @@ class VariableRuleset(GenericDerivativeRuleset):
         self._variable = var
         self._Id = self._make_identity(self._var_shape)
 
-    def _make_identity(self, sh):
+    def _make_identity(self, sh: tuple[int, ...]) -> Expr:
         """Differentiate a _make_identity.
 
         Creates a higher order identity tensor to represent dv/dv.
         """
-        res = None
+        res: Expr | None = None
         if sh == ():
             # Scalar dv/dv is scalar
             return FloatValue(1.0)
@@ -1157,6 +1159,7 @@ class VariableRuleset(GenericDerivativeRuleset):
                     res *= dij
                 ind1 += (i,)
                 ind2 += (j,)
+            assert res is not None
             fp = as_tensor(res, ind1 + ind2)
         return fp
 
@@ -1222,14 +1225,14 @@ class VariableRuleset(GenericDerivativeRuleset):
             raise ValueError("Cannot differentiate a contracted base form operator with diff.")
 
         orders = N.derivatives or ()
-        dfs = tuple(self(op) for op in N.ufl_operands) if orders else ()
+        dfs = tuple(cast(Expr, self(op)) for op in N.ufl_operands) if orders else ()
         vstar, *slots = N.argument_slots()
-        dslots = tuple(self(slot) for slot in slots)
+        dslots = tuple(cast(Expr, self(slot)) for slot in slots)
         components = np.empty(self._var_shape, dtype=object)
         # Each slot takes a direction with its original shape. Use one direction
         # per component of the variable so that no free indices enter the slots.
         for component in np.ndindex(self._var_shape):
-            dN = Zero(N.ufl_shape)
+            dN: Expr = Zero(N.ufl_shape)
             for i, df in enumerate(dfs):
                 direction = df[..., *component]
                 if isinstance(direction, Zero):
@@ -1469,7 +1472,7 @@ class GateauxDerivativeRuleset(GenericDerivativeRuleset):
                     "Got a tuple of arguments, expecting a "
                     "matching tuple of coefficient derivatives."
                 )
-            dosum = Zero(o.ufl_shape)
+            dosum: Expr = Zero(o.ufl_shape)
             for do, v in zip(dos, self._v):
                 so, oi = as_scalar(do)
                 rv = len(oi) - len(v.ufl_shape)
@@ -1519,7 +1522,7 @@ class GateauxDerivativeRuleset(GenericDerivativeRuleset):
         #       derivative(...ReferenceValue...,...).
 
     @process.register
-    def _(self, g: Grad) -> Expr:
+    def _(self, g: Grad) -> Expr | BaseForm:
         """Differentiate a grad."""
         # If we hit this type, it has already been propagated to a
         # coefficient (or grad of a coefficient) or a base form operator, # FIXME: Assert
@@ -1537,7 +1540,7 @@ class GateauxDerivativeRuleset(GenericDerivativeRuleset):
         if not isinstance(o, FormArgument | BaseFormOperator):
             raise ValueError(f"Expecting gradient of a FormArgument, not {ufl_err_str(o)}.")
 
-        def apply_grads(f):
+        def apply_grads(f: Expr) -> Expr:
             for i in range(ngrads):
                 f = Grad(f)
             return f
@@ -1863,7 +1866,7 @@ class BaseFormDerivativeRuleset(GateauxDerivativeRuleset):
         return super().process(o)
 
     @process.register
-    def _(self, o: Expr) -> Expr:
+    def _(self, o: Expr) -> Expr | BaseForm:
         """Differentiate an expression in a slot of a BaseForm."""
         return self._expression_rules(o)
 
@@ -1917,7 +1920,8 @@ class BaseFormDerivativeRuleset(GateauxDerivativeRuleset):
                     return replace(e, mapping)
 
                 left_after_direction = map_integrands(shift_arguments, left)
-        return Action(self(left_after_direction), right) + Action(left, self(right))
+        result: BaseForm = Action(self(left_after_direction), right) + Action(left, self(right))
+        return result
 
     @process.register
     def _(self, N: BaseFormOperator) -> Expr | BaseForm:
@@ -1949,7 +1953,8 @@ class BaseFormDerivativeRuleset(GateauxDerivativeRuleset):
             if w._ufl_expr_reconstruct_(*w.ufl_operands, argument_slots=(vstar, *slots)) == N:
                 # N(u; F) is F composed with w(u; v*), and F is linear, so the
                 # derivative with respect to w in the direction v is F[v].
-                return replace(vstar, {contracted: v})
+                composed: Expr | BaseForm = replace(vstar, {contracted: v})
+                return composed
         # N(u; v*) is v*(N(u; vhat)) with a free output vhat, and it is linear in v*, so
         # D[N(u; v*)] = v*(D[N(u; vhat)]) + N(u; Dv*). The expression rules give
         # D[N(u; vhat)], since N(u; vhat) is an expression.
@@ -1963,7 +1968,7 @@ class BaseFormDerivativeRuleset(GateauxDerivativeRuleset):
         dN = replace(self._expression_rules(free), {vhat: vstar})
         dvstar = self(_number_contracted_argument(N, vstar, arguments))
         if isinstance(dvstar, ZeroBaseForm):
-            dual_term = ZeroBaseForm(arguments)
+            dual_term: BaseForm = ZeroBaseForm(arguments)
         else:
             dual_term = N._ufl_expr_reconstruct_(*N.ufl_operands, argument_slots=(dvstar, *slots))
         if isinstance(dN, Zero):
@@ -1974,7 +1979,7 @@ class BaseFormDerivativeRuleset(GateauxDerivativeRuleset):
         return FormSum((dN, 1), (dual_term, 1))
 
 
-class DerivativeRuleDispatcher(DAGTraverser):
+class DerivativeRuleDispatcher(DAGTraverser[Expr | BaseForm]):
     """Dispatch a derivative rule."""
 
     def __init__(
@@ -2001,7 +2006,7 @@ class DerivativeRuleDispatcher(DAGTraverser):
             tuple[type, Expr | BaseForm]
             | tuple[type, Expr | BaseForm, Expr | BaseForm, Expr | BaseForm]
             | tuple[type, Expr | BaseForm, Expr | BaseForm, Expr | BaseForm, Expr | BaseForm],
-            DAGTraverser,
+            DAGTraverser[Expr | BaseForm],
         ] = {}
 
     @singledispatchmethod
@@ -2049,7 +2054,7 @@ class DerivativeRuleDispatcher(DAGTraverser):
 
     @process.register
     @DAGTraverser.postorder
-    def _(self, o: Grad, f: Expr | BaseForm) -> Expr:
+    def _(self, o: Grad, f: Expr | BaseForm) -> Expr | BaseForm:
         """Apply to a grad."""
         gdim = o.ufl_shape[-1]
         key = (GradRuleset, gdim)
@@ -2073,10 +2078,10 @@ class DerivativeRuleDispatcher(DAGTraverser):
         expressed with grads, which the variable rules differentiate.
         """
         f, op = o.ufl_operands
-        f = self(apply_algebra_lowering(f))
+        df = self(apply_algebra_lowering(f))
         key = (VariableRuleset, op)
         dag_traverser = self._dag_traverser_cache.setdefault(key, VariableRuleset(op))
-        return dag_traverser(f)
+        return dag_traverser(df)
 
     @process.register
     @DAGTraverser.postorder_only_children([0])
@@ -2128,7 +2133,7 @@ class DerivativeRuleDispatcher(DAGTraverser):
         r = len(Ap.ufl_shape) - len(ii)
         if r:
             kk = indices(r)
-            op = Indexed(Ap, MultiIndex(ii.indices() + kk))
+            op: Expr = Indexed(Ap, MultiIndex(ii.indices() + kk))
             op = as_tensor(op, kk)
         else:
             op = Indexed(Ap, ii)
@@ -2267,7 +2272,7 @@ class CoordinateDerivativeRuleset(GenericDerivativeRuleset):
         if not (isinstance(o, SpatialCoordinate) or isinstance(o.ufl_operands[0], FormArgument)):
             raise ValueError(f"Expecting gradient of a FormArgument, not {ufl_err_str(o)}")
 
-        def apply_grads(f):
+        def apply_grads(f: Expr) -> Expr:
             for i in range(ngrads):
                 f = ReferenceGrad(f)
             return f
@@ -2300,7 +2305,7 @@ class CoordinateDerivativeRuleset(GenericDerivativeRuleset):
         return self.independent_terminal(o)
 
 
-class CoordinateDerivativeRuleDispatcher(DAGTraverser):
+class CoordinateDerivativeRuleDispatcher(DAGTraverser[Expr | BaseForm]):
     """Dispatcher."""
 
     def __init__(
@@ -2312,7 +2317,8 @@ class CoordinateDerivativeRuleDispatcher(DAGTraverser):
         """Initialise."""
         super().__init__(compress=compress, visited_cache=visited_cache, result_cache=result_cache)
         self._dag_traverser_cache: dict[
-            tuple[type, Expr | BaseForm, Expr | BaseForm, Expr | BaseForm], DAGTraverser
+            tuple[type, Expr | BaseForm, Expr | BaseForm, Expr | BaseForm],
+            DAGTraverser[Expr | BaseForm],
         ] = {}
 
     @singledispatchmethod
@@ -2360,7 +2366,7 @@ class CoordinateDerivativeRuleDispatcher(DAGTraverser):
 
     @process.register
     @DAGTraverser.postorder_only_children([0])
-    def _(self, o: CoordinateDerivative, f: Expr) -> Expr:
+    def _(self, o: CoordinateDerivative, f: Expr) -> Expr | BaseForm:
         """Apply to a coordinate_derivative."""
         from ufl.algorithms import extract_unique_elements
 

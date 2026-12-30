@@ -47,7 +47,7 @@ class Restricted(Operator):
         """Return the index dimensions of the first operand."""
         return self.ufl_operands[0].ufl_index_dimensions
 
-    def side(self):
+    def side(self) -> str:
         """Get the side."""
         return self._side
 

@@ -6,6 +6,8 @@
 #
 # SPDX-License-Identifier:    LGPL-3.0-or-later
 
+from typing import Any
+
 from ufl.argument import Argument, Coargument
 from ufl.checks import is_cellwise_constant
 from ufl.coefficient import Coefficient
@@ -122,6 +124,10 @@ class BaseFormDerivative(CoefficientDerivative, BaseForm):
     __neg__ = BaseForm.__neg__
     __mul__ = BaseForm.__mul__
     __rmul__ = BaseForm.__rmul__
+
+    def _ufl_expr_reconstruct_(self, *operands: Any) -> "BaseFormDerivative":
+        """Return a new object of the same type with new operands."""
+        return type(self)(*operands)
 
     def _analyze_domains(self):
         """Collect the domains of the corresponding BaseForm and of the derivative direction."""
@@ -358,8 +364,9 @@ class Grad(CompoundDerivative):
         CompoundDerivative.__init__(self, (f,))
         self._dim = find_geometric_dimension(f)
 
-    def _ufl_expr_reconstruct_(self, op):
+    def _ufl_expr_reconstruct_(self, *operands: Expr) -> Expr:
         """Return a new object of the same type with new operands."""
+        (op,) = operands
         if is_cellwise_constant(op):
             if op.ufl_shape != self.ufl_operands[0].ufl_shape:
                 raise ValueError("Operand shape mismatch in Grad reconstruct.")
@@ -410,8 +417,9 @@ class ReferenceGrad(CompoundDerivative):
         # TODO: Use max topological dimension if there are multiple topological dimensions.
         self._dim = require_unique_domain(f, expand_mesh_sequence=False).topological_dimension
 
-    def _ufl_expr_reconstruct_(self, op):
+    def _ufl_expr_reconstruct_(self, *operands: Expr) -> Expr:
         """Return a new object of the same type with new operands."""
+        (op,) = operands
         if is_cellwise_constant(op):
             if op.ufl_shape != self.ufl_operands[0].ufl_shape:
                 raise ValueError("Operand shape mismatch in ReferenceGrad reconstruct.")
@@ -523,8 +531,9 @@ class NablaGrad(CompoundDerivative):
         CompoundDerivative.__init__(self, (f,))
         self._dim = find_geometric_dimension(f)
 
-    def _ufl_expr_reconstruct_(self, op):
+    def _ufl_expr_reconstruct_(self, *operands: Expr) -> Expr:
         """Return a new object of the same type with new operands."""
+        (op,) = operands
         if is_cellwise_constant(op):
             if op.ufl_shape != self.ufl_operands[0].ufl_shape:
                 raise ValueError("Operand shape mismatch in NablaGrad reconstruct.")

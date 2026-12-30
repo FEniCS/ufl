@@ -9,8 +9,11 @@
 # Modified by Anders Logg, 2011.
 # Modified by Massimiliano Leoni, 2016.
 
+from __future__ import annotations
+
 import numbers
 from math import atan2
+from typing import overload
 
 import ufl
 
@@ -69,7 +72,7 @@ class Zero(ConstantValue):
     ufl_free_indices: tuple[int, ...]
     ufl_index_dimensions: tuple[int, ...]
 
-    _cache: dict[tuple[int], "Zero"] = {}
+    _cache: dict[tuple[int], Zero] = {}
 
     def __getnewargs__(self):
         """Get new args."""
@@ -192,7 +195,7 @@ class Zero(ConstantValue):
         return 0 + 0j
 
 
-def zero(*shape):
+def zero(*shape: int | tuple[int, ...]) -> Zero:
     """UFL literal constant: Return a zero tensor with the given shape."""
     if len(shape) == 1 and isinstance(shape[0], tuple):
         return Zero(shape[0])
@@ -372,7 +375,7 @@ class IntValue(RealValue):
     _ufl_is_literal_ = True
     __slots__ = ()
 
-    _cache: dict[int, "IntValue"] = {}
+    _cache: dict[int, IntValue] = {}
 
     def __getnewargs__(self):
         """Get new args."""
@@ -515,7 +518,19 @@ class PermutationSymbol(ConstantValue):
         return result
 
 
-def as_ufl(expression):
+@overload
+def as_ufl(expression: Expr) -> Expr: ...
+
+
+@overload
+def as_ufl(expression: ufl.BaseForm) -> ufl.BaseForm: ...
+
+
+@overload
+def as_ufl(expression: complex | numbers.Complex) -> Expr: ...
+
+
+def as_ufl(expression: object) -> Expr | ufl.BaseForm:
     """Converts expression to an Expr if possible."""
     if isinstance(expression, Expr | ufl.BaseForm):
         return expression

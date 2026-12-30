@@ -47,7 +47,7 @@ def _rank(o: Expr | BaseForm) -> int:
     return len(o.arguments()) if isinstance(o, BaseForm) else 1
 
 
-class BaseFormRestructurer(DAGTraverser):
+class BaseFormRestructurer(DAGTraverser[Expr | BaseForm]):
     """Split operator compositions, associate Actions and compose their operands.
 
     ``Action(A, x)`` is the product ``A x``. A rank-one left operand enters through the
@@ -193,7 +193,7 @@ class BaseFormRestructurer(DAGTraverser):
         return o
 
     @process.register
-    def _(self, o: Form) -> BaseForm:
+    def _(self, o: Form) -> Expr | BaseForm:
         """Move an operator that does not compose with a Form out of its integrand.
 
         Take the first operator ``N(u; v*, w)`` that occurs outside all other operators, and
@@ -309,7 +309,7 @@ class BaseFormRestructurer(DAGTraverser):
         return FormSum(*zip(components, o.weights()))
 
     @process.register
-    def _(self, o: BaseFormDerivative | BaseFormOperatorDerivative) -> BaseForm:
+    def _(self, o: BaseFormDerivative | BaseFormOperatorDerivative) -> Expr | BaseForm:
         """Restructure the operand of a derivative and renumber its direction to match."""
         operand, coefficients, directions, coefficient_derivatives = o.ufl_operands
         restructured = self(operand)
