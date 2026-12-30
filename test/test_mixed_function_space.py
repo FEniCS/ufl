@@ -1,6 +1,8 @@
 __authors__ = "Cecile Daversin Catty"
 __date__ = "2019-03-26 -- 2019-03-26"
 
+import copy
+
 import pytest
 from utils import LagrangeElement, MixedElement
 
@@ -32,6 +34,7 @@ from ufl import (
 from ufl.algorithms import expand_derivatives, renumbering
 from ufl.algorithms.formsplitter import extract_blocks
 from ufl.algorithms.formtransformations import compute_form_adjoint
+from ufl.argument import Arguments, Coargument
 
 
 def test_mixed_functionspace(self):
@@ -251,11 +254,11 @@ def test_adjoint_mixed_reordered_arguments():
     Jh = Jh00 + Jh01 + Jh10 + Jh11
 
     # Explicitly create the swapped arguments for both subspaces
-    new_u0 = Argument(space0, number=du.number(), part=u.part())
-    new_v0 = Argument(space0, number=u.number(), part=du.part())
+    new_u0 = Argument(mixed_space, number=du.number(), part=u.part())
+    new_v0 = Argument(mixed_space, number=u.number(), part=du.part())
 
-    new_u1 = Argument(space1, number=dp.number(), part=p.part())
-    new_v1 = Argument(space1, number=p.number(), part=dp.part())
+    new_u1 = Argument(mixed_space, number=dp.number(), part=p.part())
+    new_v1 = Argument(mixed_space, number=p.number(), part=dp.part())
 
     # reordered_arguments expects a sequence of pairs: (new_u, new_v) per subspace
     reordered = ((new_u0, new_v0), (new_u1, new_v1))
@@ -329,3 +332,86 @@ def test_coefficients_mixed_function_space():
     assert f.ufl_function_space() == V
     assert isinstance(c, Cofunction)
     assert c.ufl_function_space() == Q.dual()
+
+
+def test_argument_of_mixed_space():
+    """An argument created from a MixedFunctionSpace and a part knows the mixed space."""
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    V = FunctionSpace(domain, LagrangeElement(triangle, 1))
+    Q = FunctionSpace(domain, LagrangeElement(triangle, 2))
+    W = MixedFunctionSpace(V, Q)
+    v, q = TestFunctions(W)
+    assert q == Argument(W, 0, 1)
+    assert q.ufl_function_space() == Q
+    assert q.mixed_space == W
+    assert q.reconstruct(number=1) == TrialFunctions(W)[1]
+    assert copy.deepcopy(q) == q
+
+    # The same part of a different mixed space, or without one, is a different argument
+    assert v != TestFunctions(MixedFunctionSpace(V, Q, Q))[0]
+    assert v != Argument(V, 0, 0)
+    assert Argument(V, 0, 0).mixed_space is None
+
+    with pytest.raises(ValueError, match="give the part"):
+        Argument(W, 0)
+
+
+def test_arguments_of_mixed_space_subclass():
+    """An argument with a part of a subclass is on the sub-space, as for its base."""
+
+    class MarkedMixedSpace(MixedFunctionSpace):
+        pass
+
+    class ShapedMixedSpace(MixedFunctionSpace):
+        value_shape = (2,)
+
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    V = FunctionSpace(domain, LagrangeElement(triangle, 1))
+    Q = FunctionSpace(domain, LagrangeElement(triangle, 2))
+    for space in (MarkedMixedSpace(V, Q), ShapedMixedSpace(V, Q)):
+        _, q = TestFunctions(space)
+        assert q == Argument(space, 0, 1)
+        assert q.ufl_function_space() == Q
+        assert q.mixed_space == space
+
+    # A subclass is not the space of an argument itself, even with a value shape
+    for space in (MarkedMixedSpace(V, Q), ShapedMixedSpace(V, Q)):
+        with pytest.raises(ValueError, match="give the part"):
+            Argument(space, 0)
+
+
+def test_arguments_of_dual_mixed_space():
+    """An argument on a dual mixed space is a coargument that knows the mixed space."""
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    V = FunctionSpace(domain, LagrangeElement(triangle, 1))
+    Q = FunctionSpace(domain, LagrangeElement(triangle, 2))
+    W_dual = MixedFunctionSpace(V, Q).dual()
+    _, c = Arguments(W_dual, 0)
+    assert isinstance(c, Coargument)
+    assert c.mixed_space == W_dual
+    assert c.ufl_function_space() == Q.dual()
+    assert c.equals(Argument(W_dual, 0, 1))
+    assert copy.deepcopy(c).equals(c)
+
+
+def test_mixed_spaces_compare_as_their_sub_spaces():
+    """A copy of a sub-space with its own identity gives a different mixed space."""
+
+    class IdentifiedSpace(FunctionSpace):
+        __eq__ = object.__eq__
+        __hash__ = object.__hash__
+
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    element = LagrangeElement(triangle, 1)
+    V = IdentifiedSpace(domain, element)
+    V_copy = IdentifiedSpace(domain, element)
+    assert MixedFunctionSpace(V, V_copy) == MixedFunctionSpace(V, V_copy)
+    assert MixedFunctionSpace(V, V_copy) != MixedFunctionSpace(V_copy, V)
+    assert (
+        TestFunctions(MixedFunctionSpace(V, V_copy))[0]
+        != TestFunctions(MixedFunctionSpace(V, V))[0]
+    )
+
+    # Spaces without an identity of their own compare by domain and element
+    Q = FunctionSpace(domain, element)
+    assert MixedFunctionSpace(Q, Q) == MixedFunctionSpace(Q, FunctionSpace(domain, element))

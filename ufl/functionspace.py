@@ -380,8 +380,12 @@ class MixedFunctionSpace(AbstractFunctionSpace, UFLObject):
         return len(self._ufl_function_spaces)
 
     def _ufl_hash_data_(self):
-        """UFL hash data."""
-        return ("MixedFunctionSpace",) + tuple(V._ufl_hash_data_() for V in self.ufl_sub_spaces())
+        """UFL hash data.
+
+        The sub-spaces themselves, so that a mixed space compares as they do. A
+        library can then give two copies of a space their own identity.
+        """
+        return ("MixedFunctionSpace", *self.ufl_sub_spaces())
 
     def _ufl_signature_data_(self, renumbering):
         """UFL signature data."""
