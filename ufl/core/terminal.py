@@ -54,21 +54,31 @@ class Terminal(Expr):
         """Return tuple of domains related to this terminal object."""
         raise NotImplementedError("Missing implementation of domains().")
 
+    def _ufl_converted_value_(self) -> float | complex | None:
+        """Return the value from the type's own conversion to a number, or None.
+
+        Expr.__float__ and Expr.__complex__ call evaluate, so they are not used.
+        """
+        cls = type(self)
+        for convert, inherited in (
+            (float, cls.__float__ is Expr.__float__),
+            (complex, cls.__complex__ is Expr.__complex__),
+        ):
+            if not inherited:
+                try:
+                    return convert(self)
+                except Exception:
+                    continue
+        return None
+
     def evaluate(self, x, mapping, component, index_values, derivatives=()):
         """Get *self* from *mapping* and return the component asked for."""
         f = mapping.get(self)
         # No mapping, trying to evaluate self as a constant
         if f is None:
-            try:
-                try:
-                    f = float(self)
-                except TypeError:
-                    f = complex(self)
-                if derivatives:
-                    f = 0.0
-                return f
-            except Exception:
-                pass
+            value = self._ufl_converted_value_()
+            if value is not None:
+                return 0.0 if derivatives else value
             # If it has an ufl_evaluate function, call it
             if hasattr(self, "ufl_evaluate"):
                 return self.ufl_evaluate(x, component, derivatives)
