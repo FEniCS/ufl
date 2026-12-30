@@ -9,9 +9,11 @@
 # Modified by Anders Logg 2008-2016
 # Modified by Massimiliano Leoni, 2016.
 
+import enum
 import numbers
 from collections.abc import Sequence
 from itertools import chain
+from typing import Literal
 
 from ufl.checks import is_true_ufl_scalar
 from ufl.constantvalue import as_ufl
@@ -52,6 +54,9 @@ _integral_types = [
 
 integral_type_to_measure_name = {i: s for i, s in _integral_types}
 measure_name_to_integral_type = {s: i for i, s in _integral_types}
+default_restriction_map: dict[str, Literal["+", "-"] | None] = {
+    i: "+" if i.startswith("interior_facet") else None for i, _ in _integral_types
+}
 
 custom_integral_types = ("interface",)
 point_integral_types = ("vertex",)  # "point")
@@ -59,15 +64,49 @@ facet_integral_types = ("exterior_facet", "interior_facet")
 ridge_integral_types = ("ridge",)
 
 
-def register_integral_type(integral_type, measure_name):
-    """Register an integral type."""
-    global integral_type_to_measure_name, measure_name_to_integral_type
+class _DefaultRestriction(enum.Enum):
+    AUTO = enum.auto()
+
+
+def register_integral_type(
+    integral_type: str,
+    measure_name: str,
+    default_restriction: Literal["+", "-"] | _DefaultRestriction | None = _DefaultRestriction.AUTO,
+) -> None:
+    """Register an integral type.
+
+    Args:
+        integral_type: Long name of the integral type (e.g. ``"interior_facet_horiz"``).
+        measure_name: Short measure name (e.g. ``"dS_h"``).
+        default_restriction: Default restriction side (``"+"``, ``"-"``, or ``None``).
+            If omitted, defaults to ``"+"`` when ``integral_type`` starts with
+            ``"interior_facet"``, and ``None`` otherwise.
+    """
+    global integral_type_to_measure_name, measure_name_to_integral_type, default_restriction_map
+    if default_restriction is _DefaultRestriction.AUTO:
+        restriction: Literal["+", "-"] | None = (
+            "+" if integral_type.startswith("interior_facet") else None
+        )
+    else:
+        if default_restriction not in (None, "+", "-"):
+            raise ValueError(
+                f"Invalid default_restriction: {default_restriction!r}. Expected '+', '-', or None."
+            )
+        restriction = default_restriction
+
     if measure_name != integral_type_to_measure_name.get(integral_type, measure_name):
         raise ValueError("Integral type already added with different measure name!")
     if integral_type != measure_name_to_integral_type.get(measure_name, integral_type):
         raise ValueError("Measure name already used for another domain type!")
+    if (
+        integral_type in default_restriction_map
+        and restriction != default_restriction_map[integral_type]
+    ):
+        raise ValueError("Integral type already added with different default restriction!")
+
     integral_type_to_measure_name[integral_type] = measure_name
     measure_name_to_integral_type[measure_name] = integral_type
+    default_restriction_map[integral_type] = restriction
 
 
 def as_integral_type(integral_type):
