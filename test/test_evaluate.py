@@ -19,11 +19,13 @@ from ufl import (
     SpatialCoordinate,
     as_matrix,
     as_vector,
+    conditional,
     cos,
     cross,
     det,
     dev,
     dot,
+    eq,
     erf,
     exp,
     grad,
@@ -32,6 +34,7 @@ from ufl import (
     inner,
     j,
     ln,
+    ne,
     outer,
     sin,
     skew,
@@ -486,6 +489,21 @@ def test_convert_expression_without_value(convert):
     for expr in (f, f + 1, sin(f)):
         with pytest.raises(TypeError):
             convert(expr)
+
+
+@pytest.mark.filterwarnings("ignore:Couldn't map")
+@pytest.mark.parametrize("condition", [eq, ne])
+def test_equality_without_value(condition):
+    """Comparing an expression that has no value raises, rather than giving an answer."""
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    f = Coefficient(FunctionSpace(domain, LagrangeElement(triangle, 1)))
+    expr = conditional(condition(f, 1), 2, 3)
+    for convert in (float, complex, round):
+        with pytest.raises(TypeError):
+            convert(expr)
+    with pytest.raises(TypeError):
+        expr((0.1, 0.2))
+    assert expr((0.1, 0.2), {f: 1.0}) == (2 if condition is eq else 3)
 
 
 def test_convert_terminal_with_own_conversion():

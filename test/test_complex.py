@@ -21,6 +21,8 @@ from ufl import (
     conj,
     cos,
     cosh,
+    diff,
+    div,
     dot,
     dx,
     exp,
@@ -257,6 +259,39 @@ def test_comparison_checker_indexed_exponent(recwarn):
     with pytest.raises(ComplexComparisonError):
         do_comparison_check(conditional(gt(as_ufl(2) ** c[0], 1), 1, 0))
     assert not recwarn.list
+
+
+def test_comparison_checker_derivative_exponent(recwarn):
+    """A power is real if its exponent has an integer value once derivatives are expanded."""
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    x = SpatialCoordinate(domain)
+    f = variable(Coefficient(FunctionSpace(domain, LagrangeElement(triangle, 1))))
+
+    for exponent in (div(x), grad(x)[0, 0], diff(2 * f, f)):
+        # Raises ComplexComparisonError if the power is complex
+        do_comparison_check(conditional(gt(as_ufl(2) ** exponent, 1), 1, 0))
+
+    with pytest.raises(ComplexComparisonError):
+        do_comparison_check(conditional(gt(as_ufl(2) ** diff(f**2, f), 1), 1, 0))
+    assert not recwarn.list
+
+
+def test_comparison_checker_exponent_with_own_evaluation():
+    """A power with an integer exponent from a terminal's own evaluation is real."""
+
+    class EvaluateConstant(Constant):
+        def evaluate(self, x, mapping, component, index_values, derivatives=()):
+            return 0.0 if derivatives else 2.0
+
+    class UflEvaluateConstant(Constant):
+        def ufl_evaluate(self, x, component, derivatives):
+            return 0.0 if derivatives else 2.0
+
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    for constant in (EvaluateConstant(domain), UflEvaluateConstant(domain)):
+        for exponent in (constant, constant + 1):
+            # Raises ComplexComparisonError if the power is complex
+            do_comparison_check(conditional(gt(as_ufl(2) ** exponent, 1), 1, 0))
 
 
 def test_comparison_checker_real_matrix_after_lowering(self):

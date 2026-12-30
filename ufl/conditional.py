@@ -9,7 +9,7 @@ import warnings
 
 from ufl.checks import is_true_ufl_scalar
 from ufl.constantvalue import as_ufl
-from ufl.core.expr import ufl_err_str
+from ufl.core.expr import Expr, ufl_err_str
 from ufl.core.operator import Operator
 from ufl.core.ufl_type import ufl_type
 from ufl.exprequals import expr_equals
@@ -83,6 +83,16 @@ class BinaryCondition(Condition):
         return f"{parstr(a, self)} {self._name} {parstr(b, self)}"
 
 
+def _check_has_value(*values):
+    """Raise an error if a value is an expression that could not be evaluated.
+
+    Python compares expressions by their representation, so ``==`` and ``!=`` would
+    give an answer that has nothing to do with the value of the expression.
+    """
+    if any(isinstance(v, Expr) and not v._ufl_is_literal_ for v in values):
+        raise TypeError("Cannot evaluate a comparison of an expression that has no value.")
+
+
 # Not associating with __eq__, the concept of equality with == is
 # reserved for object equivalence for use in set and dict.
 @ufl_type
@@ -99,6 +109,7 @@ class EQ(BinaryCondition):
         """Evaluate."""
         a = self.ufl_operands[0].evaluate(x, mapping, component, index_values)
         b = self.ufl_operands[1].evaluate(x, mapping, component, index_values)
+        _check_has_value(a, b)
         return bool(a == b)
 
     def __bool__(self):
@@ -124,6 +135,7 @@ class NE(BinaryCondition):
         """Evaluate."""
         a = self.ufl_operands[0].evaluate(x, mapping, component, index_values)
         b = self.ufl_operands[1].evaluate(x, mapping, component, index_values)
+        _check_has_value(a, b)
         return bool(a != b)
 
     def __bool__(self):
