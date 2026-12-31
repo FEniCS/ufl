@@ -573,6 +573,38 @@ def test_gradient_derivative_operator_direction(component, scale):
     assert expand_indices(actual) == scale * grad(grad(N))[1, 0, 1]
 
 
+@pytest.mark.parametrize(
+    "direction, arity",
+    [
+        # A direction with derivatives, read in terms with and without gradients
+        (lambda c, g, v, u: grad(c * v)[0], 1),
+        # Directions that change the arity of the form
+        (lambda c, g, v, u: sin(c) * g, 0),
+        (lambda c, g, v, u: exp(c) * v, 1),
+        (lambda c, g, v, u: v * u, 2),
+    ],
+)
+def test_derivative_in_expression_direction(direction, arity):
+    """The derivative in any direction equals the first variation with the direction inserted."""
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    space = FunctionSpace(domain, LagrangeElement(triangle, 2))
+    w, c, g = Coefficient(space), Coefficient(space), Coefficient(space)
+    v, u = TestFunction(space), TrialFunction(space)
+    x, y = SpatialCoordinate(domain)
+    F = (w**3 / 3 + inner(grad(w), grad(w)) ** 2 / 4) * dx
+    dv = direction(c, g, v, u)
+    actual = expand_derivatives(derivative(F, w, dv))
+    assert expand_derivatives(actual) == actual
+    assert len(actual.arguments()) == arity
+    expected = expand_derivatives(replace(expand_derivatives(derivative(F, w, v)), {v: dv}))
+    values = {w: x**2 + x * y + y**2, c: x * y + 1, g: x - y**2, v: x**2 * y, u: y**3 + x}
+    actual, expected = (expand_derivatives(replace(f, values)) for f in (actual, expected))
+    point = (1 / 3, 2 / 5)
+    assert actual.integrals()[0].integrand()(point) == pytest.approx(
+        expected.integrals()[0].integrand()(point)
+    )
+
+
 def test_single_vector_coefficient_derivative(self):
     cell = triangle
     V = LagrangeElement(cell, 1, (2,))
