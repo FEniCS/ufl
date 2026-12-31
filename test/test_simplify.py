@@ -8,10 +8,12 @@ from ufl import (
     Coefficient,
     FunctionSpace,
     Mesh,
+    SpatialCoordinate,
     TestFunction,
     TrialFunction,
     VectorConstant,
     acos,
+    as_matrix,
     as_tensor,
     as_ufl,
     as_vector,
@@ -270,6 +272,19 @@ def test_simplify_indexed(self):
     # ComponentTensor + ListTensor
     c = ComponentTensor(Indexed(ll, MultiIndex((i, j))), MultiIndex((j, i)))
     assert Indexed(c, MultiIndex((FixedIndex(1), FixedIndex(2)))) == l2[1]
+
+
+def test_simplify_indexed_indexsum_with_the_same_index():
+    """An index outside of a sum is not captured by a sum over the same index."""
+    v = as_vector([5, 6])
+    M = as_matrix([[1, 2], [3, 4]])
+    component = (v[i] * M[i, :])[i]
+    assert component.ufl_free_indices == (i.count(),)
+    assert as_vector(component, i)[0](()) == 23
+
+    x = SpatialCoordinate(Mesh(LagrangeElement(triangle, 1, (2,))))
+    C = as_vector((x[0] * x[1], x[1] ** 2))
+    assert (C[i] * (C[i] * C[i]).dx(i))((1, 2)) == 160
 
 
 def test_simplify_indexed_componenttensor_indexed_listtensor():
