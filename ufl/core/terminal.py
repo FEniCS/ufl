@@ -11,11 +11,17 @@ Terminal the superclass for all types that are terminal nodes in an expression t
 # Modified by Anders Logg, 2008
 # Modified by Massimiliano Leoni, 2016
 
+from __future__ import annotations
+
 import warnings
 from typing import TYPE_CHECKING
 
 from ufl.core.expr import Expr
 from ufl.core.ufl_type import ufl_type
+
+if TYPE_CHECKING:
+    from ufl.finiteelement import AbstractFiniteElement
+    from ufl.functionspace import BaseFunctionSpace
 
 
 @ufl_type
@@ -33,28 +39,46 @@ class Terminal(Expr):
         Expr.__init__(self)
 
     ufl_operands = ()
-    ufl_free_indices: tuple[int, ...] = ()
-    ufl_index_dimensions: tuple[int, ...] = ()
+
+    @property
+    def ufl_free_indices(self) -> tuple[int, ...]:
+        """A terminal has no free indices, unless a subclass defines them."""
+        return ()
+
+    @property
+    def ufl_index_dimensions(self) -> tuple[int, ...]:
+        """A terminal has no free indices, unless a subclass defines them."""
+        return ()
 
     def ufl_domains(self):
         """Return tuple of domains related to this terminal object."""
         raise NotImplementedError("Missing implementation of domains().")
+
+    def _ufl_converted_value_(self) -> float | complex | None:
+        """Return the value from the type's own conversion to a number, or None.
+
+        Expr.__float__ and Expr.__complex__ call evaluate, so they are not used.
+        """
+        cls = type(self)
+        for convert, inherited in (
+            (float, cls.__float__ is Expr.__float__),
+            (complex, cls.__complex__ is Expr.__complex__),
+        ):
+            if not inherited:
+                try:
+                    return convert(self)
+                except Exception:
+                    continue
+        return None
 
     def evaluate(self, x, mapping, component, index_values, derivatives=()):
         """Get *self* from *mapping* and return the component asked for."""
         f = mapping.get(self)
         # No mapping, trying to evaluate self as a constant
         if f is None:
-            try:
-                try:
-                    f = float(self)
-                except TypeError:
-                    f = complex(self)
-                if derivatives:
-                    f = 0.0
-                return f
-            except Exception:
-                pass
+            value = self._ufl_converted_value_()
+            if value is not None:
+                return 0.0 if derivatives else value
             # If it has an ufl_evaluate function, call it
             if hasattr(self, "ufl_evaluate"):
                 return self.ufl_evaluate(x, component, derivatives)
@@ -117,8 +141,8 @@ class FormArgument(Terminal):
         # from ``BaseArgument`` and ``BaseCoefficient``, which follow this class in
         # their method resolution order, so defining them here would shadow them.
 
-        def ufl_function_space(self):
+        def ufl_function_space(self) -> BaseFunctionSpace:
             """Get the function space of this form argument."""
 
-        def ufl_element(self):
+        def ufl_element(self) -> AbstractFiniteElement:
             """Get the finite element of the function space of this form argument."""

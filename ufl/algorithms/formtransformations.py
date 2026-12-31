@@ -77,7 +77,7 @@ Part = tuple[Expr, frozenset[Argument]]
 """The part of an expression and the Arguments that it provides."""
 
 
-class PartExtracter(DAGTraverser):
+class PartExtracter(DAGTraverser[Part]):
     """PartExtracter extracts those parts of a form that contain the given argument(s)."""
 
     def __init__(self, arguments: Iterable[Argument]) -> None:
@@ -397,8 +397,10 @@ def compute_form_lhs(form):
         return compute_form_with_arity(form, 2)
 
     form_blocks = extract_blocks(form, arity=2)
+    assert isinstance(form_blocks, tuple)
     lhs = 0
     for bi in form_blocks:
+        assert isinstance(bi, tuple)
         for bj in bi:
             if bj is not None:
                 lhs += compute_form_with_arity(bj, 2)
@@ -417,6 +419,7 @@ def compute_form_rhs(form):
         return -compute_form_with_arity(form, 1)
 
     form_blocks = extract_blocks(form, arity=1)
+    assert isinstance(form_blocks, tuple)
     rhs = 0
     for bi in form_blocks:
         if bi is not None:

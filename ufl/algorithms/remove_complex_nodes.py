@@ -7,7 +7,7 @@ from ufl.classes import ComplexValue, Conj, Expr, Imag, Real, Terminal
 from ufl.corealg.dag_traverser import DAGTraverser
 
 
-class ComplexNodeRemoval(DAGTraverser):
+class ComplexNodeRemoval(DAGTraverser[Expr]):
     """Replaces complex operator nodes with their children."""
 
     @singledispatchmethod

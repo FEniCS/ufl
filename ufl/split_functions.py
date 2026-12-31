@@ -8,6 +8,8 @@
 # Modified by Anders Logg, 2008
 # Modified by Pablo Brubeck, 2025
 
+from collections.abc import Iterable
+
 import numpy as np
 
 from ufl.domain import require_unique_domain
@@ -94,7 +96,7 @@ def split(v):
     # Deal with symmetry
     if isinstance(element.pullback, SymmetricPullback):
         symmetry = element.pullback._symmetry
-        indices = (comp for idx, comp in sorted(symmetry.items()))
+        indices: Iterable[int] = (comp for idx, comp in sorted(symmetry.items()))
     else:
         indices = range(len(element.sub_elements))
 

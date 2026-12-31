@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from functools import singledispatchmethod
-from typing import Literal, cast
+from typing import Literal, NoReturn, cast, overload
 
 import ufl.classes
 from ufl.algorithms.map_integrands import map_integrands
@@ -35,7 +35,7 @@ default_restriction_map = {
 }
 
 
-class RestrictionPropagator(DAGTraverser):
+class RestrictionPropagator(DAGTraverser[ufl.classes.Expr]):
     """Restriction propagator."""
 
     def __init__(
@@ -88,11 +88,12 @@ class RestrictionPropagator(DAGTraverser):
     def _extract_and_check_domain(self, o):
         """Extract single domain from a ufl."""
         domain = extract_unique_domain(o, expand_mesh_sequence=True)
+        assert self.default_restrictions is not None
         if domain not in self.default_restrictions:
             raise RuntimeError(f"Integral type on {domain} not known")
         return domain
 
-    def _ignore_restriction(self, o):
+    def _ignore_restriction(self, o: ufl.classes.Expr) -> ufl.classes.Expr:
         """Ignore current restriction.
 
         Quantity is independent of side also from a computational point
@@ -100,7 +101,7 @@ class RestrictionPropagator(DAGTraverser):
         """
         return o
 
-    def _require_restriction(self, o):
+    def _require_restriction(self, o: ufl.classes.Expr) -> ufl.classes.Expr:
         """Restrict a discontinuous quantity to current side, require a side to be set."""
         if self.default_restrictions is None:
             # Just propagate restrictions.
@@ -128,7 +129,7 @@ class RestrictionPropagator(DAGTraverser):
             else:
                 raise ValueError(f"Unknown restriction: {self.current_restriction}")
 
-    def _default_restricted(self, o):
+    def _default_restricted(self, o: ufl.classes.Expr) -> ufl.classes.Expr:
         """Restrict a continuous quantity to default side if no current restriction is set."""
         if self.default_restrictions is None:
             # Just propagate restrictions.
@@ -158,7 +159,7 @@ class RestrictionPropagator(DAGTraverser):
             else:
                 raise ValueError(f"Unknown restriction: {self.current_restriction}")
 
-    def _opposite(self, o):
+    def _opposite(self, o: ufl.classes.Expr) -> ufl.classes.Expr:
         """Restrict a quantity to default side.
 
         If the current restriction is different swap the sign, require a side to be set.
@@ -192,7 +193,7 @@ class RestrictionPropagator(DAGTraverser):
             else:
                 raise ValueError(f"Unknown restriction: {self.current_restriction}")
 
-    def _missing_rule(self, o):
+    def _missing_rule(self, o: ufl.classes.Expr) -> NoReturn:
         """Raise an error."""
         raise ValueError(f"Missing rule for {type(o).__name__}")
 
@@ -320,10 +321,24 @@ class RestrictionPropagator(DAGTraverser):
             return self._require_restriction(o)
 
 
+@overload
+def apply_restrictions(
+    expression: ufl.classes.Expr,
+    default_restrictions: Mapping[AbstractDomain, str | None] | None = None,
+) -> ufl.classes.Expr: ...
+
+
+@overload
+def apply_restrictions(
+    expression: Integral,
+    default_restrictions: Mapping[AbstractDomain, str | None] | None = None,
+) -> Integral: ...
+
+
 def apply_restrictions(
     expression: ufl.classes.Expr | Integral,
     default_restrictions: Mapping[AbstractDomain, str | None] | None = None,
-) -> ufl.classes.Expr:
+) -> ufl.classes.Expr | Integral:
     """Propagate restriction nodes to wrap differential terminals directly.
 
     Args:

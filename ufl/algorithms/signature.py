@@ -52,8 +52,8 @@ def compute_terminal_hashdata(expressions, renumbering):
     # Extract a unique numbering of free indices, as well as form
     # arguments, and just take repr of the rest of the terminals while
     # we're iterating over them
-    terminal_hashdata = {}
-    index_numbering = {}
+    terminal_hashdata: dict[Expr, Any] = {}
+    index_numbering: dict[Index, int] = {}
     for expression in expressions:
         for expr in traverse_unique_terminals(expression):
             if isinstance(expr, MultiIndex):

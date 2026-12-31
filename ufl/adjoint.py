@@ -86,14 +86,14 @@ class Adjoint(BaseForm):
         """Return the form."""
         return self._form
 
-    def _analyze_form_arguments(self):
+    def _analyze_form_arguments(self) -> None:
         """The arguments of adjoint are the reverse of the form arguments."""
         reversed_args = self._form.arguments()[::-1]
         # Canonical numbering for arguments that is consistent with other BaseForm objects.
         self._arguments = tuple(arg.reconstruct(number=i) for i, arg in enumerate(reversed_args))
         self._coefficients = self._form.coefficients()
 
-    def _analyze_domains(self):
+    def _analyze_domains(self) -> None:
         """Analyze which domains can be found in Adjoint."""
         self._domains = collect_domains(self.ufl_operands)
 

@@ -49,8 +49,11 @@ class StackDict(dict[K, V]):
         else:
             self[k] = v
 
-    def pop(self):
-        """Restore previous state for this key."""
+    def pop(self):  # type: ignore[override]
+        """Restore previous state for this key.
+
+        Unlike ``dict.pop``, this takes no key: it undoes the last ``push``.
+        """
         k, v = self._l.pop()
         if v is None:
             if k in self:

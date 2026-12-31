@@ -18,7 +18,7 @@ from ufl.corealg.dag_traverser import DAGTraverser
 from ufl.index_combination_utils import unique_sorted_indices
 
 
-class IndexReplacer(DAGTraverser):
+class IndexReplacer(DAGTraverser[Expr]):
     """Replace Indices."""
 
     def __init__(self, fimap: Mapping[IndexBase, IndexBase]):
@@ -82,13 +82,13 @@ class IndexReplacer(DAGTraverser):
         return MultiIndex(indices)
 
 
-class IndexRemover(DAGTraverser):
+class IndexRemover(DAGTraverser[Expr]):
     """Remove Indexed."""
 
     def __init__(self):
         """Initialise."""
         super().__init__()
-        self.rules = {}
+        self.rules: dict[tuple[MultiIndex, MultiIndex], IndexReplacer] = {}
 
     @singledispatchmethod
     def process(self, o: Expr) -> Expr:
@@ -110,6 +110,7 @@ class IndexRemover(DAGTraverser):
         if isinstance(o1, ComponentTensor):
             # Simplify Indexed ComponentTensor
             o2, i2 = o1.ufl_operands
+            assert isinstance(i2, MultiIndex)
             # Replace outer indices
             rkey = (i2, i1)
             rule = self.rules.get(rkey)

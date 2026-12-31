@@ -21,13 +21,13 @@ from ufl.classes import (
 from ufl.corealg.dag_traverser import DAGTraverser
 
 
-class TerminalStripper(DAGTraverser):
+class TerminalStripper(DAGTraverser[ufl.classes.Expr]):
     """Terminal stripper."""
 
     def __init__(self):
         """Initialise."""
         super().__init__()
-        self.mapping = {}
+        self.mapping: dict[ufl.classes.Expr, ufl.classes.Expr] = {}
 
     @singledispatchmethod
     def process(self, o: ufl.classes.Expr) -> ufl.classes.Expr:
@@ -39,19 +39,19 @@ class TerminalStripper(DAGTraverser):
         return self.reuse_if_untouched(o)
 
     @process.register
-    def _(self, o: ufl.classes.Argument) -> ufl.classes.Argument:
+    def _(self, o: ufl.classes.Argument) -> ufl.classes.Expr:
         """Apply to argument."""
         o_new = o.reconstruct(function_space=strip_function_space(o.ufl_function_space()))
         return self.mapping.setdefault(o, o_new)
 
     @process.register
-    def _(self, o: ufl.classes.Coefficient) -> ufl.classes.Coefficient:
+    def _(self, o: ufl.classes.Coefficient) -> ufl.classes.Expr:
         """Apply to coefficient."""
         o_new = Coefficient(strip_function_space(o.ufl_function_space()), o.count())
         return self.mapping.setdefault(o, o_new)
 
     @process.register
-    def _(self, o: ufl.classes.Constant) -> ufl.classes.Constant:
+    def _(self, o: ufl.classes.Constant) -> ufl.classes.Expr:
         """Apply to constant."""
         o_new = Constant(strip_domain(o.ufl_domain()), o.ufl_shape, o.count())
         return self.mapping.setdefault(o, o_new)

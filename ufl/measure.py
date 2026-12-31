@@ -12,12 +12,16 @@
 import numbers
 from collections.abc import Sequence
 from itertools import chain
+from typing import TYPE_CHECKING, cast
 
 from ufl.checks import is_true_ufl_scalar
 from ufl.constantvalue import as_ufl
 from ufl.core.expr import Expr
 from ufl.domain import AbstractDomain, as_domain, extract_domains
 from ufl.protocols import id_or_none
+
+if TYPE_CHECKING:
+    from ufl.form import Form
 
 # Export list for ufl.classes
 __all_classes__ = ["Measure", "MeasureSum", "MeasureProduct"]
@@ -422,7 +426,7 @@ class Measure:
             # Can't multiply Measure from the right with non-Measure type
             return NotImplemented
 
-    def __rmul__(self, integrand):
+    def __rmul__(self, integrand: Expr | float) -> "Form":
         """Multiply a scalar expression with measure to construct a form with a single integral.
 
         This is to implement the notation
@@ -518,10 +522,10 @@ class MeasureSum:
         """Initialise."""
         self._measures = measures
 
-    def __rmul__(self, other):
+    def __rmul__(self, other: Expr | float) -> "Form":
         """Multiply."""
         integrals = [other * m for m in self._measures]
-        return sum(integrals)
+        return cast("Form", sum(integrals))
 
     def __add__(self, other):
         """Add."""

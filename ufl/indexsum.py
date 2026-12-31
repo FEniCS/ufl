@@ -23,6 +23,9 @@ class IndexSum(Operator):
     """Index sum."""
 
     __slots__ = ("_dimension", "_initialised", "ufl_free_indices", "ufl_index_dimensions")
+    _initialised: bool
+    ufl_free_indices: tuple[int, ...]
+    ufl_index_dimensions: tuple[int, ...]
 
     def __new__(cls, summand, index):
         """Create a new IndexSum."""

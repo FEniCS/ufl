@@ -553,7 +553,7 @@ class MixedPullback(AbstractPullback):
         Returns: The function pulled back to the reference cell
         """
         rflat = [expr[idx] for idx in np.ndindex(expr.ufl_shape)]
-        g_components = []
+        g_components: list[Expr] = []
         offset = 0
         # For each unique piece in reference space, apply the appropriate pullback
         domain = domain or extract_unique_domain(expr, expand_mesh_sequence=False)
@@ -592,7 +592,7 @@ class MixedPullback(AbstractPullback):
         """
         domain = domain or extract_unique_domain(expr, expand_mesh_sequence=False)
         gflat = [expr[idx] for idx in np.ndindex(expr.ufl_shape)]
-        r_components = []
+        r_components: list[Expr] = []
         offset = 0
         # For each piece in physical space, apply the appropriate inverse pullback
         for subelem, subdomain in zip(
@@ -668,7 +668,7 @@ class SymmetricPullback(AbstractPullback):
         Returns: The function pulled back to the reference cell
         """
         rflat = [expr[idx] for idx in np.ndindex(expr.ufl_shape)]
-        g_components = []
+        g_components: list[Expr] = []
         offsets = [0]
         for subelem in self._element.sub_elements:
             offsets.append(offsets[-1] + subelem.reference_value_size)
@@ -724,7 +724,7 @@ class SymmetricPullback(AbstractPullback):
                 np.asarray(gflat[size * block : size * (block + 1)]).reshape(physical_shape)
             )
             r_pieces[i] = subelem.pullback.apply_inverse(gsub, domain=domain)
-        r_components = []
+        r_components: list[Expr] = []
         for i in sorted(r_pieces):
             gmapped = r_pieces[i]
             r_components.extend(gmapped[idx] for idx in np.ndindex(gmapped.ufl_shape))

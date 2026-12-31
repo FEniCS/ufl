@@ -118,6 +118,8 @@ class Product(Operator):
     """The product of two or more UFL objects."""
 
     __slots__ = ("ufl_free_indices", "ufl_index_dimensions")
+    ufl_free_indices: tuple[int, ...]
+    ufl_index_dimensions: tuple[int, ...]
 
     def __new__(cls, a, b):
         """Create a new product."""

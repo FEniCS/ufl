@@ -20,6 +20,7 @@ class ReferenceValue(Operator):
     _ufl_is_terminal_modifier_ = True
     _ufl_is_in_reference_frame_ = True
     __slots__ = ()
+    ufl_operands: tuple[FormArgument | Interpolate]
 
     def __init__(self, f: FormArgument | Interpolate) -> None:
         """Initialise."""

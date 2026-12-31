@@ -11,6 +11,7 @@ of mostly the Jacobian and reference cell data.
 # SPDX-License-Identifier:    LGPL-3.0-or-later
 
 import warnings
+from collections.abc import Callable
 from functools import reduce, singledispatchmethod
 from itertools import combinations
 
@@ -52,7 +53,7 @@ from ufl.operators import conj, max_value, min_value, real, sqrt
 from ufl.tensors import as_tensor, as_vector
 
 
-class GeometryLoweringApplier(DAGTraverser):
+class GeometryLoweringApplier(DAGTraverser[ufl.classes.Expr]):
     """Geometry lowering."""
 
     def __init__(self, preserve_types=()):
@@ -331,7 +332,11 @@ class GeometryLoweringApplier(DAGTraverser):
         """Apply to min_cell_edge_length."""
         return self._reduce_cell_edge_length(o, min_value)
 
-    def _reduce_cell_edge_length(self, o, reduction_op):
+    def _reduce_cell_edge_length(
+        self,
+        o: ufl.classes.Expr,
+        reduction_op: Callable[[ufl.classes.Expr, ufl.classes.Expr], ufl.classes.Expr],
+    ) -> ufl.classes.Expr:
         """Apply to _reduce_cell_edge_length."""
         if self._preserve_types[o._ufl_typecode_]:
             return o
@@ -390,7 +395,11 @@ class GeometryLoweringApplier(DAGTraverser):
         """Apply to min_facet_edge_length."""
         return self._reduce_facet_edge_length(o, min_value)
 
-    def _reduce_facet_edge_length(self, o, reduction_op):
+    def _reduce_facet_edge_length(
+        self,
+        o: ufl.classes.Expr,
+        reduction_op: Callable[[ufl.classes.Expr, ufl.classes.Expr], ufl.classes.Expr],
+    ) -> ufl.classes.Expr:
         """Apply to _reduce_facet_edge_length."""
         if self._preserve_types[o._ufl_typecode_]:
             return o
@@ -462,6 +471,7 @@ class GeometryLoweringApplier(DAGTraverser):
             ndir = J[:, 0]
 
             gdim = domain.geometric_dimension
+            nlen: ufl.classes.Expr | complex
             if gdim == 1:
                 nlen = abs(ndir[0])
             else:

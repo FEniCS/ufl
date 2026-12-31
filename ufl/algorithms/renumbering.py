@@ -15,7 +15,7 @@ from ufl.core.multiindex import Index
 from ufl.corealg.dag_traverser import DAGTraverser
 
 
-class IndexRelabeller(DAGTraverser):
+class IndexRelabeller(DAGTraverser[ufl.classes.Expr | ufl.classes.BaseForm]):
     """Renumber indices to have a consistent index numbering starting from 0."""
 
     def __init__(self):

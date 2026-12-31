@@ -6,12 +6,13 @@
 #
 # SPDX-License-Identifier:    LGPL-3.0-or-later
 
+from collections.abc import Iterable
 from functools import reduce
 
 import numpy as np
 
 
-def product(sequence):
+def product(sequence: Iterable[int]) -> int:
     """Return the product of all elements in a sequence."""
     p = 1
     for f in sequence:
@@ -25,7 +26,5 @@ def max_degree(degrees):
     # necessary.  reduce applies np.maximum pairwise.
     degree = reduce(np.maximum, map(np.asarray, degrees))
     if degree.ndim:
-        degree = tuple(map(int, degree))  # tuple degree
-    else:
-        degree = int(degree)  # scalar degree
-    return degree
+        return tuple(map(int, degree))  # tuple degree
+    return int(degree)  # scalar degree

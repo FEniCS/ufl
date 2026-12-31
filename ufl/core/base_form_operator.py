@@ -14,6 +14,7 @@ ExternalOperator or Interpolate.
 # Modified by Nacime Bouziani, 2021-2022
 
 from collections import OrderedDict
+from typing import Any
 
 from ufl.argument import Argument, Coargument
 from ufl.constantvalue import as_ufl
@@ -187,8 +188,15 @@ class BaseFormOperator(Operator, BaseForm, Counted):
         self._domains = None
 
     # BaseFormOperators don't have free indices.
-    ufl_free_indices = ()
-    ufl_index_dimensions = ()
+    @property
+    def ufl_free_indices(self) -> tuple[int, ...]:
+        """A base form operator has no free indices."""
+        return ()
+
+    @property
+    def ufl_index_dimensions(self) -> tuple[int, ...]:
+        """A base form operator has no free indices."""
+        return ()
 
     def argument_slots(self):
         """Returns a tuple of expressions containing argument and coefficient based expressions.
@@ -217,7 +225,7 @@ class BaseFormOperator(Operator, BaseForm, Counted):
             self._analyze_form_arguments()
         return self._coefficients
 
-    def _analyze_form_arguments(self):
+    def _analyze_form_arguments(self) -> None:
         """Analyze which Argument and Coefficient objects can be found in the base form."""
         from ufl.algorithms.analysis import extract_coefficients, extract_type
 
@@ -272,8 +280,12 @@ class BaseFormOperator(Operator, BaseForm, Counted):
         return function_space.ufl_element() if function_space is not None else None
 
     def _ufl_expr_reconstruct_(
-        self, *operands, function_space=None, derivatives=None, argument_slots=None
-    ):
+        self,
+        *operands: Any,
+        function_space: AbstractFunctionSpace | None = None,
+        derivatives: tuple[int, ...] | None = None,
+        argument_slots: tuple[Any, ...] | None = None,
+    ) -> "BaseFormOperator":
         """Return a new object of the same type with new operands."""
         return type(self)(
             *operands,
@@ -315,9 +327,9 @@ class BaseFormOperator(Operator, BaseForm, Counted):
             and self._function_space == other._function_space
         )
 
-    def equals(self, other):
+    def equals(self, other: object) -> bool:
         """Check for equality. Unlike for a form, ``==`` is not delayed for an operator."""
-        return self == other
+        return bool(self == other)
 
     @property
     def _contracts_output(self) -> bool:

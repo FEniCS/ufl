@@ -6,6 +6,8 @@
 #
 # SPDX-License-Identifier:    LGPL-3.0-or-later
 
+from typing import Any
+
 from ufl.argument import Argument, Coargument
 from ufl.checks import is_cellwise_constant
 from ufl.coefficient import Coefficient
@@ -123,6 +125,10 @@ class BaseFormDerivative(CoefficientDerivative, BaseForm):
     __mul__ = BaseForm.__mul__
     __rmul__ = BaseForm.__rmul__
 
+    def _ufl_expr_reconstruct_(self, *operands: Any) -> "BaseFormDerivative":
+        """Return a new object of the same type with new operands."""
+        return type(self)(*operands)
+
     def _analyze_domains(self):
         """Collect the domains of the corresponding BaseForm and of the derivative direction."""
         self._domains = collect_domains(self.ufl_operands)
@@ -138,6 +144,7 @@ class BaseFormDerivative(CoefficientDerivative, BaseForm):
         from ufl.algorithms.analysis import extract_coefficients, extract_type
 
         base_form, _, arguments, _ = self.ufl_operands
+        assert isinstance(base_form, BaseForm)
 
         def arg_type(x):
             if isinstance(x, BaseForm):
@@ -225,9 +232,10 @@ class BaseFormOperatorDerivative(BaseFormOperator, BaseFormDerivative):
 
         return Operator._ufl_expr_reconstruct_(self, *operands)
 
-    def _analyze_form_arguments(self):
+    def _analyze_form_arguments(self) -> None:
         """Collect the arguments of the derivative, which must have distinct numbers."""
         BaseFormDerivative._analyze_form_arguments(self)
+        assert self._arguments is not None
         numbers = [a.number() for a in self._arguments]
         if len(set(numbers)) != len(numbers):
             raise ValueError("Same argument numbers in the operator and the derivative direction.")
@@ -243,6 +251,7 @@ class BaseFormOperatorDerivative(BaseFormOperator, BaseFormDerivative):
         from ufl.algorithms.analysis import extract_arguments
 
         base_form, _, arguments, _ = self.ufl_operands
+        assert isinstance(base_form, BaseForm)
         argument_slots = base_form.argument_slots() + tuple(
             arg for a in arguments for arg in extract_arguments(a)
         )
@@ -275,6 +284,9 @@ class VariableDerivative(Derivative):
         "ufl_index_dimensions",
         "ufl_shape",
     )
+    ufl_shape: tuple[int, ...]
+    ufl_free_indices: tuple[int, ...]
+    ufl_index_dimensions: tuple[int, ...]
 
     def __new__(cls, f, v):
         """Create a new VariableDerivative."""
@@ -352,8 +364,9 @@ class Grad(CompoundDerivative):
         CompoundDerivative.__init__(self, (f,))
         self._dim = find_geometric_dimension(f)
 
-    def _ufl_expr_reconstruct_(self, op):
+    def _ufl_expr_reconstruct_(self, *operands: Expr) -> Expr:
         """Return a new object of the same type with new operands."""
+        (op,) = operands
         if is_cellwise_constant(op):
             if op.ufl_shape != self.ufl_operands[0].ufl_shape:
                 raise ValueError("Operand shape mismatch in Grad reconstruct.")
@@ -404,8 +417,9 @@ class ReferenceGrad(CompoundDerivative):
         # TODO: Use max topological dimension if there are multiple topological dimensions.
         self._dim = require_unique_domain(f, expand_mesh_sequence=False).topological_dimension
 
-    def _ufl_expr_reconstruct_(self, op):
+    def _ufl_expr_reconstruct_(self, *operands: Expr) -> Expr:
         """Return a new object of the same type with new operands."""
+        (op,) = operands
         if is_cellwise_constant(op):
             if op.ufl_shape != self.ufl_operands[0].ufl_shape:
                 raise ValueError("Operand shape mismatch in ReferenceGrad reconstruct.")
@@ -517,8 +531,9 @@ class NablaGrad(CompoundDerivative):
         CompoundDerivative.__init__(self, (f,))
         self._dim = find_geometric_dimension(f)
 
-    def _ufl_expr_reconstruct_(self, op):
+    def _ufl_expr_reconstruct_(self, *operands: Expr) -> Expr:
         """Return a new object of the same type with new operands."""
+        (op,) = operands
         if is_cellwise_constant(op):
             if op.ufl_shape != self.ufl_operands[0].ufl_shape:
                 raise ValueError("Operand shape mismatch in NablaGrad reconstruct.")
@@ -577,6 +592,7 @@ class Curl(CompoundDerivative):
 
     _ufl_is_terminal_modifier_ = True
     __slots__ = ("ufl_shape",)
+    ufl_shape: tuple[int, ...]
 
     def __new__(cls, f):
         """Create a new CompoundDerivative."""
@@ -610,6 +626,7 @@ class ReferenceCurl(CompoundDerivative):
     _ufl_is_terminal_modifier_ = True
     _ufl_is_in_reference_frame_ = True
     __slots__ = ("ufl_shape",)
+    ufl_shape: tuple[int, ...]
 
     def __new__(cls, f):
         """Create a new ReferenceCurl."""

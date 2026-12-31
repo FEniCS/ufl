@@ -148,7 +148,7 @@ class Interpolate(BaseFormOperator):
             self._signature = hashlib.sha512(str(signatures).encode("utf-8")).hexdigest()
         return self._signature
 
-    def _ufl_expr_reconstruct_(self, expr, v=None, argument_slots=None, **add_kwargs):
+    def _ufl_expr_reconstruct_(self, expr, v=None, argument_slots=None, **add_kwargs):  # type: ignore[override]
         """Return a new object of the same type with new operands."""
         from ufl.algorithms.analysis import extract_type
 
