@@ -233,6 +233,30 @@ def test_unwrap_list_tensor(self):
     comp = unwrap_list_tensor(lt)
     assert comp == expected
 
+    # ListTensor simplifies a row of zeros to a Zero
+    lt = as_tensor(((1, 2), (0, 0)))
+    expected = [
+        ((0, 0), 1),
+        ((0, 1), 2),
+        ((1, 0), 0),
+        ((1, 1), 0),
+    ]
+    comp = unwrap_list_tensor(lt)
+    assert comp == expected
+
+    # ListTensor simplifies the row (v[0, 0], v[0, 1]) to the slice v[0, :]
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    v = Coefficient(FunctionSpace(domain, LagrangeElement(triangle, 1, (2, 2))))
+    lt = as_tensor(((v[0, 0], v[0, 1]), (1, 2)))
+    expected = [
+        ((0, 0), v[0, 0]),
+        ((0, 1), v[0, 1]),
+        ((1, 0), 1),
+        ((1, 1), 2),
+    ]
+    comp = unwrap_list_tensor(lt)
+    assert comp == expected
+
 
 def test__forward_coefficient_ad__grad_of_scalar_coefficient(self):
     U = LagrangeElement(triangle, 1)

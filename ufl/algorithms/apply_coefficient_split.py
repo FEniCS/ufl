@@ -7,6 +7,7 @@ decomposes mixed coefficients in the given Expr into components.
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Mapping, Sequence
 from functools import singledispatchmethod
 
 import numpy as np
@@ -28,21 +29,20 @@ from ufl.classes import (
     Zero,
 )
 from ufl.core.multiindex import indices
-from ufl.corealg.dag_traverser import DAGTraverser
-from ufl.domain import extract_unique_domain
-from ufl.form import BaseForm
+from ufl.corealg.dag_traverser import DAGTraverser, VisitedCacheKey
+from ufl.domain import require_unique_domain
 from ufl.tensors import as_tensor
 
 
-class CoefficientSplitter(DAGTraverser):
+class CoefficientSplitter(DAGTraverser[Expr]):
     """DAGTraverser to split mixed coefficients."""
 
     def __init__(
         self,
-        coefficient_split: dict,
+        coefficient_split: Mapping[Coefficient, Sequence[Coefficient]],
         compress: bool | None = True,
-        visited_cache: dict[tuple, Expr | BaseForm] | None = None,
-        result_cache: dict[Expr | BaseForm, Expr | BaseForm] | None = None,
+        visited_cache: dict[VisitedCacheKey, Expr] | None = None,
+        result_cache: dict[Expr, Expr] | None = None,
     ) -> None:
         """Initialise.
 
@@ -92,7 +92,7 @@ class CoefficientSplitter(DAGTraverser):
         """
         return super().process(o)
 
-    @process.register(Expr)
+    @process.register
     def _(
         self,
         o: Expr,
@@ -108,7 +108,7 @@ class CoefficientSplitter(DAGTraverser):
             restricted=restricted,
         )
 
-    @process.register(ReferenceValue)
+    @process.register
     def _(
         self,
         o: ReferenceValue,
@@ -128,7 +128,7 @@ class CoefficientSplitter(DAGTraverser):
             restricted=restricted,
         )
 
-    @process.register(ReferenceGrad)
+    @process.register
     def _(
         self,
         o: ReferenceGrad,
@@ -146,7 +146,7 @@ class CoefficientSplitter(DAGTraverser):
             restricted=restricted,
         )
 
-    @process.register(Restricted)
+    @process.register
     def _(
         self,
         o: Restricted,
@@ -166,7 +166,7 @@ class CoefficientSplitter(DAGTraverser):
             restricted=o._side,
         )
 
-    @process.register(Interpolate)
+    @process.register
     def _(
         self,
         o: Interpolate,
@@ -185,7 +185,7 @@ class CoefficientSplitter(DAGTraverser):
             restricted=restricted,
         )
 
-    @process.register(Terminal)
+    @process.register
     def _(
         self,
         o: Terminal,
@@ -201,7 +201,7 @@ class CoefficientSplitter(DAGTraverser):
             restricted=restricted,
         )
 
-    @process.register(Coefficient)
+    @process.register
     def _(
         self,
         o: Coefficient,
@@ -283,7 +283,9 @@ class CoefficientSplitter(DAGTraverser):
         return c
 
 
-def apply_coefficient_split(expr: Expr, coefficient_split: dict) -> Expr:
+def apply_coefficient_split(
+    expr: Expr, coefficient_split: Mapping[Coefficient, Sequence[Coefficient]]
+) -> Expr:
     """Split mixed coefficients.
 
     Args:
@@ -299,7 +301,9 @@ def apply_coefficient_split(expr: Expr, coefficient_split: dict) -> Expr:
     return CoefficientSplitter(coefficient_split)(expr)
 
 
-def build_coefficient_split(coefficients_to_split) -> dict:
+def build_coefficient_split(
+    coefficients_to_split: Iterable[Coefficient],
+) -> dict[Coefficient, list[Coefficient]]:
     """Map each mixed coefficient in ``coefficients_to_split`` to its per-mesh components.
 
     Args:
@@ -312,8 +316,7 @@ def build_coefficient_split(coefficients_to_split) -> dict:
     """
     coefficient_split = {}
     for c in coefficients_to_split:
-        mesh = extract_unique_domain(c, expand_mesh_sequence=False)
-        assert mesh is not None
+        mesh = require_unique_domain(c, expand_mesh_sequence=False)
         elem = c.ufl_element()
         coefficient_split[c] = [
             Coefficient(FunctionSpace(m, e))

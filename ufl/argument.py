@@ -15,12 +15,14 @@ classes (functions), including TestFunction and TrialFunction.
 # Modified by Ignacia Fierro-Piccardo 2023.
 
 import numbers
+from typing import cast
 
 from ufl.core.terminal import FormArgument
 from ufl.core.ufl_type import ufl_type
+from ufl.domain import AbstractDomain
 from ufl.duals import is_dual, is_primal
 from ufl.form import BaseForm
-from ufl.functionspace import AbstractFunctionSpace, MixedFunctionSpace
+from ufl.functionspace import AbstractFunctionSpace, BaseFunctionSpace, MixedFunctionSpace
 from ufl.split_functions import split
 
 # Export list for ufl.classes (TODO: not actually classes: drop? these are in ufl.*)
@@ -31,10 +33,15 @@ __all_classes__ = ["TestFunction", "TrialFunction", "TestFunctions", "TrialFunct
 
 
 class BaseArgument:
-    """UFL value: Representation of an argument to a form."""
+    """UFL value: Representation of an argument to a form.
+
+    Abstract base of Argument and Coargument.
+    """
 
     __slots__ = ()
-    _ufl_is_abstract_ = True
+
+    _ufl_function_space: BaseFunctionSpace
+    _ufl_shape: tuple[int, ...]
 
     def __getnewargs__(self):
         """Get new args."""
@@ -44,18 +51,26 @@ class BaseArgument:
         """Initialise."""
         if not isinstance(function_space, AbstractFunctionSpace):
             raise ValueError("Expecting a FunctionSpace.")
+        if type(function_space) is MixedFunctionSpace:
+            raise ValueError(
+                "Expecting a FunctionSpace. "
+                "For a MixedFunctionSpace, use TestFunctions/TrialFunctions."
+            )
+        # A subclass of MixedFunctionSpace is accepted, if it defines a value shape.
+        function_space = cast("BaseFunctionSpace", function_space)
 
-        self._ufl_function_space = function_space
-        self._ufl_shape = function_space.value_shape
+        # Subclasses provide the slots, since BaseArgument is a mixin without any.
+        self._ufl_function_space = function_space  # type: ignore[misc]
+        self._ufl_shape = function_space.value_shape  # type: ignore[misc]
 
         if not isinstance(number, numbers.Integral):
             raise ValueError(f"Expecting an int for number, not {number}")
         if part is not None and not isinstance(part, numbers.Integral):
             raise ValueError(f"Expecting None or an int for part, not {part}")
-        self._number = number
-        self._part = part
+        self._number = number  # type: ignore[misc]
+        self._part = part  # type: ignore[misc]
 
-        self._repr = f"BaseArgument({self._ufl_function_space}, {self._number}, {self._part})"
+        self._repr = f"BaseArgument({self._ufl_function_space}, {self._number}, {self._part})"  # type: ignore[misc]
 
     def reconstruct(self, function_space=None, number=None, part=None):
         """Reconstruct."""
@@ -69,7 +84,7 @@ class BaseArgument:
         """Return the associated UFL shape."""
         return self._ufl_shape
 
-    def ufl_function_space(self):
+    def ufl_function_space(self) -> BaseFunctionSpace:
         """Get the function space of this Argument."""
         return self._ufl_function_space
 
@@ -97,7 +112,7 @@ class BaseArgument:
         # When we can annotate zero with arguments, we can change this.
         return False
 
-    def ufl_domains(self):
+    def ufl_domains(self) -> tuple[AbstractDomain, ...]:
         """Return UFL domains."""
         return self._ufl_function_space.ufl_domains()
 
@@ -151,7 +166,7 @@ class BaseArgument:
         )
 
 
-@ufl_type()
+@ufl_type
 class Argument(FormArgument, BaseArgument):
     """UFL value: Representation of an argument to a form."""
 
@@ -184,7 +199,12 @@ class Argument(FormArgument, BaseArgument):
 
         self._repr = f"Argument({self._ufl_function_space!r}, {self._number!r}, {self._part!r})"
 
-    def ufl_domains(self):
+    @property
+    def ufl_shape(self) -> tuple[int, ...]:
+        """Return the associated UFL shape."""
+        return self._ufl_shape
+
+    def ufl_domains(self) -> tuple[AbstractDomain, ...]:
         """Return UFL domains."""
         return BaseArgument.ufl_domains(self)
 
@@ -193,7 +213,7 @@ class Argument(FormArgument, BaseArgument):
         return self._repr
 
 
-@ufl_type()
+@ufl_type
 class Coargument(BaseForm, BaseArgument):
     """UFL value: Representation of an argument to a form in a dual space."""
 
@@ -231,7 +251,7 @@ class Coargument(BaseForm, BaseArgument):
         self._hash = None
         self._repr = f"Coargument({self._ufl_function_space!r}, {self._number!r}, {self._part!r})"
 
-    def _analyze_form_arguments(self):
+    def _analyze_form_arguments(self) -> None:
         """Analyze which Argument and Coefficient objects can be found in the form."""
         # Define canonical numbering of arguments and coefficients
         self._coefficients = ()
@@ -243,6 +263,10 @@ class Coargument(BaseForm, BaseArgument):
     def ufl_domain(self):
         """Return the UFL domain."""
         return BaseArgument.ufl_domain(self)
+
+    def ufl_domains(self):
+        """Return UFL domains."""
+        return BaseArgument.ufl_domains(self)
 
     def equals(self, other):
         """Check equality."""

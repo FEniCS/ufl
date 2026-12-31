@@ -14,7 +14,7 @@ from ufl.core.ufl_type import ufl_type
 # --- Non-tensor types ---
 
 
-@ufl_type(num_ops="varying")
+@ufl_type
 class ExprList(Operator):
     """List of Expr objects. For internal use, never to be created by end users."""
 
@@ -72,7 +72,7 @@ class ExprList(Operator):
         raise ValueError("A non-tensor type has no index_dimensions.")
 
 
-@ufl_type(num_ops="varying")
+@ufl_type
 class ExprMapping(Operator):
     """Mapping of Expr objects. For internal use, never to be created by end users."""
 
@@ -88,8 +88,10 @@ class ExprMapping(Operator):
         """Get the UFL domains."""
         # Because this type can act like a terminal if it has no
         # operands, we need to override some recursive operations
+        from ufl.domain import extract_domains
+
         if self.ufl_operands:
-            return Operator.ufl_domains()
+            return extract_domains(self)
         else:
             return []
 

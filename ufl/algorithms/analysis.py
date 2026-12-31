@@ -9,6 +9,7 @@
 # Modified by Anders Logg, 2009-2010.
 # Modified by Johan Hake, 2010.
 
+import math
 from itertools import chain
 
 from ufl.algorithms.traversal import iter_expressions
@@ -19,7 +20,8 @@ from ufl.core.base_form_operator import BaseFormOperator
 from ufl.core.expr import Expr
 from ufl.core.terminal import Terminal
 from ufl.corealg.traversal import traverse_unique_terminals, unique_pre_traversal
-from ufl.domain import Mesh
+from ufl.domain import AbstractDomain, Mesh
+from ufl.finiteelement import AbstractFiniteElement
 from ufl.form import BaseForm, Form
 from ufl.geometry import GeometricQuantity
 from ufl.utils.sorting import sorted_by_count, topological_sorting
@@ -73,7 +75,7 @@ def extract_type(a, ufl_types, base_form_op_as_expr=None):
     # BaseForms that aren't forms or base form operators
     # only contain arguments & coefficients
     if isinstance(a, BaseForm) and not isinstance(a, Form | BaseFormOperator):
-        objects = set()
+        objects: set[BaseArgument | BaseCoefficient] = set()
         arg_types = tuple(t for t in ufl_types if issubclass(t, BaseArgument))
         if arg_types:
             objects.update(e for e in a.arguments() if isinstance(e, arg_types))
@@ -281,6 +283,86 @@ def extract_sub_elements(elements):
     return (*elements, *extract_sub_elements(sub_elements))
 
 
+def extract_component_element(
+    element: AbstractFiniteElement, domain: AbstractDomain | None, component: int
+) -> AbstractFiniteElement:
+    """Extract the sub-element holding a flat physical component of an element.
+
+    See :func:`extract_component_element_and_domain`, which also gives the
+    domain of the sub-element.
+
+    Args:
+        element: The element.
+        domain: The domain of the element, a mesh sequence for an
+            element on one, or ``None`` for a function space without a
+            domain.
+        component: Flat index into the physical value of the element.
+
+    Returns:
+        The sub-element holding the component, or ``element`` if it has
+        no sub-elements tiling its value.
+    """
+    return extract_component_element_and_domain(element, domain, component)[0]
+
+
+def extract_component_element_and_domain(
+    element: AbstractFiniteElement,
+    domain: AbstractDomain | None,
+    component: int,
+    num_components: int = 1,
+) -> tuple[AbstractFiniteElement, AbstractDomain | None]:
+    """Extract the sub-element holding a flat physical component of an element, and its domain.
+
+    For a range of components, this is the smallest sub-element holding all of them.
+    Recurses into sub-elements that tile the physical value of the
+    element, as those of mixed and blocked elements do. Sizes are
+    physical, so a Piola-mapped sub-element on a manifold is counted with
+    its physical, not reference, value size. An element whose
+    sub-elements do not tile its value, e.g. a symmetric element, is
+    returned whole.
+
+    Args:
+        element: The element.
+        domain: The domain of the element, a mesh sequence for an
+            element on one, or ``None`` for a function space without a
+            domain.
+        component: Flat index into the physical value of the element.
+        num_components: Number of consecutive components, starting from ``component``.
+
+    Returns:
+        The sub-element holding the components and its domain, which is
+        the mesh of the sub-element for an element on a mesh sequence, or
+        ``element`` and ``domain`` if it has no sub-elements tiling its
+        value.
+    """
+    if element.num_sub_elements == 0:
+        return element, domain
+    domains: list[AbstractDomain | None]
+    if domain is None:
+        # A function space without a domain can only hold identity
+        # pullbacks, for which physical and reference sizes coincide.
+        domains = [None] * element.num_sub_elements
+        sizes = [e.reference_value_size for e in element.sub_elements]
+        total = element.reference_value_size
+    else:
+        element_domains = list(domain.iterable_like(element))
+        domains = list(element_domains)
+        sizes = [
+            math.prod(e.pullback.physical_value_shape(e, d))
+            for e, d in zip(element.sub_elements, element_domains)
+        ]
+        total = math.prod(element.pullback.physical_value_shape(element, domain))
+    if sum(sizes) != total:
+        return element, domain
+    for e, d, size in zip(element.sub_elements, domains, sizes):
+        if component < size:
+            if component + num_components > size:
+                return element, domain
+            return extract_component_element_and_domain(e, d, component, num_components)
+        component -= size
+    raise IndexError(f"Component out of range for {element}.")
+
+
 def sort_elements(elements):
     """Sort elements.
 
@@ -294,7 +376,7 @@ def sort_elements(elements):
     nodes = list(elements)
 
     # Set edges
-    edges = {node: [] for node in nodes}
+    edges: dict[AbstractFiniteElement, list[AbstractFiniteElement]] = {node: [] for node in nodes}
     for element in elements:
         for sub_element in element.sub_elements:
             edges[element].append(sub_element)

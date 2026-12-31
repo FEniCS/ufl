@@ -52,7 +52,9 @@ class AbstractPullback(ABC):
         """Return a representation of the object."""
 
     @abstractmethod
-    def physical_value_shape(self, element, domain) -> tuple[int, ...]:
+    def physical_value_shape(
+        self, element: _AbstractFiniteElement, domain: AbstractDomain
+    ) -> tuple[int, ...]:
         """Get the physical value shape when this pull back is applied to an element on a domain.
 
         Args:
@@ -124,7 +126,9 @@ class IdentityPullback(AbstractPullback):
         """
         return expr
 
-    def physical_value_shape(self, element, domain) -> tuple[int, ...]:
+    def physical_value_shape(
+        self, element: _AbstractFiniteElement, domain: AbstractDomain
+    ) -> tuple[int, ...]:
         """Get the physical value shape when this pull back is applied to an element on a domain.
 
         Args:
@@ -188,7 +192,9 @@ class ContravariantPiola(AbstractPullback):
         kj = (*k, j)
         return as_tensor(detJ * K[i, j] * expr[kj], (*k, i))
 
-    def physical_value_shape(self, element, domain) -> tuple[int, ...]:
+    def physical_value_shape(
+        self, element: _AbstractFiniteElement, domain: AbstractDomain
+    ) -> tuple[int, ...]:
         """Get the physical value shape when this pull back is applied to an element on a domain.
 
         Args:
@@ -249,7 +255,9 @@ class CovariantPiola(AbstractPullback):
         kj = (*k, j)
         return as_tensor(J[j, i] * expr[kj], (*k, i))
 
-    def physical_value_shape(self, element, domain) -> tuple[int, ...]:
+    def physical_value_shape(
+        self, element: _AbstractFiniteElement, domain: AbstractDomain
+    ) -> tuple[int, ...]:
         """Get the physical value shape when this pull back is applied to an element on a domain.
 
         Args:
@@ -305,7 +313,9 @@ class L2Piola(AbstractPullback):
         detJ = JacobianDeterminant(domain)
         return expr * detJ
 
-    def physical_value_shape(self, element, domain) -> tuple[int, ...]:
+    def physical_value_shape(
+        self, element: _AbstractFiniteElement, domain: AbstractDomain
+    ) -> tuple[int, ...]:
         """Get the physical value shape when this pull back is applied to an element on a domain.
 
         Args:
@@ -367,7 +377,9 @@ class DoubleContravariantPiola(AbstractPullback):
         kmn = (*k, m, n)
         return as_tensor(detJ**2 * K[i, m] * expr[kmn] * K[j, n], (*k, i, j))
 
-    def physical_value_shape(self, element, domain) -> tuple[int, ...]:
+    def physical_value_shape(
+        self, element: _AbstractFiniteElement, domain: AbstractDomain
+    ) -> tuple[int, ...]:
         """Get the physical value shape when this pull back is applied to an element on a domain.
 
         Args:
@@ -428,7 +440,9 @@ class DoubleCovariantPiola(AbstractPullback):
         kmn = (*k, m, n)
         return as_tensor(J[m, i] * expr[kmn] * J[n, j], (*k, i, j))
 
-    def physical_value_shape(self, element, domain) -> tuple[int, ...]:
+    def physical_value_shape(
+        self, element: _AbstractFiniteElement, domain: AbstractDomain
+    ) -> tuple[int, ...]:
         """Get the physical value shape when this pull back is applied to an element on a domain.
 
         Args:
@@ -493,7 +507,9 @@ class CovariantContravariantPiola(AbstractPullback):
         kmn = (*k, m, n)
         return as_tensor(detJ * J[m, i] * expr[kmn] * K[j, n], (*k, i, j))
 
-    def physical_value_shape(self, element, domain) -> tuple[int, ...]:
+    def physical_value_shape(
+        self, element: _AbstractFiniteElement, domain: AbstractDomain
+    ) -> tuple[int, ...]:
         """Get the physical value shape when this pull back is applied to an element.
 
         Args:
@@ -537,7 +553,7 @@ class MixedPullback(AbstractPullback):
         Returns: The function pulled back to the reference cell
         """
         rflat = [expr[idx] for idx in np.ndindex(expr.ufl_shape)]
-        g_components = []
+        g_components: list[Expr] = []
         offset = 0
         # For each unique piece in reference space, apply the appropriate pullback
         domain = domain or extract_unique_domain(expr, expand_mesh_sequence=False)
@@ -576,7 +592,7 @@ class MixedPullback(AbstractPullback):
         """
         domain = domain or extract_unique_domain(expr, expand_mesh_sequence=False)
         gflat = [expr[idx] for idx in np.ndindex(expr.ufl_shape)]
-        r_components = []
+        r_components: list[Expr] = []
         offset = 0
         # For each piece in physical space, apply the appropriate inverse pullback
         for subelem, subdomain in zip(
@@ -592,7 +608,9 @@ class MixedPullback(AbstractPullback):
         # And reshape appropriately
         return as_tensor(np.asarray(r_components).reshape(self._element.reference_value_shape))
 
-    def physical_value_shape(self, element, domain) -> tuple[int, ...]:
+    def physical_value_shape(
+        self, element: _AbstractFiniteElement, domain: AbstractDomain
+    ) -> tuple[int, ...]:
         """Get the physical value shape when this pull back is applied to an element on a domain.
 
         Args:
@@ -650,7 +668,7 @@ class SymmetricPullback(AbstractPullback):
         Returns: The function pulled back to the reference cell
         """
         rflat = [expr[idx] for idx in np.ndindex(expr.ufl_shape)]
-        g_components = []
+        g_components: list[Expr] = []
         offsets = [0]
         for subelem in self._element.sub_elements:
             offsets.append(offsets[-1] + subelem.reference_value_size)
@@ -706,13 +724,15 @@ class SymmetricPullback(AbstractPullback):
                 np.asarray(gflat[size * block : size * (block + 1)]).reshape(physical_shape)
             )
             r_pieces[i] = subelem.pullback.apply_inverse(gsub, domain=domain)
-        r_components = []
+        r_components: list[Expr] = []
         for i in sorted(r_pieces):
             gmapped = r_pieces[i]
             r_components.extend(gmapped[idx] for idx in np.ndindex(gmapped.ufl_shape))
         return as_tensor(np.asarray(r_components).reshape(self._element.reference_value_shape))
 
-    def physical_value_shape(self, element, domain) -> tuple[int, ...]:
+    def physical_value_shape(
+        self, element: _AbstractFiniteElement, domain: AbstractDomain
+    ) -> tuple[int, ...]:
         """Get the physical value shape when this pull back is applied to an element on a domain.
 
         Args:
@@ -765,7 +785,9 @@ class PhysicalPullback(AbstractPullback):
         """
         return expr
 
-    def physical_value_shape(self, element, domain) -> tuple[int, ...]:
+    def physical_value_shape(
+        self, element: _AbstractFiniteElement, domain: AbstractDomain
+    ) -> tuple[int, ...]:
         """Get the physical value shape when this pull back is applied to an element on a domain.
 
         Args:
@@ -815,7 +837,9 @@ class CustomPullback(AbstractPullback):
         """
         return expr
 
-    def physical_value_shape(self, element, domain) -> tuple[int, ...]:
+    def physical_value_shape(
+        self, element: _AbstractFiniteElement, domain: AbstractDomain
+    ) -> tuple[int, ...]:
         """Get the physical value shape when this pull back is applied to an element on a domain.
 
         Args:
@@ -843,7 +867,9 @@ class UndefinedPullback(AbstractPullback):
         """Is this pull back the identity (or the identity applied to mutliple components)."""
         return True
 
-    def physical_value_shape(self, element, domain) -> tuple[int, ...]:
+    def physical_value_shape(
+        self, element: _AbstractFiniteElement, domain: AbstractDomain
+    ) -> tuple[int, ...]:
         """Get the physical value shape when this pull back is applied to an element on a domain.
 
         Args:

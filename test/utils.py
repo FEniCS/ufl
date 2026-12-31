@@ -1,5 +1,7 @@
 """UFL test utils."""
 
+from collections.abc import Sequence
+
 from ufl.cell import AbstractCell, Cell, CellSequence
 from ufl.classes import Derivative
 from ufl.core.ufl_type import ufl_type
@@ -25,7 +27,7 @@ class FiniteElement(AbstractFiniteElement):
         reference_value_shape: tuple[int, ...],
         pullback: AbstractPullback,
         sobolev_space: SobolevSpace,
-        sub_elements=[],
+        sub_elements: Sequence[AbstractFiniteElement] = (),
         _repr: str | None = None,
         _str: str | None = None,
         subdegree: int | None = None,
@@ -87,7 +89,7 @@ class FiniteElement(AbstractFiniteElement):
         """Return a hash."""
         return hash(f"{self!r}")
 
-    def __eq__(self, other) -> bool:
+    def __eq__(self, other: object) -> bool:
         """Check if this element is equal to another element."""
         return type(self) is type(other) and repr(self) == repr(other)
 
@@ -146,7 +148,7 @@ class FiniteElement(AbstractFiniteElement):
         return self._reference_value_shape
 
     @property
-    def sub_elements(self) -> list:
+    def sub_elements(self) -> Sequence[AbstractFiniteElement]:
         """Return list of sub-elements.
 
         This function does not recurse: ie it does not extract the
@@ -265,7 +267,7 @@ class MixedElement(FiniteElement):
         )
 
 
-@ufl_type(num_ops=1, inherit_shape_from_operand=0, inherit_indices_from_operand=0)
+@ufl_type
 class ForeignDerivative(Derivative):
     """Represent a derivative type that UFL has no rules for."""
 
@@ -276,6 +278,21 @@ class ForeignDerivative(Derivative):
 
     def __init__(self, f):
         Derivative.__init__(self, (f,))
+
+    @property
+    def ufl_shape(self):
+        """Return the shape of the first operand."""
+        return self.ufl_operands[0].ufl_shape
+
+    @property
+    def ufl_free_indices(self):
+        """Return the free indices of the first operand."""
+        return self.ufl_operands[0].ufl_free_indices
+
+    @property
+    def ufl_index_dimensions(self):
+        """Return the index dimensions of the first operand."""
+        return self.ufl_operands[0].ufl_index_dimensions
 
     def __str__(self):
         return f"d{{{self.ufl_operands[0]}}}/dt"

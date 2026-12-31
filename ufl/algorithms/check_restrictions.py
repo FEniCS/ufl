@@ -14,7 +14,7 @@ from ufl.classes import Expr, FacetNormal, FormArgument, Restricted
 from ufl.corealg.dag_traverser import DAGTraverser
 
 
-class RestrictionChecker(DAGTraverser):
+class RestrictionChecker(DAGTraverser[None]):
     """Restiction checker."""
 
     def __init__(self, require_restriction):
@@ -24,20 +24,20 @@ class RestrictionChecker(DAGTraverser):
         self.require_restriction = require_restriction
 
     @singledispatchmethod
-    def process(self, o: Expr):
+    def process(self, o: Expr) -> None:
         """Process an expression."""
         return super().process(o)
 
-    @process.register(Expr)
-    def _(self, o: Expr):
+    @process.register
+    def _(self, o: Expr) -> None:
         """Nodes without a rule are not traversed.
 
         Only the integrand root and the operand of a Restricted root are checked.
         """
         pass
 
-    @process.register(Restricted)
-    def _(self, o: Restricted):
+    @process.register
+    def _(self, o: Restricted) -> None:
         """Apply to restricted."""
         if self.current_restriction is not None:
             raise ValueError("Not expecting twice restricted expression.")
@@ -48,8 +48,8 @@ class RestrictionChecker(DAGTraverser):
         finally:
             self.current_restriction = None
 
-    @process.register(FacetNormal)
-    def _(self, o: FacetNormal):
+    @process.register
+    def _(self, o: FacetNormal) -> None:
         """Apply to facet_normal."""
         if self.require_restriction:
             if self.current_restriction is None:
@@ -58,8 +58,8 @@ class RestrictionChecker(DAGTraverser):
             if self.current_restriction is not None:
                 raise ValueError("Restrictions are only allowed for interior facet integrals.")
 
-    @process.register(FormArgument)
-    def _(self, o: FormArgument):
+    @process.register
+    def _(self, o: FormArgument) -> None:
         """Apply to form_argument."""
         if self.require_restriction:
             if self.current_restriction is None:

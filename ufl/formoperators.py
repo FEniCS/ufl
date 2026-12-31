@@ -9,6 +9,9 @@
 # Modified by Massimiliano Leoni, 2016
 # Modified by Cecile Daversin-Catty, 2018
 
+from collections.abc import Mapping, Sequence
+from typing import Any, overload
+
 import numpy as np
 
 from ufl.action import Action
@@ -26,9 +29,10 @@ from ufl.algorithms import (
     replace,  # noqa: F401
 )
 from ufl.argument import Argument
-from ufl.cell import Cell
+from ufl.cell import AbstractCell
+from ufl.checks import is_true_ufl_scalar
 from ufl.coefficient import Coefficient, Cofunction
-from ufl.constantvalue import as_ufl, is_true_ufl_scalar
+from ufl.constantvalue import as_ufl
 from ufl.core.base_form_operator import BaseFormOperator
 from ufl.core.expr import Expr, ufl_err_str
 from ufl.core.multiindex import FixedIndex, MultiIndex
@@ -58,12 +62,12 @@ from ufl.variable import Variable
 class _MixedElement(AbstractFiniteElement):
     """A mixed element."""
 
-    def __init__(self, sub_elements):
+    def __init__(self, sub_elements: Sequence[AbstractFiniteElement]) -> None:
         """Initialise a mixed element."""
         for e in sub_elements:
             assert e.cell == sub_elements[0].cell
         if all(isinstance(e.pullback, IdentityPullback) for e in sub_elements):
-            self._pullback = IdentityPullback()
+            self._pullback: AbstractPullback = IdentityPullback()
         else:
             self._pullback = MixedPullback(self)
         self._sub_elements = sub_elements
@@ -80,7 +84,7 @@ class _MixedElement(AbstractFiniteElement):
         """Return a hash."""
         return hash(f"{self!r}")
 
-    def __eq__(self, other) -> bool:
+    def __eq__(self, other: object) -> bool:
         """Check if this element is equal to another element."""
         return type(self) is type(other) and repr(self) == repr(other)
 
@@ -97,7 +101,11 @@ class _MixedElement(AbstractFiniteElement):
     @property
     def embedded_superdegree(self) -> int | None:
         """Degree of the minimum degree Lagrange space that spans this element."""
-        return max(e.embedded_superdegree for e in self._sub_elements)
+        degrees = [e.embedded_superdegree for e in self._sub_elements]
+        # A sub-element outside every Lagrange space puts the mixed element outside too.
+        if any(degree is None for degree in degrees):
+            return None
+        return max(degree for degree in degrees if degree is not None)
 
     @property
     def embedded_subdegree(self) -> int:
@@ -105,7 +113,7 @@ class _MixedElement(AbstractFiniteElement):
         return min(e.embedded_subdegree for e in self._sub_elements)
 
     @property
-    def cell(self) -> Cell:
+    def cell(self) -> AbstractCell:
         """Return the cell of the finite element."""
         return self._sub_elements[0].cell
 
@@ -115,14 +123,14 @@ class _MixedElement(AbstractFiniteElement):
         return (sum(e.reference_value_size for e in self._sub_elements),)
 
     @property
-    def sub_elements(self) -> list:
+    def sub_elements(self) -> Sequence[AbstractFiniteElement]:
         """Return list of sub-elements."""
         return self._sub_elements
 
 
 def extract_blocks(
     form: Form, i: int | None = None, j: int | None = None, replace_argument: bool = True
-):
+) -> Form | Sequence[Form | None] | Sequence[Sequence[Form | None]] | None:
     """Extract blocks.
 
     Given a linear or bilinear form on a mixed space,
@@ -295,6 +303,7 @@ def default_direction_number(form: Expr | BaseForm) -> int:
 
 def _handle_derivative_arguments(form, coefficient, argument):
     """Handle derivative arguments."""
+    coefficients: tuple[Any, ...]
     # Wrap single coefficient in tuple for uniform treatment below
     if isinstance(coefficient, ListTensor):
         coefficients = tuple(coefficient[i] for i in np.ndindex(coefficient.ufl_shape))
@@ -348,16 +357,15 @@ def _handle_derivative_arguments(form, coefficient, argument):
             arguments = tuple(argument)
         else:
             n = len(coefficients)
-            if n == 1:
+            if n == 1 and not isinstance(coefficient, ListTensor):
                 arguments = (argument,)
+            elif all(c.ufl_shape == () for c in coefficients) and np.prod(argument.ufl_shape) == n:
+                arguments = tuple(argument[i] for i in np.ndindex(argument.ufl_shape))
             else:
-                if argument.ufl_shape == (n,):
-                    arguments = tuple(argument[i] for i in range(n))
-                else:
-                    arguments = split(argument)
+                arguments = split(argument)
 
     # Build mapping from coefficient to argument
-    m = {}
+    m: dict[Any, Any] = {}
     for c, a in zip(coefficients, arguments):
         if c.ufl_shape != a.ufl_shape:
             raise ValueError("Coefficient and argument shapes do not match!")
@@ -371,10 +379,10 @@ def _handle_derivative_arguments(form, coefficient, argument):
                 raise ValueError(f"Expecting an indexed coefficient, not {ufl_err_str(f)}")
             if not (isinstance(i, MultiIndex) and all(isinstance(j, FixedIndex) for j in i)):
                 raise ValueError(f"Expecting one or more fixed indices, not {ufl_err_str(i)}")
-            i = tuple(int(j) for j in i)
+            component = tuple(int(j) for j in i)
             if f not in m:
                 m[f] = {}
-            m[f][i] = a
+            m[f][component] = a
 
     # Merge coefficient derivatives (arguments) based on indices
     for c, p in m.items():
@@ -386,12 +394,33 @@ def _handle_derivative_arguments(form, coefficient, argument):
 
     # Wrap and return generic tuples
     items = sorted(m.items(), key=lambda x: x[0].count())
-    coefficients = ExprList(*[item[0] for item in items])
-    arguments = ExprList(*[item[1] for item in items])
-    return coefficients, arguments
+    return ExprList(*[item[0] for item in items]), ExprList(*[item[1] for item in items])
 
 
-def derivative(form, coefficient, argument=None, coefficient_derivatives=None):
+@overload
+def derivative(
+    form: Form,
+    coefficient: Expr | BaseForm | Sequence[Expr],
+    argument: Expr | BaseForm | Sequence[Expr] | None = None,
+    coefficient_derivatives: Mapping[Any, Expr | complex] | None = None,
+) -> Form: ...
+
+
+@overload
+def derivative(
+    form: Expr | BaseForm,
+    coefficient: Expr | BaseForm | Sequence[Expr],
+    argument: Expr | BaseForm | Sequence[Expr] | None = None,
+    coefficient_derivatives: Mapping[Any, Expr | complex] | None = None,
+) -> Expr | BaseForm: ...
+
+
+def derivative(
+    form: Expr | BaseForm,
+    coefficient: Expr | BaseForm | Sequence[Expr],
+    argument: Expr | BaseForm | Sequence[Expr] | None = None,
+    coefficient_derivatives: Mapping[Any, Expr | complex] | None = None,
+) -> Expr | BaseForm:
     """Compute the Gateaux derivative of *form* w.r.t. *coefficient* in direction of *argument*.
 
     If the argument is omitted, a new ``Argument`` is created
@@ -427,21 +456,20 @@ def derivative(form, coefficient, argument=None, coefficient_derivatives=None):
 
     coefficients, arguments = _handle_derivative_arguments(form, coefficient, argument)
     if coefficient_derivatives is None:
-        coefficient_derivatives = ExprMapping()
+        cd_mapping = ExprMapping()
     else:
         cd = []
         for k in sorted_expr(coefficient_derivatives.keys()):
             cd += [as_ufl(k), as_ufl(coefficient_derivatives[k])]
-        coefficient_derivatives = ExprMapping(*cd)
+        cd_mapping = ExprMapping(*cd)
 
     # Got a form? Apply derivatives to the integrands in turn.
     if isinstance(form, Form):
         integrals = []
         for itg in form.integrals():
+            fd: Expr
             if isinstance(coefficient, SpatialCoordinate):
-                fd = CoordinateDerivative(
-                    itg.integrand(), coefficients, arguments, coefficient_derivatives
-                )
+                fd = CoordinateDerivative(itg.integrand(), coefficients, arguments, cd_mapping)
             elif isinstance(coefficient, BaseForm) and not isinstance(
                 coefficient, BaseFormOperator | Cofunction
             ):
@@ -450,36 +478,28 @@ def derivative(form, coefficient, argument=None, coefficient_derivatives=None):
                 arguments = form.arguments() + coefficient.arguments()
                 return ZeroBaseForm(arguments)
             else:
-                fd = CoefficientDerivative(
-                    itg.integrand(), coefficients, arguments, coefficient_derivatives
-                )
+                fd = CoefficientDerivative(itg.integrand(), coefficients, arguments, cd_mapping)
             integrals.append(itg.reconstruct(fd))
         return Form(integrals)
 
     elif isinstance(form, BaseFormOperator):
         if not isinstance(coefficient, SpatialCoordinate):
-            return BaseFormOperatorDerivative(
-                form, coefficients, arguments, coefficient_derivatives
-            )
+            return BaseFormOperatorDerivative(form, coefficients, arguments, cd_mapping)
         else:
-            return BaseFormOperatorCoordinateDerivative(
-                form, coefficients, arguments, coefficient_derivatives
-            )
+            return BaseFormOperatorCoordinateDerivative(form, coefficients, arguments, cd_mapping)
 
     elif isinstance(form, BaseForm):
         if not isinstance(coefficient, SpatialCoordinate):
-            return BaseFormDerivative(form, coefficients, arguments, coefficient_derivatives)
+            return BaseFormDerivative(form, coefficients, arguments, cd_mapping)
         else:
-            return BaseFormCoordinateDerivative(
-                form, coefficients, arguments, coefficient_derivatives
-            )
+            return BaseFormCoordinateDerivative(form, coefficients, arguments, cd_mapping)
 
     elif isinstance(form, Expr):
         # What we got was in fact an integrand
         if not isinstance(coefficient, SpatialCoordinate):
-            return CoefficientDerivative(form, coefficients, arguments, coefficient_derivatives)
+            return CoefficientDerivative(form, coefficients, arguments, cd_mapping)
         else:
-            return CoordinateDerivative(form, coefficients, arguments, coefficient_derivatives)
+            return CoordinateDerivative(form, coefficients, arguments, cd_mapping)
 
     raise ValueError(f"Invalid argument type {type(form)}.")
 

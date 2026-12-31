@@ -17,30 +17,30 @@ from ufl.corealg.dag_traverser import DAGTraverser
 from ufl.differentiation import CoordinateDerivative
 
 
-class CoordinateDerivativeIsOutermostChecker(DAGTraverser):
+class CoordinateDerivativeIsOutermostChecker(DAGTraverser[bool]):
     """Traverses the tree to make sure that CoordinateDerivatives are only on the outside.
 
     The visitor returns False as long as no CoordinateDerivative has been seen.
     """
 
     @singledispatchmethod
-    def process(self, o: ufl.classes.Expr):
+    def process(self, o: ufl.classes.Expr) -> bool:
         """Process ``o``."""
         return super().process(o)
 
-    @process.register(ufl.classes.MultiIndex)
-    def _(self, o):
+    @process.register
+    def _(self, o: ufl.classes.MultiIndex) -> bool:
         """Apply to multi_index."""
         return False
 
-    @process.register(ufl.classes.Terminal)
-    def _(self, o):
+    @process.register
+    def _(self, o: ufl.classes.Terminal) -> bool:
         """Apply to terminal."""
         return False
 
-    @process.register(ufl.classes.Expr)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, *operands):
+    def _(self, o: ufl.classes.Expr, *operands: bool) -> bool:
         """Apply to expr.
 
         If we have already seen a CoordinateDerivative, then no other
@@ -51,9 +51,9 @@ class CoordinateDerivativeIsOutermostChecker(DAGTraverser):
             raise ValueError("CoordinateDerivative(s) must be outermost")
         return False
 
-    @process.register(ufl.classes.CoordinateDerivative)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, expr, *_):
+    def _(self, o: ufl.classes.CoordinateDerivative, expr: bool, *_: bool) -> bool:
         """Apply to coordinate derivative."""
         return True
 

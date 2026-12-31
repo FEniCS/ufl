@@ -22,7 +22,7 @@ from ufl.classes import (
 from ufl.corealg.dag_traverser import DAGTraverser
 
 modifier_precedence = {
-    m._ufl_handler_name_: i
+    m._ufl_handler_name_: i  # type: ignore
     for i, m in enumerate(
         [
             ReferenceValue,
@@ -41,7 +41,7 @@ def _is_modifiable(expr):
     return expr._ufl_is_terminal_ or isinstance(expr, Interpolate)
 
 
-def balance_modified_terminal(expr):
+def balance_modified_terminal(expr: Expr) -> Expr:
     """Balance modified terminal."""
     # NB! Assuming e.g. grad(cell_avg(expr)) does not occur,
     # i.e. it is simplified to 0 immediately.
@@ -71,7 +71,7 @@ def balance_modified_terminal(expr):
     return orig if expr == orig else expr
 
 
-class BalanceModifiers(DAGTraverser):
+class BalanceModifiers(DAGTraverser[Expr]):
     """Balance modifiers."""
 
     @singledispatchmethod
@@ -79,24 +79,24 @@ class BalanceModifiers(DAGTraverser):
         """Process an expression node."""
         return super().process(o)
 
-    @process.register(Expr)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: Expr, *ops: Expr) -> Expr:
         """Apply to an expression."""
         return o._ufl_expr_reconstruct_(*ops)
 
-    @process.register(Terminal)
+    @process.register
     def _(self, expr: Terminal) -> Terminal:
         """Apply to terminal."""
         return expr
 
-    @process.register(ReferenceValue)
-    @process.register(ReferenceGrad)
-    @process.register(Grad)
-    @process.register(PositiveRestricted)
-    @process.register(NegativeRestricted)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, expr: Expr, *ops: Expr) -> Expr:
+    def _(
+        self,
+        expr: ReferenceValue | ReferenceGrad | Grad | PositiveRestricted | NegativeRestricted,
+        *ops: Expr,
+    ) -> Expr:
         """Apply to modifier."""
         return balance_modified_terminal(expr)
 

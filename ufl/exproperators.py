@@ -18,7 +18,7 @@ from ufl.algebra import Abs, Division, Power, Product, Sum
 from ufl.checks import _is_scaling_constant
 from ufl.conditional import GE, GT, LE, LT
 from ufl.constantvalue import Zero, as_ufl
-from ufl.core.expr import Expr
+from ufl.core.expr import Expr, ufl_err_str
 from ufl.core.multiindex import Index, MultiIndex, indices
 from ufl.differentiation import Grad
 from ufl.exprequals import expr_equals
@@ -105,6 +105,8 @@ Expr.__xor__ = _as_tensor  # type: ignore
 
 def _mult(a, b):
     """Multiply."""
+    p: Expr
+    ti: tuple[Index, ...]
     # Discover repeated indices, which results in index sums
     afi = a.ufl_free_indices
     bfi = b.ufl_free_indices
@@ -341,7 +343,9 @@ def _eval(self, coord, mapping=None, component=()):
     # Evaluate recursively
     if mapping is None:
         mapping = {}
-    index_values = StackDict()
+    index_values: StackDict[Index, int] = StackDict()
+    if not isinstance(f, Expr):
+        raise ValueError(f"Cannot evaluate a form at a point: {ufl_err_str(f)}.")
     return f.evaluate(coord, mapping, component, index_values)
 
 
@@ -409,7 +413,7 @@ def _getitem(self, component):
     # Apply all indices to index self, yielding a scalar valued
     # expression
     mi = MultiIndex(all_indices)
-    a = Indexed(self, mi)
+    a: Expr = Indexed(self, mi)
 
     # If any repeated indices were found, apply implicit summation
     # over those

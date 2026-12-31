@@ -17,18 +17,13 @@ from ufl.constantvalue import as_ufl
 from ufl.core.base_form_operator import BaseFormOperator, _split_dual_slot_arguments
 from ufl.core.ufl_type import ufl_type
 from ufl.duals import is_dual
-from ufl.finiteelement import AbstractFiniteElement
 from ufl.form import BaseForm
 from ufl.functionspace import AbstractFunctionSpace
 
 
-@ufl_type(num_ops="varying", is_differential=True)
+@ufl_type
 class Interpolate(BaseFormOperator):
     """Symbolic representation of the interpolation operator."""
-
-    # Slots are disabled here because they cause trouble in PyDOLFIN
-    # multiple inheritance pattern:
-    _ufl_noslots_ = True
 
     def __init__(self, expr, v):
         """Initialise.
@@ -153,11 +148,7 @@ class Interpolate(BaseFormOperator):
             self._signature = hashlib.sha512(str(signatures).encode("utf-8")).hexdigest()
         return self._signature
 
-    def ufl_element(self) -> AbstractFiniteElement:
-        """Return the target finite element."""
-        return self._function_space.ufl_element()
-
-    def _ufl_expr_reconstruct_(self, expr, v=None, argument_slots=None, **add_kwargs):
+    def _ufl_expr_reconstruct_(self, expr, v=None, argument_slots=None, **add_kwargs):  # type: ignore[override]
         """Return a new object of the same type with new operands."""
         from ufl.algorithms.analysis import extract_type
 
@@ -186,16 +177,6 @@ class Interpolate(BaseFormOperator):
         s += ", ".join(str(arg) for arg in reversed(self.argument_slots()))
         s += f"; {self.ufl_function_space()})"
         return s
-
-    def __eq__(self, other):
-        """Check for equality."""
-        if self is other:
-            return True
-        return (
-            type(self) is type(other)
-            and all(a == b for a, b in zip(self._argument_slots, other._argument_slots))
-            and self._function_space == other._function_space
-        )
 
 
 # Helper function

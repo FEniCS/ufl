@@ -15,7 +15,7 @@ from ufl.core.multiindex import Index
 from ufl.corealg.dag_traverser import DAGTraverser
 
 
-class IndexRelabeller(DAGTraverser):
+class IndexRelabeller(DAGTraverser[ufl.classes.Expr | ufl.classes.BaseForm]):
     """Renumber indices to have a consistent index numbering starting from 0."""
 
     def __init__(self):
@@ -25,24 +25,27 @@ class IndexRelabeller(DAGTraverser):
         self.index_cache = defaultdict(lambda: Index(next(count)))
 
     @singledispatchmethod
-    def process(self, o: ufl.classes.Expr | ufl.classes.BaseForm):
+    def process(
+        self, o: ufl.classes.Expr | ufl.classes.BaseForm
+    ) -> ufl.classes.Expr | ufl.classes.BaseForm:
         """Process ``o``."""
         return super().process(o)
 
-    @process.register(ufl.classes.Expr)
-    @process.register(ufl.classes.BaseForm)
-    def _(self, o):
+    @process.register
+    def _(
+        self, o: ufl.classes.Expr | ufl.classes.BaseForm
+    ) -> ufl.classes.Expr | ufl.classes.BaseForm:
         return self.reuse_if_untouched(o)
 
-    @process.register(ufl.classes.MultiIndex)
-    def _(self, o):
+    @process.register
+    def _(self, o: ufl.classes.MultiIndex) -> ufl.classes.MultiIndex:
         """Apply to multi-indices."""
         return type(o)(
             tuple(self.index_cache[i] if isinstance(i, Index) else i for i in o.indices())
         )
 
-    @process.register(ufl.classes.Zero)
-    def _(self, o):
+    @process.register
+    def _(self, o: ufl.classes.Zero) -> ufl.classes.Zero:
         """Apply to zero."""
         fi = o.ufl_free_indices
         fid = o.ufl_index_dimensions

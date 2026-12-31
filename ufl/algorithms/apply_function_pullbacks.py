@@ -12,13 +12,19 @@ import warnings
 from functools import singledispatchmethod
 
 from ufl.algorithms.map_integrands import map_integrands
-from ufl.classes import Argument, Coefficient, Expr, FormArgument, Interpolate, ReferenceValue
+from ufl.classes import (
+    Coargument,
+    Expr,
+    FormArgument,
+    Interpolate,
+    ReferenceValue,
+)
 from ufl.corealg.dag_traverser import DAGTraverser
 from ufl.domain import extract_unique_domain
 from ufl.form import BaseForm
 
 
-class FunctionPullbackApplier(DAGTraverser):
+class FunctionPullbackApplier(DAGTraverser[Expr | BaseForm]):
     """A pull back applier for form arguments and interpolations."""
 
     @singledispatchmethod
@@ -34,14 +40,13 @@ class FunctionPullbackApplier(DAGTraverser):
         """
         return super().process(o)
 
-    @process.register(Expr)
-    @process.register(BaseForm)
+    @process.register
     def _(self, o: Expr | BaseForm) -> Expr | BaseForm:
         """Handle Expr and BaseForm."""
         return self.reuse_if_untouched(o)
 
-    @process.register(FormArgument)
-    def _(self, o: Argument | Coefficient) -> Expr:
+    @process.register
+    def _(self, o: FormArgument) -> Expr:
         """Represent 0-derivatives of a form argument on the reference element."""
         r = ReferenceValue(o)
         space = o.ufl_function_space()
@@ -62,16 +67,19 @@ class FunctionPullbackApplier(DAGTraverser):
         assert f.ufl_shape == o.ufl_shape
         return f
 
-    @process.register(Interpolate)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: Interpolate, operand: Expr) -> Expr:
         """Evaluate an interpolation on the reference cell of its target element."""
         dual_arg, _ = o.argument_slots()
-        element = o.ufl_element()
+        element = o.target_space.ufl_element()
         domain = extract_unique_domain(operand) or dual_arg.ufl_function_space().ufl_domain()
         # Build the node here rather than reconstructing o: the mapped operand
         # no longer has the physical value shape that a subclass may check.
         r = Interpolate(apply_inverse_pullback(operand, element, domain), dual_arg)
+        if not isinstance(dual_arg, Coargument):
+            # The dual slot contracts the target, so the value is not a field to pull back.
+            return r
         return element.pullback.apply(ReferenceValue(r), domain)
 
 

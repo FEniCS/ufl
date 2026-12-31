@@ -2,6 +2,7 @@ __authors__ = "Martin Sandve Alnæs"
 __date__ = "2009-02-13 -- 2009-02-13"
 
 import math
+import sys
 
 import numpy as np
 import pytest
@@ -10,23 +11,31 @@ from utils import LagrangeElement
 from ufl import (
     Argument,
     Coefficient,
+    Constant,
     FunctionSpace,
     Identity,
     Mesh,
+    PermutationSymbol,
     SpatialCoordinate,
     as_matrix,
     as_vector,
+    atan2,
+    conditional,
     cos,
     cross,
     det,
     dev,
     dot,
+    eq,
+    erf,
     exp,
+    grad,
     i,
     indices,
     inner,
     j,
     ln,
+    ne,
     outer,
     sin,
     skew,
@@ -38,6 +47,10 @@ from ufl import (
     triangle,
 )
 from ufl.constantvalue import ConstantValue, as_ufl
+from ufl.core.expr import Expr
+from ufl.differentiation import Grad
+from ufl.mathfunctions import Erf
+from ufl.utils.stacks import StackDict
 
 
 class CustomConstant(ConstantValue):
@@ -221,6 +234,15 @@ def testMathFunctions():
     e = s((5, 7))
     v = math.sqrt(5)
     assert e == pytest.approx(v)
+
+
+def test_math_functions_keep_ufl_type():
+    """A UFL argument gives a UFL expression, a Python number gives a Python number."""
+    for function in (sin, cos, tan, ln, exp, sqrt):
+        assert isinstance(function(as_ufl(0.5)), Expr)
+        assert isinstance(function(0.5), float)
+    assert isinstance(atan2(as_ufl(1.0), 2.0), Expr)
+    assert isinstance(atan2(1.0, 2.0), float)
 
 
 def testListTensor():
@@ -426,16 +448,17 @@ def test_det2D():
     assert e == pytest.approx(v)
 
 
-def xtest_det3D():  # FIXME
-    x = SpatialCoordinate(tetrahedron)
+def test_det3D():
+    domain = Mesh(LagrangeElement(tetrahedron, 1, (3,)))
+    x = SpatialCoordinate(domain)
     xv = (5, 7, 9)
     a, b, c = 6.5, -4, 3
     d, e, f = 2, 3, 4
     xx = as_matrix(((x[0], x[1], x[2]), (a, b, c), (d, e, f)))
     s = det(2 * xx)
-    e = s(xv)
+    actual = s(xv)
     v = 2**3 * (xv[0] * (b * f - e * c) - xv[1] * (a * f - c * d) + xv[2] * (a * e - b * d))
-    assert e == pytest.approx(v)
+    assert actual == pytest.approx(v)
 
 
 def test_cofac():
@@ -444,3 +467,101 @@ def test_cofac():
 
 def test_inv():
     pass  # TODO
+
+
+def test_erf():
+    assert erf(as_ufl(0.5)) == as_ufl(math.erf(0.5))
+
+    # There is no complex erf in Python, so it stays symbolic.
+    assert isinstance(erf(as_ufl(1 + 1j)), Erf)
+
+
+def test_erf_complex():
+    scipy_special = pytest.importorskip("scipy.special")
+
+    v = erf(as_ufl(1 + 1j))(())
+    assert type(v) is complex
+    assert v == complex(scipy_special.erf(1 + 1j))
+
+
+def test_erf_complex_without_scipy(monkeypatch):
+    monkeypatch.setitem(sys.modules, "scipy", None)
+
+    with pytest.raises(ImportError, match="scipy"):
+        erf(as_ufl(1 + 1j))(())
+
+
+@pytest.mark.filterwarnings("ignore:Couldn't map")
+@pytest.mark.parametrize("convert", [float, complex, round])
+def test_convert_expression_without_value(convert):
+    """Converting an expression that has no value raises, without recursing."""
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    f = Coefficient(FunctionSpace(domain, LagrangeElement(triangle, 1)))
+    for expr in (f, f + 1, sin(f)):
+        with pytest.raises(TypeError):
+            convert(expr)
+
+
+@pytest.mark.filterwarnings("ignore:Couldn't map")
+@pytest.mark.parametrize("condition", [eq, ne])
+def test_equality_without_value(condition):
+    """Comparing an expression that has no value raises, rather than giving an answer."""
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    f = Coefficient(FunctionSpace(domain, LagrangeElement(triangle, 1)))
+    expr = conditional(condition(f, 1), 2, 3)
+    for convert in (float, complex, round):
+        with pytest.raises(TypeError):
+            convert(expr)
+    with pytest.raises(TypeError):
+        expr((0.1, 0.2))
+    assert expr((0.1, 0.2), {f: 1.0}) == (2 if condition is eq else 3)
+
+
+def test_convert_terminal_with_own_conversion():
+    """Terminals that define a conversion are evaluated with it."""
+
+    class RealConstant(Constant):
+        def __float__(self):
+            return 2.0
+
+    class ComplexConstant(Constant):
+        def __complex__(self):
+            return 2.0 + 1.0j
+
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    assert float(3 * RealConstant(domain)) == 6.0
+    assert complex(3 * ComplexConstant(domain)) == 6.0 + 3.0j
+
+
+def test_derivatives_of_operators():
+    """Derivatives are expanded before evaluation, as only terminals can evaluate them."""
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    f = Coefficient(FunctionSpace(domain, LagrangeElement(triangle, 1)))
+    x = SpatialCoordinate(domain)
+
+    def eval_f(x, derivatives=()):
+        return {(): x[0] * x[1], (0,): x[1], (1,): x[0]}.get(derivatives, 1.0)
+
+    mapping = {f: eval_f}
+    point = (3.0, 7.0)
+    assert grad(f * f)[0](point, mapping) == pytest.approx(2 * 21 * 7)
+    assert grad(grad(f))[0, 1](point, mapping) == pytest.approx(1)
+    assert grad(x[0] ** 2)[0](point) == pytest.approx(6)
+
+    # Without the expansion
+    assert Grad(f).evaluate(point, mapping, (1,), StackDict()) == pytest.approx(3)
+    assert Grad(as_vector([f, f])).evaluate(point, mapping, (1, 0), StackDict()) == 7
+    for expression in (f * f, as_vector([f * f, f])[0], x[0]):
+        with pytest.raises(NotImplementedError, match="Expand the derivatives first"):
+            Grad(expression).evaluate(point, mapping, (0,), StackDict())
+
+
+def test_derivatives_of_constants_vanish():
+    for constant, component in [
+        (as_ufl(3), ()),
+        (as_ufl(2.5), ()),
+        (Identity(2), (0, 0)),
+        (PermutationSymbol(2), (0, 1)),
+    ]:
+        assert constant.evaluate((), {}, component, StackDict()) != 0
+        assert constant.evaluate((), {}, component, StackDict(), derivatives=(0,)) == 0

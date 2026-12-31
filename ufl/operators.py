@@ -16,6 +16,10 @@ objects.
 
 import operator
 import warnings
+from collections.abc import Callable
+from typing import overload
+
+import numpy as np
 
 from ufl import sobolevspace
 from ufl.algebra import Conj, Imag, Real
@@ -33,11 +37,13 @@ from ufl.conditional import (
     OrCondition,
 )
 from ufl.constantvalue import ComplexValue, RealValue, Zero, as_ufl, zero
+from ufl.core.expr import Expr
+from ufl.core.terminal import FormArgument
 from ufl.differentiation import Curl, Div, Grad, NablaDiv, NablaGrad, VariableDerivative
-from ufl.domain import extract_domains, extract_unique_domain
+from ufl.domain import extract_domains, extract_unique_domain, find_geometric_dimension
 from ufl.form import Form
+from ufl.functionspace import FunctionSpace
 from ufl.geometry import FacetNormal, SpatialCoordinate
-from ufl.indexed import Indexed
 from ufl.mathfunctions import (
     Acos,
     Asin,
@@ -73,7 +79,7 @@ from ufl.tensoralgebra import (
     Trace,
     Transposed,
 )
-from ufl.tensors import ListTensor, as_matrix, as_tensor, as_vector
+from ufl.tensors import as_matrix, as_tensor, as_vector
 from ufl.variable import Variable
 
 # --- Basic operators ---
@@ -94,7 +100,7 @@ def shape(f):
 # --- Complex operators ---
 
 
-def conj(f):
+def conj(f: Expr | complex) -> Expr:
     """The complex conjugate of f."""
     f = as_ufl(f)
     return Conj(f)
@@ -105,13 +111,13 @@ def conj(f):
 conjugate = conj
 
 
-def real(f):
+def real(f: Expr | complex) -> Expr:
     """The real part of f."""
     f = as_ufl(f)
     return Real(f)
 
 
-def imag(f):
+def imag(f: Expr | complex) -> Expr:
     """The imaginary part of f."""
     f = as_ufl(f)
     return Imag(f)
@@ -141,18 +147,18 @@ def elem_op(op, *args):
     Take the element-wise application of operator op on scalar values
     from one or more tensor arguments.
     """
-    args = [as_ufl(arg) for arg in args]
-    sh = args[0].ufl_shape
-    if not all(sh == x.ufl_shape for x in args):
+    ufl_args = [as_ufl(arg) for arg in args]
+    sh = ufl_args[0].ufl_shape
+    if not all(sh == x.ufl_shape for x in ufl_args):
         raise ValueError("Cannot take element-wise operation with different shapes.")
 
     if sh == ():
-        return op(*args)
+        return op(*ufl_args)
 
     def op_ind(ind, *args):
         return op(*[x[ind] for x in args])
 
-    return as_tensor(elem_op_items(op_ind, (), *args))
+    return as_tensor(elem_op_items(op_ind, (), *ufl_args))
 
 
 def elem_mult(A, B):
@@ -331,7 +337,7 @@ def skew(A):
     return Skew(A)
 
 
-def sym(A):
+def sym(A: Expr) -> Expr:
     """Take the symmetric part of A."""
     A = as_ufl(A)
     return Sym(A)
@@ -358,7 +364,7 @@ def Dn(f):
     f = as_ufl(f)
     if is_cellwise_constant(f):
         return Zero(f.ufl_shape, f.ufl_free_indices, f.ufl_index_dimensions)
-    return dot(grad(f), FacetNormal(f.ufl_domain()))
+    return dot(grad(f), FacetNormal(extract_unique_domain(f)))
 
 
 def diff(f, v):
@@ -505,12 +511,12 @@ def avg(v):
     return 0.5 * (v("+") + v("-"))
 
 
-def cell_avg(f):
+def cell_avg(f: Expr) -> Expr:
     """Take the average of v over a cell."""
     return CellAvg(f)
 
 
-def facet_avg(f):
+def facet_avg(f: Expr) -> Expr:
     """Take the average of v over a facet."""
     return FacetAvg(f)
 
@@ -530,7 +536,7 @@ def variable(e):
 # --- Conditional expressions ---
 
 
-def conditional(condition, true_value, false_value):
+def conditional(condition: Expr, true_value: Expr | complex, false_value: Expr | complex) -> Expr:
     """A conditional expression.
 
     This takes the value of true_value
@@ -539,7 +545,7 @@ def conditional(condition, true_value, false_value):
     return Conditional(condition, true_value, false_value)
 
 
-def eq(left, right):
+def eq(left: Expr | complex, right: Expr | complex) -> Expr:
     """A boolean expression (left == right) for use with conditional."""
     return EQ(left, right)
 
@@ -559,7 +565,7 @@ def ge(left, right):
     return as_ufl(left) >= as_ufl(right)
 
 
-def lt(left, right):
+def lt(left: Expr | complex, right: Expr | complex) -> Expr:
     """A boolean expression (left < right) for use with conditional."""
     return as_ufl(left) < as_ufl(right)
 
@@ -584,7 +590,7 @@ def Not(condition):
     return NotCondition(condition)
 
 
-def sign(x):
+def sign(x: Expr | complex) -> Expr:
     """Return the sign of x.
 
     This returns +1 if x is positive, -1 if x is negative, and 0 if x is 0.
@@ -593,14 +599,14 @@ def sign(x):
     return conditional(eq(x, 0), 0, conditional(lt(x, 0), -1, +1))
 
 
-def max_value(x, y):
+def max_value(x: Expr | complex, y: Expr | complex) -> Expr:
     """Take the maximum of x and y."""
     x = as_ufl(x)
     y = as_ufl(y)
     return MaxValue(x, y)
 
 
-def min_value(x, y):
+def min_value(x: Expr | complex, y: Expr | complex) -> Expr:
     """Take the minimum of x and y."""
     x = as_ufl(x)
     y = as_ufl(y)
@@ -610,10 +616,11 @@ def min_value(x, y):
 # --- Math functions ---
 
 
-def _mathfunction(f, cls):
-    """A mat function."""
-    f = as_ufl(f)
-    r = cls(f)
+def _mathfunction(f: Expr | complex, cls: Callable[[Expr], Expr]) -> Expr | float | complex:
+    """Apply a math function, giving a Python number only for a Python number."""
+    r = cls(as_ufl(f))
+    if isinstance(f, Expr):
+        return r
     if isinstance(r, RealValue | Zero | int | float):
         return float(r)
     if isinstance(r, ComplexValue | complex):
@@ -621,73 +628,183 @@ def _mathfunction(f, cls):
     return r
 
 
-def sqrt(f):
+@overload
+def sqrt(f: Expr) -> Expr: ...
+
+
+@overload
+def sqrt(f: complex) -> float | complex: ...
+
+
+def sqrt(f: Expr | complex) -> Expr | float | complex:
     """Take the square root of f."""
     return _mathfunction(f, Sqrt)
 
 
-def exp(f):
+@overload
+def exp(f: Expr) -> Expr: ...
+
+
+@overload
+def exp(f: complex) -> float | complex: ...
+
+
+def exp(f: Expr | complex) -> Expr | float | complex:
     """Take the exponential of f."""
     return _mathfunction(f, Exp)
 
 
-def ln(f):
+@overload
+def ln(f: Expr) -> Expr: ...
+
+
+@overload
+def ln(f: complex) -> float | complex: ...
+
+
+def ln(f: Expr | complex) -> Expr | float | complex:
     """Take the natural logarithm of f."""
     return _mathfunction(f, Ln)
 
 
-def cos(f):
+@overload
+def cos(f: Expr) -> Expr: ...
+
+
+@overload
+def cos(f: complex) -> float | complex: ...
+
+
+def cos(f: Expr | complex) -> Expr | float | complex:
     """Take the cosine of f."""
     return _mathfunction(f, Cos)
 
 
-def sin(f):
+@overload
+def sin(f: Expr) -> Expr: ...
+
+
+@overload
+def sin(f: complex) -> float | complex: ...
+
+
+def sin(f: Expr | complex) -> Expr | float | complex:
     """Take the sine of f."""
     return _mathfunction(f, Sin)
 
 
-def tan(f):
+@overload
+def tan(f: Expr) -> Expr: ...
+
+
+@overload
+def tan(f: complex) -> float | complex: ...
+
+
+def tan(f: Expr | complex) -> Expr | float | complex:
     """Take the tangent of f."""
     return _mathfunction(f, Tan)
 
 
-def cosh(f):
+@overload
+def cosh(f: Expr) -> Expr: ...
+
+
+@overload
+def cosh(f: complex) -> float | complex: ...
+
+
+def cosh(f: Expr | complex) -> Expr | float | complex:
     """Take the hyperbolic cosine of f."""
     return _mathfunction(f, Cosh)
 
 
-def sinh(f):
+@overload
+def sinh(f: Expr) -> Expr: ...
+
+
+@overload
+def sinh(f: complex) -> float | complex: ...
+
+
+def sinh(f: Expr | complex) -> Expr | float | complex:
     """Take the hyperbolic sine of f."""
     return _mathfunction(f, Sinh)
 
 
-def tanh(f):
+@overload
+def tanh(f: Expr) -> Expr: ...
+
+
+@overload
+def tanh(f: complex) -> float | complex: ...
+
+
+def tanh(f: Expr | complex) -> Expr | float | complex:
     """Take the hyperbolic tangent of f."""
     return _mathfunction(f, Tanh)
 
 
-def acos(f):
+@overload
+def acos(f: Expr) -> Expr: ...
+
+
+@overload
+def acos(f: complex) -> float | complex: ...
+
+
+def acos(f: Expr | complex) -> Expr | float | complex:
     """Take the inverse cosine of f."""
     return _mathfunction(f, Acos)
 
 
-def asin(f):
+@overload
+def asin(f: Expr) -> Expr: ...
+
+
+@overload
+def asin(f: complex) -> float | complex: ...
+
+
+def asin(f: Expr | complex) -> Expr | float | complex:
     """Take the inverse sine of f."""
     return _mathfunction(f, Asin)
 
 
-def atan(f):
+@overload
+def atan(f: Expr) -> Expr: ...
+
+
+@overload
+def atan(f: complex) -> float | complex: ...
+
+
+def atan(f: Expr | complex) -> Expr | float | complex:
     """Take the inverse tangent of f."""
     return _mathfunction(f, Atan)
 
 
-def atan2(f1, f2):
+@overload
+def atan2(f1: Expr, f2: Expr | float) -> Expr: ...
+
+
+@overload
+def atan2(f1: float, f2: Expr) -> Expr: ...
+
+
+@overload
+def atan2(f1: float, f2: float) -> float: ...
+
+
+def atan2(f1: Expr | complex, f2: Expr | complex) -> Expr | float | complex:
     """Take the inverse tangent with two the arguments f1 and f2."""
-    f1 = as_ufl(f1)
-    f2 = as_ufl(f2)
-    if isinstance(f1, ComplexValue | complex) or isinstance(f2, ComplexValue | complex):
+    u1 = as_ufl(f1)
+    u2 = as_ufl(f2)
+    if isinstance(u1, ComplexValue | complex) or isinstance(u2, ComplexValue | complex):
         raise TypeError("atan2 is incompatible with complex numbers.")
-    r = Atan2(f1, f2)
+    r = Atan2(u1, u2)
+    if isinstance(f1, Expr) or isinstance(f2, Expr):
+        return r
     if isinstance(r, RealValue | Zero | int | float):
         return float(r)
     if isinstance(r, ComplexValue | complex):
@@ -695,33 +812,41 @@ def atan2(f1, f2):
     return r
 
 
-def erf(f):
+@overload
+def erf(f: Expr) -> Expr: ...
+
+
+@overload
+def erf(f: complex) -> float | complex: ...
+
+
+def erf(f: Expr | complex) -> Expr | float | complex:
     """Take the error function of f."""
     return _mathfunction(f, Erf)
 
 
-def bessel_J(nu, f):
+def bessel_J(nu: Expr | complex, f: Expr | complex) -> Expr:
     """Cylindrical Bessel function of the first kind."""
     nu = as_ufl(nu)
     f = as_ufl(f)
     return BesselJ(nu, f)
 
 
-def bessel_Y(nu, f):
+def bessel_Y(nu: Expr | complex, f: Expr | complex) -> Expr:
     """Cylindrical Bessel function of the second kind."""
     nu = as_ufl(nu)
     f = as_ufl(f)
     return BesselY(nu, f)
 
 
-def bessel_I(nu, f):
+def bessel_I(nu: Expr | complex, f: Expr | complex) -> Expr:
     """Regular modified cylindrical Bessel function."""
     nu = as_ufl(nu)
     f = as_ufl(f)
     return BesselI(nu, f)
 
 
-def bessel_K(nu, f):
+def bessel_K(nu: Expr | complex, f: Expr | complex) -> Expr:
     """Irregular modified cylindrical Bessel function."""
     nu = as_ufl(nu)
     f = as_ufl(f)
@@ -729,6 +854,47 @@ def bessel_K(nu, f):
 
 
 # --- Special function for exterior_derivative
+
+
+def _smallest_sub_space(f):
+    """Return the smallest sub space of a function space that holds ``f``.
+
+    ``f`` consists of consecutive components of a function ``w`` in ``V = V_1 x ... x V_n``.
+    The factors are the spaces ``V_i`` of the sub-elements, their own factors, and ``V`` itself.
+    """
+    from ufl.algorithms.analysis import extract_component_element_and_domain, extract_type
+
+    (w,) = extract_type(f, FormArgument)
+    f_components = [f[i] for i in np.ndindex(f.ufl_shape)]
+    w_components = [w[i] for i in np.ndindex(w.ufl_shape)]
+    begin, size = w_components.index(f_components[0]), len(f_components)
+    if w_components[begin : begin + size] != f_components:
+        raise ValueError(f"Expecting consecutive components of {w}, not {f}.")
+
+    V = w.ufl_function_space()
+    element, domain = extract_component_element_and_domain(
+        V.ufl_element(), V.ufl_domain(), begin, size
+    )
+    return FunctionSpace(domain, element)
+
+
+def _sobolev_space(f):
+    """Return the Sobolev space of ``f``, which tells the kind of differential form ``f`` is."""
+    components = [f[i] for i in np.ndindex(f.ufl_shape)]
+
+    # 0-forms (H1, H2) and n-forms (L2) are scalar: each component of f is a form of its own
+    spaces = {_smallest_sub_space(c).ufl_element().sobolev_space for c in components}
+    if spaces == {sobolevspace.L2} or spaces <= {sobolevspace.H1, sobolevspace.H2}:
+        return spaces.pop()
+
+    # All other forms are vector-valued: f has to be a whole factor holding forms of one kind.
+    # The last axis is that of the form, so a tensor-valued f holds one form in each row.
+    V = _smallest_sub_space(f)
+    if V.value_size != len(components):
+        raise ValueError(f"Expecting all components of a function in {V}.")
+    if len(spaces) > 1 or V.value_shape[-1:] != (find_geometric_dimension(f),):
+        raise ValueError(f"Expecting differential forms of one kind, not {f}.")
+    return V.ufl_element().sobolev_space
 
 
 def exterior_derivative(f):
@@ -744,42 +910,12 @@ def exterior_derivative(f):
     An integral of this result must use a measure that has a domain,
     such as dx(mesh), or it must be added to other terms before integration.
     """
-    # Extract the element from the input f
-    if isinstance(f, Indexed):
-        expression, indices = f.ufl_operands
-        if len(indices) > 1:
-            raise NotImplementedError
-        index = int(indices[0])
-        element = expression.ufl_element()
-        while index != 0:
-            for e in element.sub_elements:
-                if e.value_size > index:
-                    element = e
-                    break
-                index -= e.value_size
-    elif isinstance(f, ListTensor):
-        f0 = f.ufl_operands[0]
-        f0expr, f0indices = f0.ufl_operands  # FIXME: Assumption on type of f0!!!
-        if len(f0indices) > 1:
-            raise NotImplementedError
-        index = int(f0indices[0])
-        element = f0expr.ufl_element()
-        while index != 0:
-            for e in element.sub_elements:
-                if e.value_size > index:
-                    element = e
-                    break
-                index -= e.value_size
-    else:
-        try:
-            element = f.ufl_element()
-        except Exception:
-            raise ValueError(f"Unable to determine element from {f}")
+    try:
+        space = _sobolev_space(f)
+    except ValueError as e:
+        raise ValueError(f"Unable to determine element from {f}") from e
 
-    domain = extract_unique_domain(f)
-
-    gdim = domain.geometric_dimension
-    space = element.sobolev_space
+    gdim = find_geometric_dimension(f)
 
     if space == sobolevspace.L2:
         return zero(f.ufl_shape)
@@ -796,4 +932,4 @@ def exterior_derivative(f):
     elif space == sobolevspace.HDiv or space == sobolevspace.H1Div:
         return div(f)
     else:
-        raise ValueError(f"Unable to determine exterior_derivative for element '{element!r}'")
+        raise ValueError(f"Unable to determine exterior_derivative for Sobolev space {space}")

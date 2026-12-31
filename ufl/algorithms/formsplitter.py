@@ -9,7 +9,9 @@
 # Modified by Cecile Daversin-Catty, 2018
 # Modified by Jørgen S. Dokken, 2025
 
+from collections.abc import Iterable, Sequence
 from functools import singledispatchmethod
+from typing import Any
 
 import numpy as np
 
@@ -18,12 +20,13 @@ from ufl.argument import Argument
 from ufl.classes import Expr, FixedIndex, Indexed, ListTensor, MultiIndex, Restricted
 from ufl.constantvalue import Zero
 from ufl.corealg.dag_traverser import DAGTraverser
+from ufl.domain import AbstractDomain
 from ufl.form import Form
 from ufl.functionspace import FunctionSpace
 from ufl.tensors import as_vector
 
 
-class FormSplitter(DAGTraverser):
+class FormSplitter(DAGTraverser[Expr]):
     """Form splitter."""
 
     def __init__(self, replace_argument: bool = True):
@@ -36,10 +39,10 @@ class FormSplitter(DAGTraverser):
                 form, where we want to keep the original argument.
         """
         super().__init__()
-        self.idx = [None, None]
+        self.idx: list[int | None] = [None, None]
         self.replace_argument = replace_argument
 
-    def split(self, form, ix, iy=None):
+    def split(self, form: Form, ix: int | None, iy: int | None = None) -> Form:
         """Split form based on the argument part/number."""
         # Remember which block to extract
         self.idx = [ix, iy]
@@ -50,20 +53,20 @@ class FormSplitter(DAGTraverser):
         return map_integrands(self, form)
 
     @singledispatchmethod
-    def process(self, o: Expr):
+    def process(self, o: Expr) -> Expr:
         """Process an expression."""
         return super().process(o)
 
-    @process.register(Expr)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o: Expr, *operands):
+    def _(self, o: Expr, *operands: Expr) -> Expr:
         """Reconstruct an expression if any operand changed."""
         if all(new is old for new, old in zip(operands, o.ufl_operands)):
             return o
         return o._ufl_expr_reconstruct_(*operands)
 
-    @process.register(Argument)
-    def _(self, obj: Argument):
+    @process.register
+    def _(self, obj: Argument) -> Expr:
         """Apply to argument."""
         if obj.part() is not None:
             # Mixed element built from MixedFunctionSpace,
@@ -85,10 +88,16 @@ class FormSplitter(DAGTraverser):
             if len(sub_elements) == 0:
                 return obj
 
+            sub_domains: Iterable[AbstractDomain | None]
+            if dom is None:
+                sub_domains = [None] * len(sub_elements)
+            else:
+                sub_domains = dom.iterable_like(obj.ufl_element())
+
             args: list[Expr] = []
             counter = 0
-            for i, sub_elem in enumerate(sub_elements):
-                Q_i = FunctionSpace(dom, sub_elem)
+            for i, (sub_dom, sub_elem) in enumerate(zip(sub_domains, sub_elements)):
+                Q_i = FunctionSpace(sub_dom, sub_elem)
                 a = Argument(Q_i, obj.number(), part=obj.part())
                 if self.replace_argument:
                     if i == self.idx[obj.number()]:
@@ -112,9 +121,9 @@ class FormSplitter(DAGTraverser):
                     counter += int(np.prod(a.ufl_shape))
             return as_vector(args)
 
-    @process.register(Indexed)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o: Indexed, child: Expr, multiindex: MultiIndex):
+    def _(self, o: Indexed, child: Expr, multiindex: MultiIndex) -> Expr:
         """Extract indexed entry if multindices are fixed.
 
         This avoids tensors like (v_0, 0)[1] to be created.
@@ -133,14 +142,14 @@ class FormSplitter(DAGTraverser):
             return o
         return o._ufl_expr_reconstruct_(child, multiindex)
 
-    @process.register(MultiIndex)
-    def _(self, obj: MultiIndex):
+    @process.register
+    def _(self, obj: MultiIndex) -> MultiIndex:
         """Apply to multi_index."""
         return obj
 
-    @process.register(Restricted)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o: Restricted, op_split: Expr):
+    def _(self, o: Restricted, op_split: Expr) -> Expr:
         """Apply to a restricted function."""
         # If we hit a restriction first apply form splitter to argument, then check for zero
         if isinstance(op_split, Zero):
@@ -150,12 +159,12 @@ class FormSplitter(DAGTraverser):
 
 
 def extract_blocks(
-    form,
+    form: Form,
     i: int | None = None,
     j: int | None = None,
     arity: int | None = None,
     replace_argument: bool = True,
-) -> Form | tuple[Form | None, ...] | tuple[tuple[Form | None, ...], ...]:
+) -> Form | Sequence[Form | None] | Sequence[Sequence[Form | None]] | None:
     """Extract blocks of a form.
 
     If arity is 0, returns the form.
@@ -199,7 +208,7 @@ def extract_blocks(
             # If form has no sub elements, return the form itself.
             if num_sub_elements == 0:
                 return form
-            forms = []
+            forms: list[Any] = []
             for pi in range(num_sub_elements):
                 form_i: list[object | None] = []
                 for pj in range(num_sub_elements):
@@ -209,16 +218,16 @@ def extract_blocks(
                     else:
                         form_i.append(f)
                 forms.append(tuple(form_i))
-            return tuple(forms)  # type: ignore[return-value]
+            return tuple(forms)
         else:
             return fs.split(form, i, j)
 
     # If mixed function space, each argument has sub-elements
     num_parts = max(parts) + 1
-    forms = [None] * num_parts  # type: ignore
+    forms = [None] * num_parts
     if arity == 2:
         for k in range(num_parts):
-            forms[k] = [None] * num_parts  # type: ignore
+            forms[k] = [None] * num_parts
     for pi in range(num_parts):
         if arity > 1:
             for pj in range(num_parts):
@@ -227,7 +236,7 @@ def extract_blocks(
                 if f.empty() or len(f.arguments()) != 2:
                     pass
                 else:
-                    forms[pi][pj] = f  # type: ignore
+                    forms[pi][pj] = f
         else:
             f = fs.split(form, pi)
             # Ignore empty forms and bilinear forms
@@ -244,11 +253,13 @@ def extract_blocks(
                 raise RuntimeError(
                     f"Cannot extract block {i},{j} from form with {num_rows}x{num_cols} blocks."
                 )
-            return forms[i][j]  # type: ignore[return-value]
+            block: Form | None = forms[i][j]
+            return block
         else:
-            return forms[i]  # type: ignore[return-value]
+            row: list[Form | None] = forms[i]
+            return row
     else:
         if arity == 1:
-            return tuple(forms)  # type: ignore[return-value]
+            return tuple(forms)
         else:
-            return tuple(tuple(row) for row in forms)  # type: ignore[return-value]
+            return tuple(tuple(row) for row in forms)

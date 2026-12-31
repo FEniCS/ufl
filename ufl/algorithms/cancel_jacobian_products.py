@@ -57,13 +57,13 @@ from ufl.classes import (
     Product,
 )
 from ufl.constantvalue import ScalarValue, Zero, as_ufl
-from ufl.core.multiindex import FixedIndex, MultiIndex
-from ufl.corealg.dag_traverser import DAGTraverser
+from ufl.core.multiindex import FixedIndex, Index, IndexBase, MultiIndex
+from ufl.corealg.dag_traverser import DAGTraverser, VisitedCacheKey
 from ufl.domain import extract_unique_domain
 from ufl.form import BaseForm
 
 
-def _flatten_product(expr, factors):
+def _flatten_product(expr: Expr, factors: list[Expr]) -> list[Expr]:
     """Flatten nested Products into a list of scalar factors."""
     if isinstance(expr, Product):
         for op in expr.ufl_operands:
@@ -73,7 +73,7 @@ def _flatten_product(expr, factors):
     return factors
 
 
-def _make_product(factors):
+def _make_product(factors: list[Expr]) -> Expr:
     """Rebuild a Product from a list of scalar factors."""
     result = factors[0]
     for f in factors[1:]:
@@ -81,7 +81,7 @@ def _make_product(factors):
     return result
 
 
-class IndexSumSimplifier(DAGTraverser):
+class IndexSumSimplifier(DAGTraverser[Expr | BaseForm]):
     """Base class for simplifying contractions in IndexSum nodes.
 
     Subclasses implement the ``match`` method, which rewrites the
@@ -93,24 +93,24 @@ class IndexSumSimplifier(DAGTraverser):
     def __init__(
         self,
         compress: bool | None = True,
-        visited_cache: dict[tuple, Expr | BaseForm] | None = None,
+        visited_cache: dict[VisitedCacheKey, Expr | BaseForm] | None = None,
         result_cache: dict[Expr | BaseForm, Expr | BaseForm] | None = None,
     ) -> None:
         """Initialise."""
         super().__init__(compress=compress, visited_cache=visited_cache, result_cache=result_cache)
-        self._rules: dict[tuple, IndexReplacer] = {}
+        self._rules: dict[tuple[IndexBase, IndexBase], IndexReplacer] = {}
 
     @singledispatchmethod
     def process(self, o: Expr | BaseForm) -> Expr | BaseForm:
         """Process ``o``."""
         return super().process(o)
 
-    @process.register(Expr)
+    @process.register
     def _(self, o: Expr) -> Expr:
         """Reuse if untouched."""
         return self.reuse_if_untouched(o)
 
-    def _substitute(self, expr, k, a):
+    def _substitute(self, expr: Expr, k: IndexBase, a: IndexBase) -> Expr:
         """Replace the index k with a in expr."""
         rule = self._rules.get((k, a))
         if rule is None:
@@ -119,7 +119,7 @@ class IndexSumSimplifier(DAGTraverser):
         return rule(expr)
 
     @abstractmethod
-    def match(self, with_k, rest, k):
+    def match(self, with_k: list[Expr], rest: list[Expr], k: Index) -> Expr | None:
         """Simplify IndexSum(product(with_k + rest), k), or return None.
 
         Args:
@@ -129,7 +129,7 @@ class IndexSumSimplifier(DAGTraverser):
         """
         pass
 
-    def _cancel(self, factors, k):
+    def _cancel(self, factors: list[Expr], k: Index) -> Expr | None:
         """Simplify IndexSum(product(factors), k), or return None.
 
         Only rewrites when a contraction over k cancels out; the
@@ -164,16 +164,16 @@ class IndexSumSimplifier(DAGTraverser):
                         return _make_product(rest + [self._index_sum(inner, j)])
         return None
 
-    def _index_sum(self, summand, k):
+    def _index_sum(self, summand: Expr, k: Index) -> Expr:
         """Construct IndexSum(summand, k), applying cancellations."""
         result = self._cancel(_flatten_product(summand, []), k)
         if result is not None:
             return result
         return IndexSum(summand, MultiIndex((k,)))
 
-    @process.register(IndexSum)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o: Expr, summand: Expr, multiindex: MultiIndex) -> Expr:
+    def _(self, o: IndexSum, summand: Expr, multiindex: MultiIndex) -> Expr:
         """Simplify IndexSum."""
         (k,) = multiindex
         result = self._cancel(_flatten_product(summand, []), k)
@@ -198,9 +198,8 @@ def _delta_cancellation(f1, f2, k):
         if not (isinstance(A, JacobianInverse) and isinstance(B, Jacobian)):
             continue
         domain = extract_unique_domain(A)
-        if domain != extract_unique_domain(B):
+        if domain is None or domain != extract_unique_domain(B):
             continue
-        ia, ib = tuple(ia), tuple(ib)
         if ia[1] == k and ib[0] == k and ia[0] != k and ib[1] != k:
             # sum_k K[a, k] * J[k, b] = Identity[a, b]
             # This holds for pseudo-inverses on immersed manifolds, as
@@ -264,9 +263,9 @@ class IdentityEliminator(IndexSumSimplifier):
         """Process ``o``."""
         return super().process(o)
 
-    @process.register(Indexed)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o: Expr, A: Expr, ii: MultiIndex) -> Expr:
+    def _(self, o: Indexed, A: Expr, ii: MultiIndex) -> Expr:
         """Fold Identity entries at fixed indices into scalar constants."""
         if isinstance(A, Identity):
             a, b = tuple(ii)
@@ -316,7 +315,7 @@ def _make_power(base, exponent):
         return Power(base, as_ufl(exponent))
 
 
-class ReciprocalCanceller(DAGTraverser):
+class ReciprocalCanceller(DAGTraverser[Expr]):
     """Cancel reciprocal factors within products."""
 
     @singledispatchmethod
@@ -324,14 +323,14 @@ class ReciprocalCanceller(DAGTraverser):
         """Process ``o``."""
         return super().process(o)
 
-    @process.register(Expr)
+    @process.register
     def _(self, o: Expr) -> Expr:
         """Reuse if untouched."""
         return self.reuse_if_untouched(o)
 
-    @process.register(Product)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o: Expr, a: Expr, b: Expr) -> Expr:
+    def _(self, o: Product, a: Expr, b: Expr) -> Expr:
         """Cancel bases that appear with exponents of opposite signs."""
         factors = _flatten_product(b, _flatten_product(a, []))
 

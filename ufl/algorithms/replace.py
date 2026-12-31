@@ -9,7 +9,9 @@
 # Modified by Anders Logg, 2009-2010
 
 from collections import OrderedDict
+from collections.abc import Mapping
 from functools import singledispatchmethod
+from typing import Any, overload
 
 import ufl.classes
 from ufl.algorithms.analysis import extract_type, has_exact_type
@@ -20,13 +22,13 @@ from ufl.constantvalue import Zero, as_ufl
 from ufl.core.base_form_operator import _split_dual_slot_arguments
 from ufl.core.expr import Expr
 from ufl.corealg.dag_traverser import DAGTraverser
-from ufl.form import ZeroBaseForm
+from ufl.form import Form, ZeroBaseForm
 
 
-class Replacer(DAGTraverser):
+class Replacer(DAGTraverser[Expr | BaseForm]):
     """Replacer."""
 
-    def __init__(self, mapping):
+    def __init__(self, mapping: Mapping[Any, Expr | BaseForm]) -> None:
         """Initialize."""
         # Preserve the identity of mapped objects; compression may substitute
         # an equal but different expression.
@@ -47,14 +49,19 @@ class Replacer(DAGTraverser):
             )
 
     @singledispatchmethod
-    def process(self, o: ufl.classes.Expr | ufl.classes.BaseForm):
+    def process(
+        self, o: ufl.classes.Expr | ufl.classes.BaseForm
+    ) -> ufl.classes.Expr | ufl.classes.BaseForm:
         """Process ``o``."""
         return super().process(o)
 
-    @process.register(ufl.classes.Expr)
-    @process.register(ufl.classes.BaseForm)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, *args):
+    def _(
+        self,
+        o: ufl.classes.Expr | ufl.classes.BaseForm,
+        *args: ufl.classes.Expr | ufl.classes.BaseForm,
+    ) -> ufl.classes.Expr | ufl.classes.BaseForm:
         """Replace a ufl_type."""
         try:
             return self.mapping[o]
@@ -63,9 +70,11 @@ class Replacer(DAGTraverser):
                 return o
             return o._ufl_expr_reconstruct_(*args)
 
-    @process.register(ufl.classes.Sum)
+    @process.register
     @DAGTraverser.postorder
-    def _(self, o, *args):
+    def _(
+        self, o: ufl.classes.Sum, *args: ufl.classes.Expr | ufl.classes.BaseForm
+    ) -> ufl.classes.Expr | ufl.classes.BaseForm:
         """Replace the terms of a sum, which add as forms if they become forms."""
         if o in self.mapping:
             return self.mapping[o]
@@ -74,8 +83,8 @@ class Replacer(DAGTraverser):
         left, right = args
         return left + right
 
-    @process.register(ufl.classes.BaseFormOperator)
-    def _(self, o):
+    @process.register
+    def _(self, o: ufl.classes.BaseFormOperator) -> ufl.classes.Expr | ufl.classes.BaseForm:
         """Replace a base form operator.
 
         The Coargument of an operator in an operand or a primal slot of ``o`` pairs
@@ -111,13 +120,13 @@ class Replacer(DAGTraverser):
         arguments = OrderedDict.fromkeys((*dual_arguments, *slot_arguments))
         return ZeroBaseForm(tuple(sorted(arguments, key=lambda a: a.number())))
 
-    @process.register(ufl.classes.CoefficientDerivative)
-    def _(self, o):
+    @process.register
+    def _(self, o: ufl.classes.CoefficientDerivative) -> ufl.classes.Expr | ufl.classes.BaseForm:
         """Replace a coefficient derivative."""
         raise ValueError("Derivatives should be applied before executing replace.")
 
-    @process.register(ufl.classes.BaseFormDerivative)
-    def _(self, o):
+    @process.register
+    def _(self, o: ufl.classes.BaseFormDerivative) -> ufl.classes.Expr | ufl.classes.BaseForm:
         """Replace a base form derivative.
 
         The replacement acts on the result of the derivative. If it acted on the
@@ -132,7 +141,21 @@ class Replacer(DAGTraverser):
         return replace(expand_coefficient_derivatives(o), self.mapping)
 
 
-def replace(e, mapping):
+@overload
+def replace(e: Form, mapping: Mapping[Any, Expr | BaseForm | complex]) -> Form: ...
+
+
+@overload
+def replace(e: Expr, mapping: Mapping[Any, Expr | BaseForm | complex]) -> Expr: ...
+
+
+@overload
+def replace(e: BaseForm, mapping: Mapping[Any, Expr | BaseForm | complex]) -> BaseForm | Expr: ...
+
+
+def replace(
+    e: Expr | BaseForm, mapping: Mapping[Any, Expr | BaseForm | complex]
+) -> Expr | BaseForm:
     """Replace subexpressions in expression.
 
     Params:

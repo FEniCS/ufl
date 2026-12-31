@@ -8,18 +8,20 @@ This module contains classes and functions to remove component tensors.
 #
 # SPDX-License-Identifier:    LGPL-3.0-or-later
 
+from collections.abc import Mapping
 from functools import singledispatchmethod
 
 from ufl.algorithms.map_integrands import map_integrands
 from ufl.classes import ComponentTensor, Expr, Index, Indexed, MultiIndex, Zero
+from ufl.core.multiindex import IndexBase
 from ufl.corealg.dag_traverser import DAGTraverser
 from ufl.index_combination_utils import unique_sorted_indices
 
 
-class IndexReplacer(DAGTraverser):
+class IndexReplacer(DAGTraverser[Expr]):
     """Replace Indices."""
 
-    def __init__(self, fimap: dict):
+    def __init__(self, fimap: Mapping[IndexBase, IndexBase]):
         """Initialise.
 
         Args:
@@ -34,7 +36,7 @@ class IndexReplacer(DAGTraverser):
         """Process an expression node."""
         return super().process(o)
 
-    @process.register(Expr)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: Expr, *ops: Expr) -> Expr:
         """Reuse an expression if none of its operands changed."""
@@ -42,7 +44,7 @@ class IndexReplacer(DAGTraverser):
             return o
         return o._ufl_expr_reconstruct_(*ops)
 
-    @process.register(Zero)
+    @process.register
     def _(self, o: Zero) -> Zero:
         """Handle Zero."""
         indices = tuple(map(Index, o.ufl_free_indices))
@@ -69,7 +71,7 @@ class IndexReplacer(DAGTraverser):
             index_dimensions=index_dimensions,
         )
 
-    @process.register(MultiIndex)
+    @process.register
     def _(self, o: MultiIndex) -> MultiIndex:
         """Handle MultiIndex."""
         if not any(i in self.fimap for i in o):
@@ -80,20 +82,20 @@ class IndexReplacer(DAGTraverser):
         return MultiIndex(indices)
 
 
-class IndexRemover(DAGTraverser):
+class IndexRemover(DAGTraverser[Expr]):
     """Remove Indexed."""
 
     def __init__(self):
         """Initialise."""
         super().__init__()
-        self.rules = {}
+        self.rules: dict[tuple[MultiIndex, MultiIndex], IndexReplacer] = {}
 
     @singledispatchmethod
     def process(self, o: Expr) -> Expr:
         """Process an expression node."""
         return super().process(o)
 
-    @process.register(Expr)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: Expr, *ops: Expr) -> Expr:
         """Reuse an expression if none of its operands changed."""
@@ -101,13 +103,14 @@ class IndexRemover(DAGTraverser):
             return o
         return o._ufl_expr_reconstruct_(*ops)
 
-    @process.register(Indexed)
+    @process.register
     @DAGTraverser.postorder
     def _(self, o: Indexed, o1: Expr, i1: MultiIndex) -> Expr:
         """Simplify Indexed."""
         if isinstance(o1, ComponentTensor):
             # Simplify Indexed ComponentTensor
             o2, i2 = o1.ufl_operands
+            assert isinstance(i2, MultiIndex)
             # Replace outer indices
             rkey = (i2, i1)
             rule = self.rules.get(rkey)

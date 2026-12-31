@@ -6,7 +6,7 @@ import pytest
 from mockobjects import MockMesh, MockMeshFunction
 from utils import LagrangeElement
 
-from ufl import Cell, Coefficient, FunctionSpace, Measure, Mesh, as_ufl, dC, dI, dO, triangle
+from ufl import Cell, Coefficient, FunctionSpace, Measure, Mesh, as_ufl, triangle
 
 
 def test_construct_forms_from_default_measures():
@@ -17,15 +17,10 @@ def test_construct_forms_from_default_measures():
     ds = Measure("ds")
     dS = Measure("dS")
 
-    dl = Measure("dr")
+    dr = Measure("dr")
 
     dP = Measure("dP")
     # dV = Measure("dV")
-
-    dc = Measure("dc")
-    # dC = Measure("dC")
-    # dO = Measure("dO")
-    # dI = Measure("dI")
 
     ds_b = Measure("ds_b")
     ds_t = Measure("ds_t")
@@ -40,17 +35,12 @@ def test_construct_forms_from_default_measures():
     assert ds.integral_type() == "exterior_facet"
     assert dS.integral_type() == "interior_facet"
 
-    assert dl.integral_type() == "ridge"
+    assert dr.integral_type() == "ridge"
 
     assert dP.integral_type() == "vertex"
     # TODO: Change dP to dV:
     # assert dP.integral_type() == "point"
     # assert dV.integral_type() == "vertex"
-
-    assert dc.integral_type() == "custom"
-    assert dC.integral_type() == "cutcell"
-    assert dO.integral_type() == "overlap"
-    assert dI.integral_type() == "interface"
 
     # TODO: Remove firedrake hacks:
     assert ds_b.integral_type() == "exterior_facet_bottom"

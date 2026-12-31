@@ -40,16 +40,19 @@ from ufl.indexed import Indexed
 from ufl.tensors import ComponentTensor, ListTensor
 
 
-def xtest_zero_times_argument(self):
-    # FIXME: Allow zero forms
+@pytest.mark.xfail(
+    reason="0 * v collapses to Zero, so the form loses its arguments (see ZeroBaseForm)",
+    strict=True,
+)
+def test_zero_times_argument(self):
     element = LagrangeElement(triangle, 1)
     domain = Mesh(LagrangeElement(triangle, 1, (2,)))
     space = FunctionSpace(domain, element)
     v = TestFunction(space)
     u = TrialFunction(space)
-    L = 0 * v * dx
-    a = 0 * (u * v) * dx
-    b = (0 * u) * v * dx
+    L = 0 * v * dx(domain)
+    a = 0 * (u * v) * dx(domain)
+    b = (0 * u) * v * dx(domain)
     assert len(compute_form_data(L).arguments) == 1
     assert len(compute_form_data(a).arguments) == 2
     assert len(compute_form_data(b).arguments) == 2
