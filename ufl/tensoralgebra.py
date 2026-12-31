@@ -479,8 +479,6 @@ class Cofactor(CompoundTensorOperator):
             raise ValueError(f"Cannot take cofactor of rectangular matrix with dimensions {sh}.")
         if A.ufl_free_indices:
             raise ValueError("Not expecting free indices in Cofactor.")
-        if isinstance(A, Zero):
-            raise ValueError("Cannot take cofactor of zero matrix.")
 
     @property
     def ufl_shape(self):
