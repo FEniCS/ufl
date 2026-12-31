@@ -963,8 +963,8 @@ class GradRuleset(GenericDerivativeRuleset):
         Represent grad(grad(f)) as Grad(Grad(f)).
         """
         # Check that o is a "differential terminal"
-        if not isinstance(o.ufl_operands[0], Grad | Terminal):
-            raise ValueError("Expecting only grads applied to a terminal.")
+        if not isinstance(o.ufl_operands[0], Grad | Terminal | BaseFormOperator):
+            raise ValueError("Expecting only grads applied to a terminal or a base form operator.")
         return Grad(o)
 
     def _grad(self, o):
@@ -1386,6 +1386,8 @@ class GateauxDerivativeRuleset(GenericDerivativeRuleset):
         # where df/dw is nonzero
         cd = coefficient_derivatives.ufl_operands
         self._cd = {cd[2 * i]: cd[2 * i + 1] for i in range(len(cd) // 2)}
+        # Rules to expand a direction such as 2*v and its gradients
+        self._direction_rules = DerivativeRuleDispatcher()
 
     # Work around singledispatchmethod inheritance issue;
     # see https://bugs.python.org/issue36457.
@@ -1541,10 +1543,8 @@ class GateauxDerivativeRuleset(GenericDerivativeRuleset):
             raise ValueError(f"Expecting gradient of a FormArgument, not {ufl_err_str(o)}.")
 
         def apply_grads(f: Expr) -> Expr:
-            # Expand gradients of directions such as 2*v or v+v.
-            grad_ruleset = GradRuleset(g.ufl_shape[-1])
             for i in range(ngrads):
-                f = cast(Expr, grad_ruleset(f))
+                f = Grad(f)
             return f
 
         if isinstance(o, BaseFormOperator) and o not in self._w:
@@ -1559,8 +1559,16 @@ class GateauxDerivativeRuleset(GenericDerivativeRuleset):
         # easy
         for w, v in zip(self._w, self._v):
             if o == w:
-                # Case: d/dt [w + t v]
-                return apply_grads(v)
+                if isinstance(v, FormArgument):
+                    # Case: d/dt [w + t v]
+                    return apply_grads(v)
+                # The loop below does not expand a direction, so use it only for
+                # arguments, their components and list tensors of these
+                vs = [c for _, c in unwrap_list_tensor(v)] if isinstance(v, ListTensor) else [v]
+                vs = [c.ufl_operands[0] if isinstance(c, Indexed) else c for c in vs]
+                if not all(isinstance(c, FormArgument | Zero) for c in vs):
+                    # Case: d/dt [w + t f(v)], where f(v) is an expression such as 2*v
+                    return self._direction_rules(apply_grads(v))
 
         # If o is not among coefficient derivatives, return do/dw=0
         gprimesum = Zero(g.ufl_shape)
