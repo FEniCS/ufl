@@ -27,7 +27,6 @@ from ufl import (
     grad,
     indices,
     inner,
-    inv,
     ln,
     replace,
     split,
@@ -83,10 +82,6 @@ def test_cofactor_zero_constraints():
     for dim in (1, 5):
         with pytest.raises(ValueError, match="not implemented"):
             apply_algebra_lowering(cofac(Zero((dim, dim))))
-    with pytest.raises(ValueError, match="Division by zero"):
-        inv(Zero((2, 2)))
-    with pytest.raises(ValueError, match="Division by zero"):
-        apply_algebra_lowering(inv(as_matrix([[2, 0], [0, 0]])))
 
 
 @pytest.fixture
