@@ -167,3 +167,12 @@ def test_topological_sorting_preserves_edges_and_order():
 def test_topological_sorting_with_cycle():
     edges = {0: [1], 1: [2], 2: [1], 3: []}
     assert topological_sorting(list(edges), edges) == [0, 3]
+
+
+def test_topological_sorting_with_duplicate_nodes():
+    edges = {0: [2], 1: [2], 2: []}
+    original = {node: targets.copy() for node, targets in edges.items()}
+
+    assert topological_sorting([0, 0, 1, 2], edges) == [0, 0, 1, 2]
+    assert edges == original
+    assert topological_sorting([0, 0, 1], {0: [1], 1: []}) == [0, 1, 0]

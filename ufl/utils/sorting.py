@@ -40,7 +40,8 @@ def topological_sorting(nodes: Sequence[_T], edges: Mapping[_T, Sequence[_T]]) -
     while ready:
         i = ready.popleft()
         result.append(keys[i])
-        for j in targets[i]:
+        ts, targets[i] = targets[i], []
+        for j in ts:
             incoming[j] -= 1
             if not incoming[j]:
                 # A node that has just become free comes before the waiting ones. Knuth's
