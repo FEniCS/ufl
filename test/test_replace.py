@@ -14,8 +14,10 @@ from ufl import (
     TestFunction,
     TestFunctions,
     TrialFunction,
+    as_matrix,
     as_tensor,
     as_vector,
+    cofac,
     derivative,
     det,
     diff,
@@ -35,6 +37,7 @@ from ufl import (
 )
 from ufl.algorithms import expand_derivatives
 from ufl.algorithms.analysis import has_exact_type
+from ufl.algorithms.apply_algebra_lowering import apply_algebra_lowering
 from ufl.constantvalue import Zero
 from ufl.core.external_operator import ExternalOperator
 from ufl.core.interpolate import Interpolate
@@ -45,6 +48,40 @@ from ufl.form import Form, FormSum, ZeroBaseForm
 
 def _contains(expr, obj):
     return any(e is obj for e in unique_pre_traversal(expr))
+
+
+@pytest.mark.parametrize("dim", [2, 3, 4])
+def test_replace_cofactor_with_zero_matrix(dim):
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    A = Coefficient(FunctionSpace(domain, LagrangeElement(triangle, 1, (dim, dim))))
+
+    result = replace(cofac(A), {A: Zero((dim, dim))})
+    assert result.ufl_shape == (dim, dim)
+    assert result.ufl_free_indices == ()
+    lowered = apply_algebra_lowering(result)
+    assert all(float(lowered[i, j]) == 0 for i in range(dim) for j in range(dim))
+
+
+@pytest.mark.parametrize(
+    ("matrix", "expected"),
+    [([[2, 0], [0, 0]], [[0, 0], [0, 2]]), ([[1, 2], [3, 4]], [[4, -3], [-2, 1]])],
+)
+def test_replace_cofactor_with_matrix(matrix, expected):
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    A = Coefficient(FunctionSpace(domain, LagrangeElement(triangle, 1, (2, 2))))
+    result = apply_algebra_lowering(replace(cofac(A), {A: as_matrix(matrix)}))
+    assert [[float(result[i, j]) for j in range(2)] for i in range(2)] == expected
+
+
+def test_cofactor_zero_constraints():
+    for shape in [(2,), (2, 3)]:
+        with pytest.raises(ValueError):
+            cofac(Zero(shape))
+    with pytest.raises(ValueError, match="free indices"):
+        cofac(Zero((2, 2), (0,), (2,)))
+    for dim in (1, 5):
+        with pytest.raises(ValueError, match="not implemented"):
+            apply_algebra_lowering(cofac(Zero((dim, dim))))
 
 
 @pytest.fixture
