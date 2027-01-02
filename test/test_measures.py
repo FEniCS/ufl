@@ -218,3 +218,9 @@ def test_list_subdomain_ids_are_copied():
 def test_invalid_list_subdomain_ids(ids):
     with pytest.raises(ValueError, match="Invalid subdomain_id"):
         Measure("dx", subdomain_id=ids)
+
+
+def test_measure_product_is_flattened():
+    dx, ds, dS = Measure("dx"), Measure("ds"), Measure("dS")
+    product = (dx * ds) * dS
+    assert product.sub_measures() == (dx, ds, dS)

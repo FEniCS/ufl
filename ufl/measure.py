@@ -566,8 +566,7 @@ class MeasureProduct:
         list (dm1,dm2,dm3) in a single MeasureProduct.
         """
         if isinstance(other, Measure):
-            measures = self.sub_measures() + [other]
-            return MeasureProduct(*measures)
+            return MeasureProduct(*self.sub_measures(), other)
         else:
             return NotImplemented
 
