@@ -128,7 +128,7 @@ from ufl.operators import (
 )
 from ufl.pullback import CustomPullback, PhysicalPullback
 from ufl.restriction import Restricted
-from ufl.tensors import as_scalar, as_scalars, as_tensor, unit_indexed_tensor, unwrap_list_tensor
+from ufl.tensors import as_scalar, as_scalars, as_tensor, unit_indexed_tensor
 
 # TODO: Add more rulesets?
 # - DivRuleset
@@ -963,8 +963,8 @@ class GradRuleset(GenericDerivativeRuleset):
         Represent grad(grad(f)) as Grad(Grad(f)).
         """
         # Check that o is a "differential terminal"
-        if not isinstance(o.ufl_operands[0], Grad | Terminal):
-            raise ValueError("Expecting only grads applied to a terminal.")
+        if not isinstance(o.ufl_operands[0], Grad | Terminal | BaseFormOperator):
+            raise ValueError("Expecting only grads applied to a terminal or a base form operator.")
         return Grad(o)
 
     def _grad(self, o):
@@ -1553,12 +1553,14 @@ class GateauxDerivativeRuleset(GenericDerivativeRuleset):
                 do = grad_ruleset(do)
             return do
 
-        # Find o among all w without any indexing, which makes this
-        # easy
+        # d/dt grad(w + t v) = grad(v), with the gradients pushed into v
         for w, v in zip(self._w, self._v):
-            if o == w and isinstance(v, FormArgument):
-                # Case: d/dt [w + t v]
-                return apply_grads(v)
+            if o == w:
+                grad_ruleset = GradRuleset(g.ufl_shape[-1])
+                dv = v
+                for _ in range(ngrads):
+                    dv = cast(Expr, grad_ruleset(dv))
+                return dv
 
         # If o is not among coefficient derivatives, return do/dw=0
         gprimesum = Zero(g.ufl_shape)
@@ -1601,37 +1603,9 @@ class GateauxDerivativeRuleset(GenericDerivativeRuleset):
             wval: Expr
             # -- Analyse differentiation variable coefficient -- #
 
-            # Can differentiate a Form wrt a BaseFormOperator.
-            # A Cofunction is never the operand of a gradient, so the
-            # `w == o` check below skips it.
+            # The loop above returns if w == o
             if isinstance(w, FormArgument | BaseFormOperator | Cofunction):
-                if not w == o:
-                    continue
-                wshape = w.ufl_shape
-
-                if isinstance(v, FormArgument):
-                    # Case: d/dt [w + t v]
-                    return apply_grads(v)
-
-                elif isinstance(v, ListTensor):
-                    # Case: d/dt [w + t <...,v,...>]
-                    for wcomp, vsub in unwrap_list_tensor(v):
-                        if not isinstance(vsub, Zero):
-                            vval, vcomp = analyse_variation_argument(vsub)
-                            gprimesum = gprimesum + compute_gprimeterm(
-                                ngrads, vval, vcomp, wshape, wcomp
-                            )
-                elif isinstance(v, Zero):
-                    pass
-
-                else:
-                    if wshape != ():
-                        raise ValueError("Expecting scalar coefficient in this branch.")
-                    # Case: d/dt [w + t v[...]]
-                    wval, wcomp = w, ()
-
-                    vval, vcomp = analyse_variation_argument(v)
-                    gprimesum = gprimesum + compute_gprimeterm(ngrads, vval, vcomp, wshape, wcomp)
+                continue
 
             elif isinstance(
                 w, Indexed
@@ -2088,6 +2062,8 @@ class DerivativeRuleDispatcher(DAGTraverser[Expr | BaseForm]):
     def _(self, o: CoefficientDerivative, f: Expr | BaseForm) -> Expr | BaseForm:
         """Apply to a coefficient_derivative."""
         _, w, v, cd = o.ufl_operands
+        # Expand derivatives in the direction, such as grad(c*v)[0]
+        v = cast(Expr, self(v))
         key = (GateauxDerivativeRuleset, w, v, cd)
         dag_traverser = self._dag_traverser_cache.setdefault(
             key,
