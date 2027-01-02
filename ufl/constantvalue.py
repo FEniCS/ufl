@@ -109,10 +109,12 @@ class Zero(ConstantValue):
             self.ufl_free_indices = ()
             self.ufl_index_dimensions = ()
         elif all(isinstance(i, Index) for i in free_indices):  # Handle old input format
-            if not isinstance(index_dimensions, dict) and all(
+            if not isinstance(index_dimensions, dict) or not all(
                 isinstance(i, Index) for i in index_dimensions.keys()
             ):
-                raise ValueError(f"Expecting tuple of index dimensions, not {index_dimensions}")
+                raise ValueError(
+                    f"Expecting dict of index dimensions keyed by Index, not {index_dimensions}"
+                )
             self.ufl_free_indices = tuple(sorted(i.count() for i in free_indices))
             self.ufl_index_dimensions = tuple(
                 d for i, d in sorted(index_dimensions.items(), key=lambda x: x[0].count())
@@ -120,7 +122,7 @@ class Zero(ConstantValue):
         else:  # Handle new input format
             if not all(isinstance(i, int) for i in free_indices):
                 raise ValueError(f"Expecting tuple of integer free index ids, not {free_indices}")
-            if not isinstance(index_dimensions, tuple) and all(
+            if not isinstance(index_dimensions, tuple) or not all(
                 isinstance(i, int) for i in index_dimensions
             ):
                 raise ValueError(
