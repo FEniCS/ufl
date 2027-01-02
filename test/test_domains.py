@@ -17,6 +17,7 @@ from ufl import (
     FunctionSpace,
     Matrix,
     Mesh,
+    MeshView,
     TestFunction,
     TrialFunction,
     action,
@@ -554,3 +555,12 @@ def test_abstract_domain_queries_not_implemented():
 def test_function_space_rejects_abstract_domain():
     with pytest.raises(ValueError, match="Expected non-abstract domain"):
         FunctionSpace(AbstractDomain(2, 2), LagrangeElement(triangle, 1))
+
+
+def test_mesh_view():
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    view = MeshView(domain, 2)
+    assert view.ufl_mesh() is domain
+    assert view.ufl_cell() == triangle
+    assert view.geometric_dimension == 2
+    assert view.topological_dimension == 2
