@@ -83,7 +83,7 @@ def merge_unique_indices(afi, afid, bfi, bfid):
 def remove_indices(fi, fid, rfi):
     """Remove indices."""
     if not rfi:
-        return fi, fid
+        return fi, fid, ()
 
     rfip = sorted((r, p) for p, r in enumerate(rfi))
 
