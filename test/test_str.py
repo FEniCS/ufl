@@ -4,6 +4,7 @@ from ufl import (
     CellDiameter,
     CellVolume,
     Circumradius,
+    Coefficient,
     FacetArea,
     FacetNormal,
     FunctionSpace,
@@ -15,11 +16,15 @@ from ufl import (
     as_matrix,
     as_ufl,
     as_vector,
+    dP,
+    ds,
+    dx,
     quadrilateral,
     tetrahedron,
     triangle,
 )
-from ufl.formatting.ufl2unicode import ufl2unicode
+from ufl.algorithms import compute_form_data
+from ufl.formatting.ufl2unicode import form2unicode, measure_font, ufl2unicode
 from ufl.pullback import identity_pullback
 from ufl.sobolevspace import H1
 
@@ -158,3 +163,30 @@ def test_str_element():
     elem = FiniteElement("Q", quadrilateral, 1, (), identity_pullback, H1)
     assert repr(elem) == 'utils.FiniteElement("Q", quadrilateral, 1, (), IdentityPullback(), H1)'
     assert str(elem) == "<Q1 on a quadrilateral>"
+
+
+def test_unicode_integral_symbols():
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    space = FunctionSpace(domain, LagrangeElement(triangle, 1))
+    v = TestFunction(space)
+    w = Coefficient(space)
+    integrand = ufl2unicode(v * w)
+
+    assert ufl2unicode(v * w * dx(1)) == f"∬₁ {integrand} {measure_font('dx')}"
+    assert ufl2unicode(v * w * ds((1, 2))) == f"∫₁,₂ {integrand} {measure_font('ds')}"
+    # An integral over vertices has dimension zero
+    assert ufl2unicode(v * w * dP(3)) == f"∫₃ {integrand} {measure_font('dP')}"
+
+
+def test_unicode_single_subdomain_id():
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    space = FunctionSpace(domain, LagrangeElement(triangle, 1))
+    v = TestFunction(space)
+    w = Coefficient(space)
+    integrand = ufl2unicode(v * w)
+
+    # A form that is not preprocessed has a single subdomain id for an integral
+    form = v * w * dx(1) + v * w * ds
+    assert form2unicode(form, compute_form_data(form)) == (
+        f"∬₁ {integrand} {measure_font('dx')}\n  + ∫ {integrand} {measure_font('ds')}"
+    )
