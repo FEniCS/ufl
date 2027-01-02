@@ -28,7 +28,7 @@ from ufl.algorithms import (
     formsplitter,
     replace,  # noqa: F401
 )
-from ufl.argument import Argument
+from ufl.argument import Argument, BaseArgument
 from ufl.cell import AbstractCell
 from ufl.checks import is_true_ufl_scalar
 from ufl.coefficient import Coefficient, Cofunction
@@ -144,7 +144,15 @@ def extract_blocks(
     return formsplitter.extract_blocks(form, i, j, replace_argument=replace_argument)
 
 
-def lhs(form):
+@overload
+def lhs(form: Form) -> Form: ...
+
+
+@overload
+def lhs(form: BaseForm) -> Expr | BaseForm: ...
+
+
+def lhs(form: Expr | BaseForm) -> Expr | BaseForm:
     """Get the left hand side.
 
     Given a combined bilinear and linear form,
@@ -156,10 +164,21 @@ def lhs(form):
     """
     form = as_form(form)
     form = expand_derivatives(form)
-    return compute_form_lhs(form)
+    # compute_form_lhs is declared for a Form. Another BaseForm, such as a ZeroBaseForm, is
+    # passed on as it is. For a mixed function space without blocks the result is the
+    # int 0. Both are left for the maintainers to decide.
+    return compute_form_lhs(form)  # type: ignore[arg-type, return-value]
 
 
-def rhs(form):
+@overload
+def rhs(form: Form) -> Form: ...
+
+
+@overload
+def rhs(form: BaseForm) -> Expr | BaseForm: ...
+
+
+def rhs(form: Expr | BaseForm) -> Expr | BaseForm:
     """Get the right hand side.
 
     Given a combined bilinear and linear form,
@@ -171,10 +190,20 @@ def rhs(form):
     """
     form = as_form(form)
     form = expand_derivatives(form)
-    return compute_form_rhs(form)
+    # As in lhs: a BaseForm that is not a Form is passed on as it is, and for a mixed
+    # function space without blocks the result is the int 0.
+    return compute_form_rhs(form)  # type: ignore[arg-type, return-value]
 
 
-def system(form):
+@overload
+def system(form: Form) -> tuple[Form, Form]: ...
+
+
+@overload
+def system(form: BaseForm) -> tuple[Expr | BaseForm, Expr | BaseForm]: ...
+
+
+def system(form: BaseForm) -> tuple[Expr | BaseForm, Expr | BaseForm]:
     """Split a form into the left hand side and right hand side.
 
     See ``lhs`` and ``rhs``.
@@ -182,14 +211,46 @@ def system(form):
     return lhs(form), rhs(form)
 
 
-def functional(form):  # TODO: Does this make sense for anything other than testing?
+@overload
+def functional(form: Form) -> Form: ...
+
+
+@overload
+def functional(form: BaseForm) -> Expr | BaseForm: ...
+
+
+def functional(
+    form: Expr | BaseForm,
+) -> Expr | BaseForm:  # TODO: Does this make sense for anything other than testing?
     """Extract the functional part of form."""
     form = as_form(form)
-    form = expand_derivatives(form)
-    return compute_form_functional(form)
+    expanded = expand_derivatives(form)
+    # Only a BaseForm has arguments to split by. Checked for the type checker.
+    assert isinstance(expanded, BaseForm)
+    return compute_form_functional(expanded)
 
 
-def action(form, coefficient=None, derivatives_expanded=None):
+@overload
+def action(
+    form: Form,
+    coefficient: Expr | Sequence[Expr] | None = None,
+    derivatives_expanded: bool | None = None,
+) -> Form: ...
+
+
+@overload
+def action(
+    form: Expr | BaseForm,
+    coefficient: Expr | BaseForm,
+    derivatives_expanded: bool | None = None,
+) -> Expr | BaseForm: ...
+
+
+def action(
+    form: Expr | BaseForm,
+    coefficient: Expr | BaseForm | Sequence[Expr] | None = None,
+    derivatives_expanded: bool | None = None,
+) -> Expr | BaseForm:
     """Get the action.
 
     Given a bilinear form, return a linear form
@@ -217,21 +278,59 @@ def action(form, coefficient=None, derivatives_expanded=None):
             form = expand_derivatives(form)
         if isinstance(form, Form):
             return compute_form_action(form, coefficient)
-    return Action(form, coefficient)
+    # Only a Form can do without a coefficient or take one for each part of a mixed space.
+    # An Action raises a TypeError for these.
+    return Action(form, coefficient)  # type: ignore[arg-type]
 
 
-def energy_norm(form, coefficient=None):
+@overload
+def energy_norm(form: Form, coefficient: Coefficient | None = None) -> Form: ...
+
+
+@overload
+def energy_norm(form: BaseForm, coefficient: Coefficient | None = None) -> Expr | BaseForm: ...
+
+
+def energy_norm(form: Expr | BaseForm, coefficient: Coefficient | None = None) -> Expr | BaseForm:
     """Get the energy norm.
 
     Given a bilinear form *a* and a coefficient *f*,
     return the functional :math:`a(f,f)`.
     """
     form = as_form(form)
-    form = expand_derivatives(form)
-    return compute_energy_norm(form, coefficient)
+    expanded = expand_derivatives(form)
+    # Only a BaseForm has arguments to replace. Checked for the type checker.
+    assert isinstance(expanded, BaseForm)
+    return compute_energy_norm(expanded, coefficient)
 
 
-def adjoint(form, reordered_arguments=None, derivatives_expanded=None):
+@overload
+def adjoint(
+    form: Form,
+    reordered_arguments: tuple[Argument, Argument]
+    | tuple[tuple[Argument, Argument], ...]
+    | None = None,
+    derivatives_expanded: bool | None = None,
+) -> Form: ...
+
+
+@overload
+def adjoint(
+    form: BaseForm,
+    reordered_arguments: tuple[Argument, Argument]
+    | tuple[tuple[Argument, Argument], ...]
+    | None = None,
+    derivatives_expanded: bool | None = None,
+) -> BaseForm: ...
+
+
+def adjoint(
+    form: Expr | BaseForm,
+    reordered_arguments: tuple[Argument, Argument]
+    | tuple[tuple[Argument, Argument], ...]
+    | None = None,
+    derivatives_expanded: bool | None = None,
+) -> BaseForm:
     """Get the adjoint.
 
     Given a combined bilinear form, compute the adjoint form by
@@ -259,10 +358,11 @@ def adjoint(form, reordered_arguments=None, derivatives_expanded=None):
             form = expand_derivatives(form)
         if isinstance(form, Form):
             return compute_form_adjoint(form, reordered_arguments)
-    return Adjoint(form)
+    # A base form is expected to stay one when its derivatives are expanded.
+    return Adjoint(form)  # type: ignore[arg-type]
 
 
-def zero_lists(shape):
+def zero_lists(shape: tuple[int, ...]) -> list[Any]:
     """Createa list of zeros of the given shape."""
     if len(shape) == 0:
         raise ValueError("Invalid shape.")
@@ -272,7 +372,7 @@ def zero_lists(shape):
         return [zero_lists(shape[1:]) for i in range(shape[0])]
 
 
-def set_list_item(li, i, v):
+def set_list_item(li: list[Any], i: tuple[int, ...], v: object) -> None:
     """Set an item in a nested list."""
     # Get to the innermost list
     if len(i) > 1:
@@ -301,9 +401,14 @@ def default_direction_number(form: Expr | BaseForm) -> int:
     return max(numbers, default=-1) + 1
 
 
-def _handle_derivative_arguments(form, coefficient, argument):
+def _handle_derivative_arguments(
+    form: Expr | BaseForm,
+    coefficient: Expr | BaseForm | Sequence[Expr],
+    argument: Any,
+) -> tuple[ExprList, ExprList]:
     """Handle derivative arguments."""
     coefficients: tuple[Any, ...]
+    arguments: tuple[Any, ...]
     # Wrap single coefficient in tuple for uniform treatment below
     if isinstance(coefficient, ListTensor):
         coefficients = tuple(coefficient[i] for i in np.ndindex(coefficient.ufl_shape))
@@ -323,6 +428,7 @@ def _handle_derivative_arguments(form, coefficient, argument):
 
         # Get existing arguments from form and position the new one
         # with the next argument number
+        form_arguments: Sequence[BaseArgument]
         if isinstance(form, BaseForm):
             form_arguments = form.arguments()
         else:
@@ -379,7 +485,8 @@ def _handle_derivative_arguments(form, coefficient, argument):
                 raise ValueError(f"Expecting an indexed coefficient, not {ufl_err_str(f)}")
             if not (isinstance(i, MultiIndex) and all(isinstance(j, FixedIndex) for j in i)):
                 raise ValueError(f"Expecting one or more fixed indices, not {ufl_err_str(i)}")
-            component = tuple(int(j) for j in i)
+            # All the indices are fixed, which is checked above.
+            component = tuple(int(j) for j in i if isinstance(j, FixedIndex))
             if f not in m:
                 m[f] = {}
             m[f][component] = a
@@ -404,6 +511,24 @@ def derivative(
     argument: Expr | BaseForm | Sequence[Expr] | None = None,
     coefficient_derivatives: Mapping[Any, Expr | complex] | None = None,
 ) -> Form: ...
+
+
+@overload
+def derivative(
+    form: BaseFormOperator,
+    coefficient: Expr | BaseForm | Sequence[Expr],
+    argument: Expr | BaseForm | Sequence[Expr] | None = None,
+    coefficient_derivatives: Mapping[Any, Expr | complex] | None = None,
+) -> BaseFormOperator: ...
+
+
+@overload
+def derivative(
+    form: BaseForm,
+    coefficient: Expr | BaseForm | Sequence[Expr],
+    argument: Expr | BaseForm | Sequence[Expr] | None = None,
+    coefficient_derivatives: Mapping[Any, Expr | complex] | None = None,
+) -> BaseForm: ...
 
 
 @overload
@@ -454,6 +579,7 @@ def derivative(
         if not len(form.arguments()) and isinstance(coefficient, SpatialCoordinate):
             return ZeroBaseForm(())
 
+    arguments: ExprList | tuple[BaseArgument, ...]
     coefficients, arguments = _handle_derivative_arguments(form, coefficient, argument)
     if coefficient_derivatives is None:
         cd_mapping = ExprMapping()
@@ -504,7 +630,7 @@ def derivative(
     raise ValueError(f"Invalid argument type {type(form)}.")
 
 
-def sensitivity_rhs(a, u, L, v):
+def sensitivity_rhs(a: Form, u: Coefficient, L: Form, v: Variable) -> Form:
     r"""Compute the right hand side for a sensitivity calculation system.
 
     The derivation behind this computation is as follows.

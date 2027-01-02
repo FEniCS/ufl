@@ -1,9 +1,10 @@
 """Remove conj, real, and imag nodes from a form."""
 
 from functools import singledispatchmethod
+from typing import overload
 
 from ufl.algorithms.map_integrands import map_integrands
-from ufl.classes import ComplexValue, Conj, Expr, Imag, Real, Terminal
+from ufl.classes import BaseForm, ComplexValue, Conj, Expr, Form, Imag, Integral, Real, Terminal
 from ufl.corealg.dag_traverser import DAGTraverser
 
 
@@ -49,7 +50,23 @@ class ComplexNodeRemoval(DAGTraverser[Expr]):
         raise ValueError("Unexpected imag in real expression.")
 
 
-def remove_complex_nodes(expr):
+@overload
+def remove_complex_nodes(expr: Form) -> Form: ...
+
+
+@overload
+def remove_complex_nodes(expr: Integral) -> Integral: ...
+
+
+@overload
+def remove_complex_nodes(expr: Expr) -> Expr: ...
+
+
+@overload
+def remove_complex_nodes(expr: BaseForm) -> BaseForm | Expr: ...
+
+
+def remove_complex_nodes(expr: Expr | BaseForm | Integral) -> Expr | BaseForm | Integral:
     """Replaces complex operator nodes with their children.
 
     This is called during compute_form_data if the compiler wishes to

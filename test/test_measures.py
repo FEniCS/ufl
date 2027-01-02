@@ -218,3 +218,15 @@ def test_list_subdomain_ids_are_copied():
 def test_invalid_list_subdomain_ids(ids):
     with pytest.raises(ValueError, match="Invalid subdomain_id"):
         Measure("dx", subdomain_id=ids)
+
+
+def test_measure_product_is_flattened():
+    dx, ds, dS = Measure("dx"), Measure("ds"), Measure("dS")
+    product = (dx * ds) * dS
+    assert product.sub_measures() == (dx, ds, dS)
+
+
+def test_measure_requires_a_domain_of_an_expression():
+    # An expression without a domain cannot give the integration domain.
+    with pytest.raises(ValueError):
+        Measure("dx", domain=as_ufl(1.0))

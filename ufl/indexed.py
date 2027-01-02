@@ -6,6 +6,9 @@
 #
 # SPDX-License-Identifier:    LGPL-3.0-or-later
 
+from collections.abc import Mapping
+from typing import Any, Self
+
 from ufl.constantvalue import Zero
 from ufl.core.expr import Expr, ufl_err_str
 from ufl.core.multiindex import FixedIndex, Index, MultiIndex
@@ -13,6 +16,7 @@ from ufl.core.operator import Operator
 from ufl.core.ufl_type import ufl_type
 from ufl.index_combination_utils import unique_sorted_indices
 from ufl.precedence import parstr
+from ufl.utils.stacks import StackDict
 
 
 @ufl_type
@@ -30,7 +34,7 @@ class Indexed(Operator):
     ufl_free_indices: tuple[int, ...]
     ufl_index_dimensions: tuple[int, ...]
 
-    def __new__(cls, expression, multiindex):
+    def __new__(cls, expression: Expr, multiindex: MultiIndex) -> Expr:  # type: ignore[misc]
         """Create a new Indexed."""
         if len(multiindex) == 0:
             return expression
@@ -43,9 +47,9 @@ class Indexed(Operator):
             for pos, ind in enumerate(multiindex):
                 if isinstance(ind, Index):
                     fi.append((ind.count(), shape[pos]))
-            fi = unique_sorted_indices(sorted(fi))
-            if fi:
-                free_indices, index_dimensions = zip(*fi)
+            unique_fi = unique_sorted_indices(sorted(fi))
+            if unique_fi:
+                free_indices, index_dimensions = zip(*unique_fi)
             else:
                 free_indices, index_dimensions = (), ()
             return Zero(shape=(), free_indices=free_indices, index_dimensions=index_dimensions)
@@ -59,7 +63,7 @@ class Indexed(Operator):
             self._initialised = False
             return self
 
-    def __init__(self, expression, multiindex):
+    def __init__(self, expression: Expr, multiindex: MultiIndex) -> None:
         """Initialise."""
         if self._initialised:
             return
@@ -94,9 +98,9 @@ class Indexed(Operator):
         for pos, ind in enumerate(multiindex):
             if isinstance(ind, Index):
                 fi.append((ind.count(), shape[pos]))
-        fi = unique_sorted_indices(sorted(fi))
-        if fi:
-            free_indices, index_dimensions = zip(*fi)
+        unique_fi = unique_sorted_indices(sorted(fi))
+        if unique_fi:
+            free_indices, index_dimensions = zip(*unique_fi)
         else:
             free_indices, index_dimensions = (), ()
 
@@ -107,7 +111,14 @@ class Indexed(Operator):
 
     ufl_shape = ()
 
-    def evaluate(self, x, mapping, component, index_values, derivatives=()):
+    def evaluate(
+        self,
+        x: Any,
+        mapping: Mapping[Expr, Any],
+        component: tuple[int, ...],
+        index_values: StackDict[Index, int],
+        derivatives: tuple[int, ...] = (),
+    ) -> Any:
         """Evaluate."""
         A, ii = self.ufl_operands
         component = ii.evaluate(x, mapping, None, index_values)
@@ -118,11 +129,11 @@ class Indexed(Operator):
 
     _evaluate_derivatives = evaluate
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Format as a string."""
         return f"{parstr(self.ufl_operands[0], self)}[{self.ufl_operands[1]}]"
 
-    def __getitem__(self, key):
+    def __getitem__(self, key: Any) -> Self:
         """Get an item."""
         if key == ():
             # So that one doesn't have to special case indexing of

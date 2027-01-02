@@ -578,6 +578,13 @@ def test_form_dual_slot_free_argument_with_expression_number_raises(V1, V2):
         Interpolate(u, dual_slot)
 
 
+def test_dual_slot_without_primal_argument_raises(V1, V2):
+    u = Coefficient(V1)
+    # A form without arguments has no Argument for the interpolated expression to replace
+    with pytest.raises(ValueError, match="Expecting the second argument to have a primal Argument"):
+        Interpolate(u, Coefficient(V2) * dx)
+
+
 def test_derivative_in_argument_0_keeps_the_contracted_argument(V1, V2, V3, V4):
     u = Coefficient(V4)
     w = Argument(V1, 0)

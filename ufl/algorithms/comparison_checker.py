@@ -1,7 +1,7 @@
 """Algorithm to check for 'comparison' nodes in a form when the user is in 'complex mode'."""
 
 from functools import singledispatchmethod
-from typing import Any
+from typing import Any, overload
 
 from ufl.algebra import Abs, Imag, Power, Real
 from ufl.algorithms.ad import expand_derivatives
@@ -14,8 +14,10 @@ from ufl.core.multiindex import MultiIndex
 from ufl.core.terminal import Terminal
 from ufl.corealg.dag_traverser import DAGTraverser
 from ufl.corealg.traversal import traverse_unique_terminals
+from ufl.form import BaseForm, Form
 from ufl.geometry import GeometricQuantity
 from ufl.indexed import Indexed
+from ufl.integral import Integral
 from ufl.mathfunctions import Sqrt
 from ufl.variable import Label
 
@@ -43,10 +45,10 @@ class CheckComparisons(DAGTraverser[Expr]):
     Otherwise, operators preserve the type of their operands.
     """
 
-    def __init__(self, **kwargs):
+    def __init__(self, **kwargs: Any) -> None:
         """Initialise."""
         super().__init__(**kwargs)
-        self.nodetype = {}
+        self.nodetype: dict[Expr, str] = {}
 
     @singledispatchmethod
     def process(self, o: Expr, **kwargs: Any) -> Expr:
@@ -172,7 +174,23 @@ class CheckComparisons(DAGTraverser[Expr]):
         return result
 
 
-def do_comparison_check(form):
+@overload
+def do_comparison_check(form: Form) -> Form: ...
+
+
+@overload
+def do_comparison_check(form: Integral) -> Integral: ...
+
+
+@overload
+def do_comparison_check(form: Expr) -> Expr: ...
+
+
+@overload
+def do_comparison_check(form: BaseForm) -> BaseForm | Expr: ...
+
+
+def do_comparison_check(form: Expr | BaseForm | Integral) -> Expr | BaseForm | Integral:
     """Raises an error if invalid comparison nodes exist."""
     return map_integrands(CheckComparisons(), form)
 

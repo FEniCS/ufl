@@ -8,6 +8,7 @@
 from collections import defaultdict
 from functools import singledispatchmethod
 from itertools import count as _count
+from typing import overload
 
 import ufl.classes
 from ufl.algorithms.map_integrands import map_integrands
@@ -18,11 +19,11 @@ from ufl.corealg.dag_traverser import DAGTraverser
 class IndexRelabeller(DAGTraverser[ufl.classes.Expr | ufl.classes.BaseForm]):
     """Renumber indices to have a consistent index numbering starting from 0."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize index relabeller with a zero count."""
         super().__init__()
         count = _count()
-        self.index_cache = defaultdict(lambda: Index(next(count)))
+        self.index_cache: defaultdict[Index, Index] = defaultdict(lambda: Index(next(count)))
 
     @singledispatchmethod
     def process(
@@ -56,7 +57,25 @@ class IndexRelabeller(DAGTraverser[ufl.classes.Expr | ufl.classes.BaseForm]):
         return type(o)(o.ufl_shape, tuple(new_fi), tuple(new_fid))
 
 
-def renumber_indices(form):
+@overload
+def renumber_indices(form: ufl.classes.Form) -> ufl.classes.Form: ...
+
+
+@overload
+def renumber_indices(form: ufl.classes.Integral) -> ufl.classes.Integral: ...
+
+
+@overload
+def renumber_indices(form: ufl.classes.Expr) -> ufl.classes.Expr: ...
+
+
+@overload
+def renumber_indices(form: ufl.classes.BaseForm) -> ufl.classes.BaseForm | ufl.classes.Expr: ...
+
+
+def renumber_indices(
+    form: ufl.classes.Expr | ufl.classes.BaseForm | ufl.classes.Integral,
+) -> ufl.classes.Expr | ufl.classes.BaseForm | ufl.classes.Integral:
     """Renumber indices to have a consistent index numbering starting from 0.
 
     This is useful to avoid multiple kernels for the same integrand,

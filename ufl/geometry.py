@@ -6,10 +6,16 @@
 #
 # SPDX-License-Identifier:    LGPL-3.0-or-later
 
+from collections.abc import Hashable, Mapping
+from typing import Any
+
+from ufl.core.expr import Expr
+from ufl.core.multiindex import Index
 from ufl.core.terminal import Terminal
 from ufl.core.ufl_type import ufl_type
-from ufl.domain import MeshSequence, as_domain
+from ufl.domain import AbstractDomain, MeshSequence, as_domain
 from ufl.sobolevspace import H1
+from ufl.utils.stacks import StackDict
 
 """
 Possible coordinate bootstrapping:
@@ -113,8 +119,9 @@ class GeometricQuantity(Terminal):
 
     __slots__ = ("_domain",)
     name: str
+    _domain: AbstractDomain
 
-    def __init__(self, domain):
+    def __init__(self, domain: Any) -> None:
         """Initialise."""
         Terminal.__init__(self)
         if isinstance(domain, MeshSequence) and len(set(domain)) > 1:
@@ -122,11 +129,11 @@ class GeometricQuantity(Terminal):
             raise TypeError(f"Can not create a GeometricQuantity on {domain}")
         self._domain = as_domain(domain)
 
-    def ufl_domains(self):
+    def ufl_domains(self) -> tuple[AbstractDomain, ...]:
         """Get the UFL domains."""
         return (self._domain,)
 
-    def is_cellwise_constant(self):
+    def is_cellwise_constant(self) -> bool:
         """Return whether this expression is spatially constant over each cell."""
         # NB! Geometric quantities are piecewise constant by
         # default. Override if needed.
@@ -139,24 +146,24 @@ class GeometricQuantity(Terminal):
         """Geometric quantities are scalar by default."""
         return ()
 
-    def _ufl_signature_data_(self, renumbering):
+    def _ufl_signature_data_(self, renumbering: Mapping[Any, int]) -> Hashable:
         """Signature data of geometric quantities depend on the domain numbering."""
         return (type(self).__name__,) + self._domain._ufl_signature_data_(renumbering)
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Format as a string."""
         return type(self).name
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         """Representation."""
         r = f"{type(self).__name__}({self._domain!r})"
         return r
 
-    def _ufl_compute_hash_(self):
+    def _ufl_compute_hash_(self) -> int:
         """UFL compute hash."""
         return hash((type(self).__name__,) + self._domain._ufl_hash_data_())
 
-    def __eq__(self, other):
+    def __eq__(self, other: object) -> bool:
         """Check equality."""
         return isinstance(other, type(self)) and other._domain == self._domain
 
@@ -200,18 +207,25 @@ class SpatialCoordinate(GeometricCellQuantity):
     name = "x"
 
     @property
-    def ufl_shape(self):
+    def ufl_shape(self) -> tuple[int, ...]:
         """Return the number of coordinates defined (i.e. the geometric dimension of the domain)."""
         g = self._domain.geometric_dimension
         return (g,)
 
-    def is_cellwise_constant(self):
+    def is_cellwise_constant(self) -> bool:
         """Return whether this expression is spatially constant over each cell."""
         # Only case this is true is if the domain is a vertex cell.
         t = self._domain.topological_dimension
         return t == 0
 
-    def evaluate(self, x, mapping, component, index_values, derivatives=()):
+    def evaluate(
+        self,
+        x: Any,
+        mapping: Mapping[Expr, Any],
+        component: tuple[int, ...],
+        index_values: StackDict[Index, int],
+        derivatives: tuple[int, ...] = (),
+    ) -> Any:
         """Return the value of the coordinate."""
         if derivatives:
             # These are derivatives with respect to x for Grad, but with respect to the
@@ -228,7 +242,7 @@ class SpatialCoordinate(GeometricCellQuantity):
         else:
             return float(x[component[0]])
 
-    def count(self):
+    def count(self) -> int:
         """Count."""
         # FIXME: Hack to make SpatialCoordinate behave like a coefficient.
         # When calling `derivative`, the count is used to sort over.
@@ -250,12 +264,12 @@ class CellCoordinate(GeometricCellQuantity):
     name = "X"
 
     @property
-    def ufl_shape(self):
+    def ufl_shape(self) -> tuple[int, ...]:
         """Get the UFL shape."""
         t = self._domain.topological_dimension
         return (t,)
 
-    def is_cellwise_constant(self):
+    def is_cellwise_constant(self) -> bool:
         """Return whether this expression is spatially constant over each cell."""
         # Only case this is true is if the domain is a vertex cell.
         t = self._domain.topological_dimension
@@ -276,7 +290,7 @@ class FacetCoordinate(GeometricFacetQuantity):
     __slots__ = ()
     name = "Xf"
 
-    def __init__(self, domain):
+    def __init__(self, domain: Any) -> None:
         """Initialise."""
         GeometricFacetQuantity.__init__(self, domain)
         t = self._domain.topological_dimension
@@ -284,12 +298,12 @@ class FacetCoordinate(GeometricFacetQuantity):
             raise ValueError("FacetCoordinate is only defined for topological dimensions >= 2.")
 
     @property
-    def ufl_shape(self):
+    def ufl_shape(self) -> tuple[int, ...]:
         """Get the UFL shape."""
         t = self._domain.topological_dimension
         return (t - 1,)
 
-    def is_cellwise_constant(self):
+    def is_cellwise_constant(self) -> bool:
         """Return whether this expression is spatially constant over each cell."""
         # Only case this is true is if the domain is an interval cell
         # (with a vertex facet).
@@ -311,7 +325,7 @@ class RidgeCoordinate(GeometricRidgeQuantity):
     __slots__ = ()
     name = "Xe"
 
-    def __init__(self, domain):
+    def __init__(self, domain: Any) -> None:
         """Initialise."""
         GeometricRidgeQuantity.__init__(self, domain)
         t = self._domain.topological_dimension
@@ -319,12 +333,12 @@ class RidgeCoordinate(GeometricRidgeQuantity):
             raise ValueError("RidgeCoordinate is only defined for topological dimensions >= 2.")
 
     @property
-    def ufl_shape(self):
+    def ufl_shape(self) -> tuple[int, ...]:
         """Get the UFL shape."""
         t = self._domain.topological_dimension
         return (t - 2,)
 
-    def is_cellwise_constant(self):
+    def is_cellwise_constant(self) -> bool:
         """Return whether this expression is spatially constant over each cell."""
         return False
 
@@ -340,12 +354,12 @@ class CellOrigin(GeometricCellQuantity):
     name = "x0"
 
     @property
-    def ufl_shape(self):
+    def ufl_shape(self) -> tuple[int, ...]:
         """Get the UFL shape."""
         g = self._domain.geometric_dimension
         return (g,)
 
-    def is_cellwise_constant(self):
+    def is_cellwise_constant(self) -> bool:
         """Return whether this expression is spatially constant over each cell."""
         return True
 
@@ -358,7 +372,7 @@ class FacetOrigin(GeometricFacetQuantity):
     name = "x0f"
 
     @property
-    def ufl_shape(self):
+    def ufl_shape(self) -> tuple[int, ...]:
         """Get the UFL shape."""
         g = self._domain.geometric_dimension
         return (g,)
@@ -372,7 +386,7 @@ class RidgeOrigin(GeometricRidgeQuantity):
     name = "x0e"
 
     @property
-    def ufl_shape(self):
+    def ufl_shape(self) -> tuple[int, ...]:
         """Get the UFL shape."""
         g = self._domain.geometric_dimension
         return (g,)
@@ -386,7 +400,7 @@ class CellFacetOrigin(GeometricFacetQuantity):
     name = "X0f"
 
     @property
-    def ufl_shape(self):
+    def ufl_shape(self) -> tuple[int, ...]:
         """Get the UFL shape."""
         t = self._domain.topological_dimension
         return (t,)
@@ -400,7 +414,7 @@ class CellRidgeOrigin(GeometricRidgeQuantity):
     name = "X0e"
 
     @property
-    def ufl_shape(self):
+    def ufl_shape(self) -> tuple[int, ...]:
         """Get the UFL shape."""
         t = self._domain.topological_dimension
         return (t,)
@@ -420,13 +434,13 @@ class Jacobian(GeometricCellQuantity):
     name = "J"
 
     @property
-    def ufl_shape(self):
+    def ufl_shape(self) -> tuple[int, ...]:
         """Return the number of coordinates defined (i.e. the geometric dimension of the domain)."""
         g = self._domain.geometric_dimension
         t = self._domain.topological_dimension
         return (g, t)
 
-    def is_cellwise_constant(self):
+    def is_cellwise_constant(self) -> bool:
         """Return whether this expression is spatially constant over each cell."""
         # Only true for a piecewise linear coordinate field in simplex cells
         return self._domain.is_piecewise_linear_simplex_domain()
@@ -446,7 +460,7 @@ class FacetJacobian(GeometricFacetQuantity):
     __slots__ = ()
     name = "FJ"
 
-    def __init__(self, domain):
+    def __init__(self, domain: Any) -> None:
         """Initialise."""
         GeometricFacetQuantity.__init__(self, domain)
         t = self._domain.topological_dimension
@@ -454,13 +468,13 @@ class FacetJacobian(GeometricFacetQuantity):
             raise ValueError("FacetJacobian is only defined for topological dimensions >= 2.")
 
     @property
-    def ufl_shape(self):
+    def ufl_shape(self) -> tuple[int, ...]:
         """Get the UFL shape."""
         g = self._domain.geometric_dimension
         t = self._domain.topological_dimension
         return (g, t - 1)
 
-    def is_cellwise_constant(self):
+    def is_cellwise_constant(self) -> bool:
         """Return whether this expression is spatially constant over each cell."""
         # Only true for a piecewise linear coordinate field in simplex
         # cells
@@ -482,7 +496,7 @@ class RidgeJacobian(GeometricRidgeQuantity):
     __slots__ = ()
     name = "RJ"
 
-    def __init__(self, domain):
+    def __init__(self, domain: Any) -> None:
         """Initialise."""
         GeometricRidgeQuantity.__init__(self, domain)
         t = self._domain.topological_dimension
@@ -490,13 +504,13 @@ class RidgeJacobian(GeometricRidgeQuantity):
             raise ValueError("RidgeJacobian is only defined for topological dimensions >= 2.")
 
     @property
-    def ufl_shape(self):
+    def ufl_shape(self) -> tuple[int, ...]:
         """Get the UFL shape."""
         g = self._domain.geometric_dimension
         t = self._domain.topological_dimension
         return (g, t - 2)
 
-    def is_cellwise_constant(self):
+    def is_cellwise_constant(self) -> bool:
         """Return whether this expression is spatially constant over each cell."""
         # Only true for a piecewise linear coordinate field in simplex
         # cells
@@ -513,7 +527,7 @@ class CellFacetJacobian(GeometricFacetQuantity):  # dX/dXf
     __slots__ = ()
     name = "CFJ"
 
-    def __init__(self, domain):
+    def __init__(self, domain: Any) -> None:
         """Initialise."""
         GeometricFacetQuantity.__init__(self, domain)
         t = self._domain.topological_dimension
@@ -521,12 +535,12 @@ class CellFacetJacobian(GeometricFacetQuantity):  # dX/dXf
             raise ValueError("CellFacetJacobian is only defined for topological dimensions >= 2.")
 
     @property
-    def ufl_shape(self):
+    def ufl_shape(self) -> tuple[int, ...]:
         """Get the UFL shape."""
         t = self._domain.topological_dimension
         return (t, t - 1)
 
-    def is_cellwise_constant(self):
+    def is_cellwise_constant(self) -> bool:
         """Return whether this expression is spatially constant over each cell."""
         # This is always a constant mapping between two reference
         # coordinate systems.
@@ -543,7 +557,7 @@ class CellRidgeJacobian(GeometricRidgeQuantity):  # dX/dXe
     __slots__ = ()
     name = "CRJ"
 
-    def __init__(self, domain):
+    def __init__(self, domain: Any) -> None:
         """Initialise."""
         GeometricRidgeQuantity.__init__(self, domain)
         t = self._domain.topological_dimension
@@ -551,12 +565,12 @@ class CellRidgeJacobian(GeometricRidgeQuantity):  # dX/dXe
             raise ValueError("CellRidgeJacobian is only defined for topological dimensions >= 2.")
 
     @property
-    def ufl_shape(self):
+    def ufl_shape(self) -> tuple[int, ...]:
         """Get the UFL shape."""
         t = self._domain.topological_dimension
         return (t, t - 2)
 
-    def is_cellwise_constant(self):
+    def is_cellwise_constant(self) -> bool:
         """Return whether this expression is spatially constant over each cell."""
         # This is always a constant mapping between two reference
         # coordinate systems.
@@ -573,7 +587,7 @@ class FacetRidgeJacobian(GeometricRidgeQuantity):  # dXf/dXe
     __slots__ = ()
     name = "FRJ"
 
-    def __init__(self, domain):
+    def __init__(self, domain: Any) -> None:
         """Initialise."""
         GeometricRidgeQuantity.__init__(self, domain)
         t = self._domain.topological_dimension
@@ -581,12 +595,12 @@ class FacetRidgeJacobian(GeometricRidgeQuantity):  # dXf/dXe
             raise ValueError("FacetRidgeJacobian is only defined for topological dimensions >= 2.")
 
     @property
-    def ufl_shape(self):
+    def ufl_shape(self) -> tuple[int, ...]:
         """Get the UFL shape."""
         t = self._domain.topological_dimension
         return (t - 1, t - 2)
 
-    def is_cellwise_constant(self):
+    def is_cellwise_constant(self) -> bool:
         """Return whether this expression is spatially constant over each cell."""
         # This is always a constant mapping between two reference
         # coordinate systems.
@@ -600,7 +614,7 @@ class ReferenceCellEdgeVectors(GeometricCellQuantity):
     __slots__ = ()
     name = "RCEV"
 
-    def __init__(self, domain):
+    def __init__(self, domain: Any) -> None:
         """Initialise."""
         GeometricCellQuantity.__init__(self, domain)
         t = self._domain.topological_dimension
@@ -608,14 +622,14 @@ class ReferenceCellEdgeVectors(GeometricCellQuantity):
             raise ValueError("CellEdgeVectors is only defined for topological dimensions >= 1.")
 
     @property
-    def ufl_shape(self):
+    def ufl_shape(self) -> tuple[int, ...]:
         """Get the UFL shape."""
         cell = self._domain.ufl_cell()
         ne = cell.num_edges
         t = cell.topological_dimension
         return (ne, t)
 
-    def is_cellwise_constant(self):
+    def is_cellwise_constant(self) -> bool:
         """Return whether this expression is spatially constant over each cell."""
         # This is always constant for a given cell type
         return True
@@ -628,7 +642,7 @@ class ReferenceFacetEdgeVectors(GeometricFacetQuantity):
     __slots__ = ()
     name = "RFEV"
 
-    def __init__(self, domain):
+    def __init__(self, domain: Any) -> None:
         """Initialise."""
         GeometricFacetQuantity.__init__(self, domain)
         t = self._domain.topological_dimension
@@ -636,7 +650,7 @@ class ReferenceFacetEdgeVectors(GeometricFacetQuantity):
             raise ValueError("FacetEdgeVectors is only defined for topological dimensions >= 3.")
 
     @property
-    def ufl_shape(self):
+    def ufl_shape(self) -> tuple[int, ...]:
         """Get the UFL shape."""
         cell = self._domain.ufl_cell()
         facet_types = cell.facet_types
@@ -649,7 +663,7 @@ class ReferenceFacetEdgeVectors(GeometricFacetQuantity):
         t = cell.topological_dimension
         return (nfe, t)
 
-    def is_cellwise_constant(self):
+    def is_cellwise_constant(self) -> bool:
         """Return whether this expression is spatially constant over each cell."""
         # This is always constant for a given cell type
         return True
@@ -662,12 +676,12 @@ class CellVertices(GeometricCellQuantity):
     __slots__ = ()
     name = "CV"
 
-    def __init__(self, domain):
+    def __init__(self, domain: Any) -> None:
         """Initialise."""
         GeometricCellQuantity.__init__(self, domain)
 
     @property
-    def ufl_shape(self):
+    def ufl_shape(self) -> tuple[int, ...]:
         """Get the UFL shape."""
         domain = self._domain
         cell = domain.ufl_cell()
@@ -675,7 +689,7 @@ class CellVertices(GeometricCellQuantity):
         g = domain.geometric_dimension
         return (nv, g)
 
-    def is_cellwise_constant(self):
+    def is_cellwise_constant(self) -> bool:
         """Return whether this expression is spatially constant over each cell."""
         # This is always constant for a given cell type
         return True
@@ -688,7 +702,7 @@ class CellEdgeVectors(GeometricCellQuantity):
     __slots__ = ()
     name = "CEV"
 
-    def __init__(self, domain):
+    def __init__(self, domain: Any) -> None:
         """Initialise."""
         GeometricCellQuantity.__init__(self, domain)
         t = self._domain.topological_dimension
@@ -696,7 +710,7 @@ class CellEdgeVectors(GeometricCellQuantity):
             raise ValueError("CellEdgeVectors is only defined for topological dimensions >= 1.")
 
     @property
-    def ufl_shape(self):
+    def ufl_shape(self) -> tuple[int, ...]:
         """Get the UFL shape."""
         domain = self._domain
         cell = domain.ufl_cell()
@@ -704,7 +718,7 @@ class CellEdgeVectors(GeometricCellQuantity):
         g = domain.geometric_dimension
         return (ne, g)
 
-    def is_cellwise_constant(self):
+    def is_cellwise_constant(self) -> bool:
         """Return whether this expression is spatially constant over each cell."""
         # This is always constant for a given cell type
         return True
@@ -717,7 +731,7 @@ class FacetEdgeVectors(GeometricFacetQuantity):
     __slots__ = ()
     name = "FEV"
 
-    def __init__(self, domain):
+    def __init__(self, domain: Any) -> None:
         """Initialise."""
         GeometricFacetQuantity.__init__(self, domain)
         t = self._domain.topological_dimension
@@ -725,7 +739,7 @@ class FacetEdgeVectors(GeometricFacetQuantity):
             raise ValueError("FacetEdgeVectors is only defined for topological dimensions >= 3.")
 
     @property
-    def ufl_shape(self):
+    def ufl_shape(self) -> tuple[int, ...]:
         """Get the UFL shape."""
         domain = self._domain
         cell = domain.ufl_cell()
@@ -739,7 +753,7 @@ class FacetEdgeVectors(GeometricFacetQuantity):
         g = domain.geometric_dimension
         return (nfe, g)
 
-    def is_cellwise_constant(self):
+    def is_cellwise_constant(self) -> bool:
         """Return whether this expression is spatially constant over each cell."""
         # This is always constant for a given cell type
         return True
@@ -759,7 +773,7 @@ class JacobianDeterminant(GeometricCellQuantity):
     __slots__ = ()
     name = "detJ"
 
-    def is_cellwise_constant(self):
+    def is_cellwise_constant(self) -> bool:
         """Return whether this expression is spatially constant over each cell."""
         # Only true for a piecewise linear coordinate field in simplex
         # cells
@@ -773,7 +787,7 @@ class FacetJacobianDeterminant(GeometricFacetQuantity):
     __slots__ = ()
     name = "detFJ"
 
-    def is_cellwise_constant(self):
+    def is_cellwise_constant(self) -> bool:
         """Return whether this expression is spatially constant over each cell."""
         # Only true for a piecewise linear coordinate field in simplex cells
         return self._domain.is_piecewise_linear_simplex_domain()
@@ -786,7 +800,7 @@ class RidgeJacobianDeterminant(GeometricRidgeQuantity):
     __slots__ = ()
     name = "detRJ"
 
-    def is_cellwise_constant(self):
+    def is_cellwise_constant(self) -> bool:
         """Return whether this expression is spatially constant over each cell."""
         # Only true for a piecewise linear coordinate field in simplex cells
         return self._domain.is_piecewise_linear_simplex_domain()
@@ -799,7 +813,7 @@ class CellFacetJacobianDeterminant(GeometricFacetQuantity):
     __slots__ = ()
     name = "detCFJ"
 
-    def is_cellwise_constant(self):
+    def is_cellwise_constant(self) -> bool:
         """Return whether this expression is spatially constant over each cell."""
         # Only true for a piecewise linear coordinate field in simplex
         # cells
@@ -813,7 +827,7 @@ class CellRidgeJacobianDeterminant(GeometricRidgeQuantity):
     __slots__ = ()
     name = "detCRJ"
 
-    def is_cellwise_constant(self):
+    def is_cellwise_constant(self) -> bool:
         """Return whether this expression is spatially constant over each cell."""
         # Only true for a piecewise linear coordinate field in simplex
         # cells
@@ -835,13 +849,13 @@ class JacobianInverse(GeometricCellQuantity):
     name = "K"
 
     @property
-    def ufl_shape(self):
+    def ufl_shape(self) -> tuple[int, ...]:
         """Return the number of coordinates defined (i.e. the geometric dimension of the domain)."""
         g = self._domain.geometric_dimension
         t = self._domain.topological_dimension
         return (t, g)
 
-    def is_cellwise_constant(self):
+    def is_cellwise_constant(self) -> bool:
         """Return whether this expression is spatially constant over each cell."""
         # Only true for a piecewise linear coordinate field in simplex
         # cells
@@ -855,7 +869,7 @@ class FacetJacobianInverse(GeometricFacetQuantity):
     __slots__ = ()
     name = "FK"
 
-    def __init__(self, domain):
+    def __init__(self, domain: Any) -> None:
         """Initialise."""
         GeometricFacetQuantity.__init__(self, domain)
         t = self._domain.topological_dimension
@@ -865,13 +879,13 @@ class FacetJacobianInverse(GeometricFacetQuantity):
             )
 
     @property
-    def ufl_shape(self):
+    def ufl_shape(self) -> tuple[int, ...]:
         """Get the UFL shape."""
         g = self._domain.geometric_dimension
         t = self._domain.topological_dimension
         return (t - 1, g)
 
-    def is_cellwise_constant(self):
+    def is_cellwise_constant(self) -> bool:
         """Return whether this expression is spatially constant over each cell."""
         # Only true for a piecewise linear coordinate field in simplex
         # cells
@@ -885,7 +899,7 @@ class RidgeJacobianInverse(GeometricRidgeQuantity):
     __slots__ = ()
     name = "EK"
 
-    def __init__(self, domain):
+    def __init__(self, domain: Any) -> None:
         """Initialise."""
         GeometricRidgeQuantity.__init__(self, domain)
         t = self._domain.topological_dimension
@@ -895,13 +909,13 @@ class RidgeJacobianInverse(GeometricRidgeQuantity):
             )
 
     @property
-    def ufl_shape(self):
+    def ufl_shape(self) -> tuple[int, ...]:
         """Get the UFL shape."""
         g = self._domain.geometric_dimension
         t = self._domain.topological_dimension
         return (t - 2, g)
 
-    def is_cellwise_constant(self):
+    def is_cellwise_constant(self) -> bool:
         """Return whether this expression is spatially constant over each cell."""
         # Only true for a piecewise linear coordinate field in simplex
         # cells
@@ -915,7 +929,7 @@ class CellFacetJacobianInverse(GeometricFacetQuantity):
     __slots__ = ()
     name = "CFK"
 
-    def __init__(self, domain):
+    def __init__(self, domain: Any) -> None:
         """Initialise."""
         GeometricFacetQuantity.__init__(self, domain)
         t = self._domain.topological_dimension
@@ -925,12 +939,12 @@ class CellFacetJacobianInverse(GeometricFacetQuantity):
             )
 
     @property
-    def ufl_shape(self):
+    def ufl_shape(self) -> tuple[int, ...]:
         """Get the UFL shape."""
         t = self._domain.topological_dimension
         return (t - 1, t)
 
-    def is_cellwise_constant(self):
+    def is_cellwise_constant(self) -> bool:
         """Return whether this expression is spatially constant over each cell."""
         # Only true for a piecewise linear coordinate field in simplex cells
         return self._domain.is_piecewise_linear_simplex_domain()
@@ -943,7 +957,7 @@ class CellRidgeJacobianInverse(GeometricRidgeQuantity):
     __slots__ = ()
     name = "CEK"
 
-    def __init__(self, domain):
+    def __init__(self, domain: Any) -> None:
         """Initialise."""
         GeometricRidgeQuantity.__init__(self, domain)
         t = self._domain.topological_dimension
@@ -953,12 +967,12 @@ class CellRidgeJacobianInverse(GeometricRidgeQuantity):
             )
 
     @property
-    def ufl_shape(self):
+    def ufl_shape(self) -> tuple[int, ...]:
         """Get the UFL shape."""
         t = self._domain.topological_dimension
         return (t - 2, t)
 
-    def is_cellwise_constant(self):
+    def is_cellwise_constant(self) -> bool:
         """Return whether this expression is spatially constant over each cell."""
         # Only true for a piecewise linear coordinate field in simplex cells
         return self._domain.is_piecewise_linear_simplex_domain()
@@ -975,12 +989,12 @@ class FacetNormal(GeometricFacetQuantity):
     name = "n"
 
     @property
-    def ufl_shape(self):
+    def ufl_shape(self) -> tuple[int, ...]:
         """Return the number of coordinates defined (i.e. the geometric dimension of the domain)."""
         g = self._domain.geometric_dimension
         return (g,)
 
-    def is_cellwise_constant(self):
+    def is_cellwise_constant(self) -> bool:
         """Return whether this expression is spatially constant over each cell."""
         # For product cells, this is only true for some but not all
         # facets. Seems like too much work to fix right now.  Only
@@ -1000,14 +1014,14 @@ class CellNormal(GeometricCellQuantity):
     name = "cell_normal"
 
     @property
-    def ufl_shape(self):
+    def ufl_shape(self) -> tuple[int, ...]:
         """Return the number of coordinates defined (i.e. the geometric dimension of the domain)."""
         g = self._domain.geometric_dimension
         # t = self._domain.topological_dimension
         # return (g-t,g) # TODO: Should it be CellNormals? For interval in 3D we have two!
         return (g,)
 
-    def is_cellwise_constant(self):
+    def is_cellwise_constant(self) -> bool:
         """Return whether this expression is spatially constant over each cell."""
         # Only true for a piecewise linear coordinate field in simplex cells
         return self._domain.is_piecewise_linear_simplex_domain()
@@ -1021,7 +1035,7 @@ class ReferenceNormal(GeometricFacetQuantity):
     name = "reference_normal"
 
     @property
-    def ufl_shape(self):
+    def ufl_shape(self) -> tuple[int, ...]:
         """Get the UFL shape."""
         t = self._domain.topological_dimension
         return (t,)
@@ -1161,7 +1175,7 @@ class QuadratureWeight(GeometricQuantity):
     __slots__ = ()
     name = "weight"
 
-    def is_cellwise_constant(self):
+    def is_cellwise_constant(self) -> bool:
         """Return whether this expression is spatially constant over each cell."""
         # The weight usually varies with the quadrature points
         return False

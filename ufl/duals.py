@@ -7,7 +7,7 @@
 #
 
 
-def is_primal(object):
+def is_primal(object: object) -> bool:
     """Determine if the object belongs to a primal space.
 
     This is not simply the negation of is_dual,
@@ -17,7 +17,7 @@ def is_primal(object):
     return hasattr(object, "_primal") and object._primal
 
 
-def is_dual(object):
+def is_dual(object: object) -> bool:
     """Determine if the object belongs to a dual space.
 
     This is not simply the negation of is_primal,

@@ -1,7 +1,10 @@
 """Expr equals."""
 
+from ufl.core.expr import Expr
+from ufl.core.operator import Operator
 
-def expr_equals(self, other):
+
+def expr_equals(self: Expr, other: object) -> bool:
     """Checks whether the two expressions are represented the exact same way.
 
     This does not check if the expressions are
@@ -18,7 +21,7 @@ def expr_equals(self, other):
 
     # Modelled after pre_traversal to avoid recursion:
     left = [(self, other)]
-    equal_pairs = set()
+    equal_pairs: set[tuple[int, int]] = set()
     while left:
         pair = left.pop()
         s, o = pair
@@ -53,5 +56,8 @@ def expr_equals(self, other):
 
     # Equal if we get out of the above loop!
     # Eagerly DAGify to reduce the size of the tree.
+    # Only operators get here: terminals share the empty operands tuple and return
+    # above. The operands are a slot of Operator, which the type checker needs to know.
+    assert isinstance(self, Operator)
     self.ufl_operands = other.ufl_operands
     return True

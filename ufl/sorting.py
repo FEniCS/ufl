@@ -12,23 +12,26 @@ is more robust w.r.t. argument numbering than using repr.
 # Modified by Anders Logg, 2009-2010.
 # Modified by Johan Hake, 2010.
 
+from collections.abc import Callable, Iterable
 from functools import cmp_to_key
+from typing import Any, TypeVar
 
 from ufl.argument import Argument
 from ufl.coefficient import Coefficient
+from ufl.core.expr import Expr
 from ufl.core.multiindex import FixedIndex, MultiIndex
 from ufl.variable import Label
 
+_E = TypeVar("_E", bound=Expr)
 
-def _cmp_multi_index(a, b):
+
+def _cmp_multi_index(a: MultiIndex, b: MultiIndex) -> int:
     """Cmp multi index."""
     # Careful not to depend on Index.count() here!
     # This is placed first because it is most frequent.
     # Make decision based on the first index pair possible
     for i, j in zip(a._indices, b._indices):
-        fix1 = isinstance(i, FixedIndex)
-        fix2 = isinstance(j, FixedIndex)
-        if fix1 and fix2:
+        if isinstance(i, FixedIndex) and isinstance(j, FixedIndex):
             # Both are FixedIndex, sort by value
             x, y = i._value, j._value
             if x < y:
@@ -38,10 +41,10 @@ def _cmp_multi_index(a, b):
             else:
                 # Same value, no decision
                 continue
-        elif fix1:
+        elif isinstance(i, FixedIndex):
             # Sort fixed before free
             return -1
-        elif fix2:
+        elif isinstance(j, FixedIndex):
             # Sort fixed before free
             return 1
         else:
@@ -53,7 +56,7 @@ def _cmp_multi_index(a, b):
     return 0
 
 
-def _cmp_label(a, b):
+def _cmp_label(a: Label, b: Label) -> int:
     """Cmp label."""
     # Don't compare counts! Causes circular problems when renumbering to get a canonical form.
     # Therefore, even though a and b are not equal in general (__eq__ won't be True),
@@ -61,7 +64,7 @@ def _cmp_label(a, b):
     return 0
 
 
-def _cmp_coefficient(a, b):
+def _cmp_coefficient(a: Coefficient, b: Coefficient) -> int:
     """Cmp coefficient."""
     # It's ok to compare relative counts for Coefficients,
     # since their ordering is a property of the form
@@ -74,7 +77,7 @@ def _cmp_coefficient(a, b):
         return 0
 
 
-def _cmp_argument(a, b):
+def _cmp_argument(a: Argument, b: Argument) -> int:
     """Cmp argument."""
     # It's ok to compare relative number and part for Arguments,
     # since their ordering is a property of the form
@@ -88,7 +91,7 @@ def _cmp_argument(a, b):
         return 0
 
 
-def _cmp_terminal_by_repr(a, b):
+def _cmp_terminal_by_repr(a: object, b: object) -> int:
     """Cmp terminal by repr."""
     # The cost of repr on a terminal is fairly small, and bounded
     x = repr(a)
@@ -97,20 +100,21 @@ def _cmp_terminal_by_repr(a, b):
 
 
 # Hack up a MultiFunction-like type dispatch for terminal comparisons
-_terminal_cmps = {}
+# The type code that a comparison is registered for fixes the type of its arguments.
+_terminal_cmps: dict[int, Callable[[Any, Any], int]] = {}
 _terminal_cmps[MultiIndex._ufl_typecode_] = _cmp_multi_index
 _terminal_cmps[Argument._ufl_typecode_] = _cmp_argument
 _terminal_cmps[Coefficient._ufl_typecode_] = _cmp_coefficient
 _terminal_cmps[Label._ufl_typecode_] = _cmp_label
 
 
-def cmp_expr(a, b):
+def cmp_expr(a: Expr, b: Expr) -> int:
     """Replacement for cmp(a, b), removed in Python 3, for Expr objects."""
     if a is b:
         return 0
     # Modelled after pre_traversal to avoid recursion:
     left = [(a, b)]
-    equal_pairs = set()
+    equal_pairs: set[tuple[int, int]] = set()
     while left:
         pair = left.pop()
         a, b = pair
@@ -175,12 +179,12 @@ def cmp_expr(a, b):
     return 0
 
 
-def sorted_expr(sequence):
+def sorted_expr(sequence: Iterable[_E]) -> list[_E]:
     """Return a canonically sorted list of Expr objects in sequence."""
     return sorted(sequence, key=cmp_to_key(cmp_expr))
 
 
-def sorted_expr_sum(seq):
+def sorted_expr_sum(seq: Iterable[Expr]) -> Expr:
     """Sorted expr sum."""
     seq2 = sorted(seq, key=cmp_to_key(cmp_expr))
     s = seq2[0]

@@ -8,7 +8,7 @@
 # Modified by Martin Alnæs 2009-2016
 
 
-def compute_indices(shape):
+def compute_indices(shape: tuple[int, ...]) -> tuple[tuple[int, ...], ...]:
     """Compute all index combinations for given shape."""
     if len(shape) == 0:
         return ((),)

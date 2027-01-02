@@ -12,16 +12,19 @@
 # Modified by Jørgen S. Dokken, 2025.
 
 import logging
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from functools import singledispatchmethod
+from typing import Any, overload
 
 from ufl.algorithms.formsplitter import extract_blocks
 
 # Other algorithms:
 from ufl.algorithms.map_integrands import map_integrands
 from ufl.algorithms.replace import replace
+from ufl.argument import BaseArgument
 from ufl.classes import (
     Argument,
+    BaseForm,
     CellAvg,
     Coefficient,
     ComponentTensor,
@@ -55,7 +58,7 @@ logger = logging.getLogger("ufl")
 
 
 # FIXME: Don't use this below, it makes partextracter more expensive than necessary
-def _expr_has_terminal_types(expr, ufl_types):
+def _expr_has_terminal_types(expr: Expr, ufl_types: type | tuple[type, ...]) -> bool:
     """Check if an expression has terminal types."""
     input = [expr]
     while input:
@@ -68,7 +71,7 @@ def _expr_has_terminal_types(expr, ufl_types):
     return False
 
 
-def zero_expr(e):
+def zero_expr(e: Expr) -> Zero:
     """Create a zero expression."""
     return Zero(e.ufl_shape, e.ufl_free_indices, e.ufl_index_dimensions)
 
@@ -80,7 +83,7 @@ Part = tuple[Expr, frozenset[Argument]]
 class PartExtracter(DAGTraverser[Part]):
     """PartExtracter extracts those parts of a form that contain the given argument(s)."""
 
-    def __init__(self, arguments: Iterable[Argument]) -> None:
+    def __init__(self, arguments: Iterable[BaseArgument]) -> None:
         """Initialise."""
         # The results are (part, provides) pairs built afresh for each node;
         # interning them with the result cache would save no memory.
@@ -330,7 +333,21 @@ class PartExtracter(DAGTraverser[Part]):
         return (self.reconstruct_if_changed(o, *components), most_provides)
 
 
-def compute_form_with_arity(form, arity, arguments=None):
+@overload
+def compute_form_with_arity(
+    form: Form, arity: int, arguments: Sequence[BaseArgument] | None = None
+) -> Form: ...
+
+
+@overload
+def compute_form_with_arity(
+    form: BaseForm, arity: int, arguments: Sequence[BaseArgument] | None = None
+) -> BaseForm | Expr: ...
+
+
+def compute_form_with_arity(
+    form: BaseForm, arity: int, arguments: Sequence[BaseArgument] | None = None
+) -> BaseForm | Expr:
     """Compute parts of form of given arity.
 
     Note:
@@ -354,7 +371,7 @@ def compute_form_with_arity(form, arity, arguments=None):
     sub_arguments = set(arguments[:arity])
     pe = PartExtracter(sub_arguments)
 
-    def _transform(e):
+    def _transform(e: Expr) -> Expr:
         e_visited, provides = pe(e)
         if provides == sub_arguments:
             return e_visited
@@ -363,7 +380,7 @@ def compute_form_with_arity(form, arity, arguments=None):
     return map_integrands(_transform, form)
 
 
-def compute_form_arities(form):
+def compute_form_arities(form: Form) -> set[int]:
     """Return set of arities of terms present in form."""
     # Extract all arguments present in form
     arguments = form.arguments()
@@ -375,16 +392,16 @@ def compute_form_arities(form):
     arities = set()
     for arity in range(len(arguments) + 1):
         # Compute parts with arity "arity"
-        parts = compute_form_with_arity(form, arity, arguments)
+        form_with_arity = compute_form_with_arity(form, arity, arguments)
 
         # Register arity if "parts" does not vanish
-        if parts and parts.integrals():
+        if form_with_arity and form_with_arity.integrals():
             arities.add(arity)
 
     return arities
 
 
-def compute_form_lhs(form):
+def compute_form_lhs(form: Form) -> Form | int:
     """Compute the left hand side of a form.
 
     Example:
@@ -398,7 +415,7 @@ def compute_form_lhs(form):
 
     form_blocks = extract_blocks(form, arity=2)
     assert isinstance(form_blocks, tuple)
-    lhs = 0
+    lhs: Form | int = 0
     for bi in form_blocks:
         assert isinstance(bi, tuple)
         for bj in bi:
@@ -407,7 +424,7 @@ def compute_form_lhs(form):
     return lhs
 
 
-def compute_form_rhs(form):
+def compute_form_rhs(form: Form) -> Form | int:
     """Compute the right hand side of a form.
 
     Example:
@@ -420,14 +437,22 @@ def compute_form_rhs(form):
 
     form_blocks = extract_blocks(form, arity=1)
     assert isinstance(form_blocks, tuple)
-    rhs = 0
+    rhs: Form | int = 0
     for bi in form_blocks:
         if bi is not None:
             rhs += compute_form_with_arity(bi, 1)
     return -rhs
 
 
-def compute_form_functional(form):
+@overload
+def compute_form_functional(form: Form) -> Form: ...
+
+
+@overload
+def compute_form_functional(form: BaseForm) -> BaseForm | Expr: ...
+
+
+def compute_form_functional(form: BaseForm) -> BaseForm | Expr:
     """Compute the functional part of a form, that is the terms independent of Arguments.
 
     (Used for testing, not sure if it's useful for anything?)
@@ -435,7 +460,9 @@ def compute_form_functional(form):
     return compute_form_with_arity(form, 0)
 
 
-def compute_form_action(form, coefficient):
+# The coefficient is a function in the space of the last argument, or for arguments with
+# parts a sequence of them, indexed by part. None stands for a new Coefficient.
+def compute_form_action(form: Form, coefficient: Any) -> Form:
     """Compute the action of a form on a Coefficient.
 
     This works simply by replacing the last Argument
@@ -453,10 +480,15 @@ def compute_form_action(form, coefficient):
     if set(parts) - {None}:
         # We assume that for MixedFunctionSpace that the max arity can be two
         highest_arity_form = compute_form_lhs(form)
-        if highest_arity_form == 0 or highest_arity_form.empty():
+        if highest_arity_form == 0 or (
+            isinstance(highest_arity_form, Form) and highest_arity_form.empty()
+        ):
             highest_arity_form = compute_form_rhs(form)
-            if highest_arity_form == 0 or highest_arity_form.empty():
+            if highest_arity_form == 0 or (
+                isinstance(highest_arity_form, Form) and highest_arity_form.empty()
+            ):
                 raise ValueError("No arguments to replace in form.")
+        assert isinstance(highest_arity_form, Form)
         arguments = highest_arity_form.arguments()
         numbers = [a.number() for a in arguments]
         max_number = max(numbers)
@@ -483,7 +515,15 @@ def compute_form_action(form, coefficient):
     return replace(form, {u: coefficient})
 
 
-def compute_energy_norm(form, coefficient):
+@overload
+def compute_energy_norm(form: Form, coefficient: Coefficient | None) -> BaseForm: ...
+
+
+@overload
+def compute_energy_norm(form: BaseForm, coefficient: Coefficient | None) -> BaseForm | Expr: ...
+
+
+def compute_energy_norm(form: BaseForm, coefficient: Coefficient | None) -> BaseForm | Expr:
     """Compute the a-norm of a Coefficient given a form a.
 
     This works simply by replacing the two Arguments
@@ -553,10 +593,10 @@ def compute_form_adjoint(
     is_mixed = any(arg.part() is not None for arg in arguments)
 
     def validate_mapping(
-        old_v: Argument,
-        old_u: Argument,
-        new_v: Argument,
-        new_u: Argument,
+        old_v: BaseArgument,
+        old_u: BaseArgument,
+        new_v: BaseArgument,
+        new_u: BaseArgument,
         check_parts: bool = False,
     ) -> None:
         """Validate the mapping of old arguments to new arguments."""
@@ -601,8 +641,13 @@ def compute_form_adjoint(
                 if block is not None:
                     v, u = block.arguments()
                     if reordered_arguments is not None:
-                        new_v = reordered_arguments[i][1]
-                        new_u = reordered_arguments[j][0]
+                        row_arguments = reordered_arguments[i]
+                        column_arguments = reordered_arguments[j]
+                        # A mixed space has one pair of arguments for each subspace.
+                        assert isinstance(row_arguments, tuple)
+                        assert isinstance(column_arguments, tuple)
+                        new_v = row_arguments[1]
+                        new_u = column_arguments[0]
                     else:
                         # NOTE: Part relates to the which subspace the argument belonds to
                         # (to be indexable by extract blocks)

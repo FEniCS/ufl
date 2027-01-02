@@ -6,14 +6,18 @@
 #
 # SPDX-License-Identifier:    LGPL-3.0-or-later
 
+from collections.abc import Mapping
+from typing import Any
+
 from ufl.algebra import Product
 from ufl.constantvalue import Zero
 from ufl.core.expr import Expr, ufl_err_str
-from ufl.core.multiindex import MultiIndex
+from ufl.core.multiindex import Index, MultiIndex
 from ufl.core.operator import Operator
 from ufl.core.ufl_type import ufl_type
 from ufl.indexed import Indexed
 from ufl.precedence import parstr
+from ufl.utils.stacks import StackDict
 
 # --- Sum over an index ---
 
@@ -24,10 +28,11 @@ class IndexSum(Operator):
 
     __slots__ = ("_dimension", "_initialised", "ufl_free_indices", "ufl_index_dimensions")
     _initialised: bool
+    ufl_operands: tuple[Expr, MultiIndex]
     ufl_free_indices: tuple[int, ...]
     ufl_index_dimensions: tuple[int, ...]
 
-    def __new__(cls, summand, index):
+    def __new__(cls, summand: Expr, index: MultiIndex) -> Expr:  # type: ignore[misc]
         """Create a new IndexSum."""
         # Error checks
         if not isinstance(summand, Expr):
@@ -38,6 +43,8 @@ class IndexSum(Operator):
             raise ValueError(f"Expecting a single Index but got {len(index)}.")
 
         (j,) = index
+        if not isinstance(j, Index):
+            raise ValueError(f"Expecting a free Index to sum over, got {ufl_err_str(j)}.")
         # Simplification to zero
         if isinstance(summand, Zero):
             sh = summand.ufl_shape
@@ -60,11 +67,13 @@ class IndexSum(Operator):
         self._initialised = False
         return self
 
-    def __init__(self, summand, index):
+    def __init__(self, summand: Expr, index: MultiIndex) -> None:
         """Initialise."""
         if self._initialised:
             return
         (j,) = index
+        # Checked in __new__, repeated for the type checker.
+        assert isinstance(j, Index)
         fi = summand.ufl_free_indices
         fid = summand.ufl_index_dimensions
         pos = fi.index(j.count())
@@ -75,26 +84,37 @@ class IndexSum(Operator):
         self._initialised = True
 
     @property
-    def ufl_shape(self):
+    def ufl_shape(self) -> tuple[int, ...]:
         """Return the shape of the first operand."""
         return self.ufl_operands[0].ufl_shape
 
-    def index(self):
+    def index(self) -> Index:
         """Get index."""
-        return self.ufl_operands[1][0]
+        i = self.ufl_operands[1][0]
+        # The constructor rejects a FixedIndex.
+        assert isinstance(i, Index)
+        return i
 
-    def dimension(self):
+    def dimension(self) -> int:
         """Get dimension."""
         return self._dimension
 
-    def _simplify_indexed(self, multiindex):
+    def _simplify_indexed(self, multiindex: MultiIndex) -> Expr:
         """Return a simplified Expr used in the constructor of Indexed(self, multiindex)."""
         A, i = self.ufl_operands
         return IndexSum(Indexed(A, multiindex), i)
 
-    def evaluate(self, x, mapping, component, index_values):
+    def evaluate(
+        self,
+        x: Any,
+        mapping: Mapping[Expr, Any],
+        component: tuple[int, ...],
+        index_values: StackDict[Index, int],
+    ) -> Any:
         """Evaluate."""
         (i,) = self.ufl_operands[1]
+        # The constructor rejects a FixedIndex.
+        assert isinstance(i, Index)
         tmp = 0
         for k in range(self._dimension):
             index_values.push(i, k)
@@ -102,6 +122,6 @@ class IndexSum(Operator):
             index_values.pop()
         return tmp
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Format as a string."""
         return f"sum_{{{self.ufl_operands[1]!s}}} {parstr(self.ufl_operands[0], self)} "

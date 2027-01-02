@@ -42,6 +42,7 @@ as IndexSum nodes over products of indexed terminals.
 from abc import abstractmethod
 from collections import defaultdict
 from functools import singledispatchmethod
+from typing import overload
 
 from ufl.algorithms.map_integrands import map_integrands
 from ufl.algorithms.remove_component_tensors import IndexReplacer
@@ -60,7 +61,8 @@ from ufl.constantvalue import ScalarValue, Zero, as_ufl
 from ufl.core.multiindex import FixedIndex, Index, IndexBase, MultiIndex
 from ufl.corealg.dag_traverser import DAGTraverser, VisitedCacheKey
 from ufl.domain import extract_unique_domain
-from ufl.form import BaseForm
+from ufl.form import BaseForm, Form
+from ufl.integral import Integral
 
 
 def _flatten_product(expr: Expr, factors: list[Expr]) -> list[Expr]:
@@ -149,7 +151,9 @@ class IndexSumSimplifier(DAGTraverser[Expr | BaseForm]):
 
         if len(with_k) == 1 and isinstance(with_k[0], IndexSum):
             # Interchange sums: sum_k sum_j f(j, k) = sum_j sum_k f(j, k)
-            summand, (j,) = with_k[0].ufl_operands
+            summand, multiindex = with_k[0].ufl_operands
+            (j,) = multiindex
+            assert isinstance(j, Index)
             inner = self._cancel(_flatten_product(summand, []), k)
             if inner is not None:
                 return _make_product(rest + [self._index_sum(inner, j)])
@@ -158,7 +162,9 @@ class IndexSumSimplifier(DAGTraverser[Expr | BaseForm]):
             # Try to push an Indexed factor into an inner IndexSum
             for f1, f2 in ((with_k[0], with_k[1]), (with_k[1], with_k[0])):
                 if isinstance(f1, Indexed) and isinstance(f2, IndexSum):
-                    summand, (j,) = f2.ufl_operands
+                    summand, multiindex = f2.ufl_operands
+                    (j,) = multiindex
+                    assert isinstance(j, Index)
                     inner = self._cancel(_flatten_product(summand, [f1]), k)
                     if inner is not None:
                         return _make_product(rest + [self._index_sum(inner, j)])
@@ -176,6 +182,7 @@ class IndexSumSimplifier(DAGTraverser[Expr | BaseForm]):
     def _(self, o: IndexSum, summand: Expr, multiindex: MultiIndex) -> Expr:
         """Simplify IndexSum."""
         (k,) = multiindex
+        assert isinstance(k, Index)
         result = self._cancel(_flatten_product(summand, []), k)
         if result is not None:
             return result
@@ -184,7 +191,7 @@ class IndexSumSimplifier(DAGTraverser[Expr | BaseForm]):
         return IndexSum(summand, multiindex)
 
 
-def _delta_cancellation(f1, f2, k):
+def _delta_cancellation(f1: Expr, f2: Expr, k: Index) -> Expr | None:
     """Match a J-Jinv contraction over the index k.
 
     Given two scalar factors of a sum over k, return the equivalent
@@ -219,7 +226,7 @@ def _delta_cancellation(f1, f2, k):
 class JacobianCanceller(IndexSumSimplifier):
     """Cancel Jacobian-inverse contractions into Kronecker deltas."""
 
-    def match(self, with_k, rest, k):
+    def match(self, with_k: list[Expr], rest: list[Expr], k: Index) -> Expr | None:
         """Replace a J-Jinv contraction over k by a Kronecker delta."""
         if len(with_k) == 2:
             delta = _delta_cancellation(with_k[0], with_k[1], k)
@@ -229,7 +236,7 @@ class JacobianCanceller(IndexSumSimplifier):
         return None
 
 
-def _identity_index(f, k):
+def _identity_index(f: Expr, k: Index) -> IndexBase | None:
     """If f is Identity[a, k] or Identity[k, a] with a != k, return a."""
     if isinstance(f, Indexed):
         A, ii = f.ufl_operands
@@ -245,7 +252,7 @@ def _identity_index(f, k):
 class IdentityEliminator(IndexSumSimplifier):
     """Eliminate Kronecker deltas represented by indexed Identity tensors."""
 
-    def match(self, with_k, rest, k):
+    def match(self, with_k: list[Expr], rest: list[Expr], k: Index) -> Expr | None:
         """Contract an Identity factor over k against the remaining factors."""
         for i, f in enumerate(with_k):
             a = _identity_index(f, k)
@@ -276,7 +283,7 @@ class IdentityEliminator(IndexSumSimplifier):
         return Indexed(A, ii)
 
 
-def _as_base_exponent(f):
+def _as_base_exponent(f: Expr) -> tuple[Expr, float] | None:
     """Destructure a factor into a (base, exponent) pair.
 
     Returns None when the factor does not have a constant real exponent.
@@ -301,7 +308,7 @@ def _as_base_exponent(f):
         return f, 1
 
 
-def _make_power(base, exponent):
+def _make_power(base: Expr, exponent: float) -> Expr:
     """Construct base ** exponent for a constant real exponent."""
     if exponent == int(exponent):
         exponent = int(exponent)
@@ -336,6 +343,7 @@ class ReciprocalCanceller(DAGTraverser[Expr]):
 
         # Collect the exponents of each base
         exponents = defaultdict(list)
+        base: Expr | None
         for f in factors:
             pair = _as_base_exponent(f)
             if pair is not None:
@@ -358,7 +366,7 @@ class ReciprocalCanceller(DAGTraverser[Expr]):
         for f in factors:
             pair = _as_base_exponent(f)
             base = pair[0] if pair is not None else None
-            if base in mixed:
+            if base is not None and base in mixed:
                 if base not in emitted:
                     emitted.add(base)
                     net = sum(exponents[base])
@@ -382,7 +390,23 @@ class ReciprocalCanceller(DAGTraverser[Expr]):
         return result
 
 
-def cancel_jacobian_products(o):
+@overload
+def cancel_jacobian_products(o: Form) -> Form: ...
+
+
+@overload
+def cancel_jacobian_products(o: Integral) -> Integral: ...
+
+
+@overload
+def cancel_jacobian_products(o: Expr) -> Expr: ...
+
+
+@overload
+def cancel_jacobian_products(o: BaseForm) -> BaseForm | Expr: ...
+
+
+def cancel_jacobian_products(o: Expr | BaseForm | Integral) -> Expr | BaseForm | Integral:
     """Cancel contractions of the Jacobian with its inverse.
 
     Args:

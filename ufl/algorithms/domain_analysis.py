@@ -13,8 +13,12 @@ from collections import defaultdict
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from ufl.classes import Coefficient
+    from ufl.core.expr import Expr
     from ufl.domain import AbstractDomain
+    from ufl.exprcontainers import ExprList, ExprMapping
 
 import ufl
 from ufl.algorithms.coordinate_derivative_helpers import (
@@ -23,7 +27,7 @@ from ufl.algorithms.coordinate_derivative_helpers import (
 )
 from ufl.algorithms.renumbering import renumber_indices
 from ufl.domain import Mesh, sort_domains
-from ufl.form import Form
+from ufl.form import Form, ZeroBaseForm
 from ufl.integral import Integral, SubdomainId, subdomain_id_sort_key
 from ufl.protocols import id_or_none
 from ufl.sorting import cmp_expr, sorted_expr
@@ -97,7 +101,7 @@ class IntegralData:
         # in ffc:
         self.metadata = metadata
 
-    def __lt__(self, other):
+    def __lt__(self, other: IntegralData) -> bool:
         """Check if self is less than other."""
         # To preserve behaviour of extract_integral_data:
         return (
@@ -118,7 +122,8 @@ class IntegralData:
             ),
         )
 
-    def __eq__(self, other):
+    # Compares attributes without checking the type of ``other``, so it only accepts IntegralData.
+    def __eq__(self, other: IntegralData) -> bool:  # type: ignore[override]
         """Check for equality."""
         # Currently only used for tests:
         return (
@@ -129,7 +134,7 @@ class IntegralData:
             and self.domain_integral_type_map == other.domain_integral_type_map
         )
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Format as a string."""
         s = f"IntegralData over domain({self.integral_type}, {self.subdomain_id})"
         s += " with integrals:\n"
@@ -143,11 +148,11 @@ class ExprTupleKey:
 
     __slots__ = ("x",)
 
-    def __init__(self, x):
+    def __init__(self, x: tuple[Expr, dict[str, Any]]) -> None:
         """Initialise."""
         self.x = x
 
-    def __lt__(self, other):
+    def __lt__(self, other: ExprTupleKey) -> bool:
         """Check if self is less than other."""
         # Comparing expression first
         c = cmp_expr(self.x[0], other.x[0])
@@ -162,7 +167,11 @@ class ExprTupleKey:
             return mds < mdo
 
 
-def group_integrals_by_domain_and_type(integrals, domains):
+def group_integrals_by_domain_and_type(
+    integrals: Iterable[Integral], domains: Iterable[AbstractDomain]
+) -> defaultdict[
+    tuple[AbstractDomain, str], defaultdict[tuple[tuple[Mesh, str], ...], list[Integral]]
+]:
     """Group integrals by domain and type.
 
     Args:
@@ -187,10 +196,10 @@ def group_integrals_by_domain_and_type(integrals, domains):
     return integrals_by_domain_and_type
 
 
-def integral_subdomain_ids(integral):
+def integral_subdomain_ids(integral: Integral) -> str | tuple[int | numbers.Integral | str, ...]:
     """Return the explicit subdomain ids or a special integration region."""
     did = integral.subdomain_id()
-    if did in ("everywhere", "otherwise"):
+    if isinstance(did, str) and did in ("everywhere", "otherwise"):
         return did
     if isinstance(did, (numbers.Integral, str)):
         return (did,)
@@ -201,7 +210,7 @@ def integral_subdomain_ids(integral):
 
 def rearrange_integrals_by_single_subdomains(
     integrals: list[Integral], do_append_everywhere_integrals: bool
-) -> dict[int | str, list[Integral]]:
+) -> dict[int | numbers.Integral | str, list[Integral]]:
     """Rearrange integrals over multiple subdomains to single subdomain integrals.
 
     Args:
@@ -258,7 +267,9 @@ def rearrange_integrals_by_single_subdomains(
     return single_subdomain_integrals
 
 
-def accumulate_integrands_with_same_metadata(integrals):
+def accumulate_integrands_with_same_metadata(
+    integrals: Iterable[Integral],
+) -> list[tuple[Expr, dict[str, Any]]]:
     """Accumulate integrands with the same metedata.
 
     Args:
@@ -313,7 +324,9 @@ def build_integral_data(integrals: tuple[Integral, ...]) -> list[IntegralData]:
         ufl_domain = integral.ufl_domain()
         subdomain_ids = integral.subdomain_id()
         extra_domain_integral_type_tuple = tuple(integral.extra_domain_integral_type_map().items())
-        if "everywhere" in subdomain_ids:
+        # The subdomain ids are a tuple after group_form_integrals. A single name is searched
+        # like a tuple, and a single integer fails with a TypeError. Left for the maintainers.
+        if "everywhere" in subdomain_ids:  # type: ignore[operator]
             raise ValueError(
                 "'everywhere' not a valid subdomain id. "
                 "Did you forget to call group_form_integrals?"
@@ -327,7 +340,11 @@ def build_integral_data(integrals: tuple[Integral, ...]) -> list[IntegralData]:
 
     # Build list with canonical ordering, iteration over dicts
     # is not deterministic across python versions
-    def keyfunc(item):
+    def keyfunc(
+        item: tuple[
+            tuple[AbstractDomain, str, SubdomainId, tuple[tuple[Mesh, str], ...]], list[Integral]
+        ],
+    ) -> tuple[Any, ...]:
         (d, itype, sid, extra_d_itype_tuple), _integrals = item
         return (
             d._ufl_sort_key_(),
@@ -339,25 +356,32 @@ def build_integral_data(integrals: tuple[Integral, ...]) -> list[IntegralData]:
     integral_datas = []
     for (d, itype, sid, extra_d_itype_tuple), _itgs in sorted(itgs.items(), key=keyfunc):
         d_itype_tuple = ((d, itype),) + extra_d_itype_tuple
+        # IntegralData is declared for a Mesh, and the integration domain of an Integral
+        # as an AbstractDomain. Left for the maintainers to decide which it should be.
         integral_datas.append(
             IntegralData(
-                d,
+                d,  # type: ignore[arg-type]
                 itype,
                 sid,
                 _itgs,
                 {},
-                dict(d_itype_tuple),
+                dict(d_itype_tuple),  # type: ignore[arg-type]
             )
         )
     return integral_datas
 
 
-def group_form_integrals(form, domains, do_append_everywhere_integrals=True):
+def group_form_integrals(
+    form: Form | ZeroBaseForm,
+    domains: Iterable[AbstractDomain],
+    do_append_everywhere_integrals: bool = True,
+) -> Form:
     """Group integrals by domain and type, performing canonical simplification.
 
     Args:
         form:
-            the Form to group the integrals of.
+            the Form to group the integrals of. A ZeroBaseForm, which has no integrals,
+            gives an empty Form.
         domains:
             an iterable of Domains.
         do_append_everywhere_integrals:
@@ -391,9 +415,12 @@ def group_form_integrals(form, domains, do_append_everywhere_integrals=True):
                     # strip the coordinate derivatives from all integrals
                     # this yields a list of the form [(coordinate derivative, integral), ...]
                     stripped_integrals_and_coordderivs = strip_coordinate_derivatives(ss_integrals)
+                    # Every list of single subdomain integrals has an integral, and only an
+                    # empty list is not returned as a list.
+                    assert isinstance(stripped_integrals_and_coordderivs, list)
 
                     # now group the integrals by the coordinate derivative
-                    def calc_hash(cd):
+                    def calc_hash(cd: list[tuple[ExprList, ExprList, ExprMapping]]) -> int:
                         return sum(
                             sum(tuple_elem._ufl_compute_hash_() for tuple_elem in tuple_)
                             for tuple_ in cd
@@ -444,7 +471,7 @@ def group_form_integrals(form, domains, do_append_everywhere_integrals=True):
         ufl_domain = integral.ufl_domain()
         metadata = integral.metadata()
         meta_hash = hash(canonicalize_metadata(metadata))
-        subdomain_id = integral.subdomain_id()
+        integral_subdomain_id = integral.subdomain_id()
         subdomain_data = id_or_none(integral.subdomain_data())
         extra_domain_integral_type_tuple = tuple(integral.extra_domain_integral_type_map().items())
         integrand = renumber_indices(integral.integrand())
@@ -456,7 +483,7 @@ def group_form_integrals(form, domains, do_append_everywhere_integrals=True):
             subdomain_data,
             extra_domain_integral_type_tuple,
         )
-        unique_integrals[key] += (subdomain_id,)
+        unique_integrals[key] += (integral_subdomain_id,)
         metadata_table[key] = metadata
 
     grouped_integrals = []
@@ -483,7 +510,7 @@ def group_form_integrals(form, domains, do_append_everywhere_integrals=True):
     return Form(grouped_integrals)
 
 
-def reconstruct_form_from_integral_data(integral_data):
+def reconstruct_form_from_integral_data(integral_data: Iterable[IntegralData]) -> Form:
     """Reconstruct a form from integral data."""
     integrals = []
     for ida in integral_data:

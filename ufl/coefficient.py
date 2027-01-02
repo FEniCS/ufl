@@ -11,15 +11,24 @@
 # Modified by Cecile Daversin-Catty, 2018.
 # Modified by Ignacia Fierro-Piccardo 2023.
 
-from typing import cast
+from collections.abc import Hashable, Mapping
+from typing import Any, Self, cast, overload
 
 from ufl.argument import Argument
+from ufl.core.expr import Expr
 from ufl.core.terminal import FormArgument
 from ufl.core.ufl_type import UFLType, ufl_type
 from ufl.domain import AbstractDomain
 from ufl.duals import is_dual, is_primal
+from ufl.finiteelement import AbstractFiniteElement
 from ufl.form import BaseForm
-from ufl.functionspace import AbstractFunctionSpace, BaseFunctionSpace, MixedFunctionSpace
+from ufl.functionspace import (
+    AbstractFunctionSpace,
+    BaseFunctionSpace,
+    DualSpace,
+    FunctionSpace,
+    MixedFunctionSpace,
+)
 from ufl.split_functions import split
 from ufl.utils.counted import Counted
 
@@ -36,12 +45,13 @@ class BaseCoefficient(UFLType, Counted):
 
     _ufl_function_space: BaseFunctionSpace
     _ufl_shape: tuple[int, ...]
+    _repr: str
 
-    def __getnewargs__(self):
+    def __getnewargs__(self) -> tuple[BaseFunctionSpace, int]:
         """Get new args."""
         return (self._ufl_function_space, self._count)
 
-    def __init__(self, function_space, count=None):
+    def __init__(self, function_space: AbstractFunctionSpace, count: int | None = None) -> None:
         """Initalise."""
         Counted.__init__(self, count, Coefficient)
 
@@ -61,7 +71,7 @@ class BaseCoefficient(UFLType, Counted):
         self._repr = f"BaseCoefficient({self._ufl_function_space!r}, {self._count!r})"  # type: ignore[misc]
 
     @property
-    def ufl_shape(self):
+    def ufl_shape(self) -> tuple[int, ...]:
         """Return the associated UFL shape."""
         return self._ufl_shape
 
@@ -69,15 +79,15 @@ class BaseCoefficient(UFLType, Counted):
         """Get the function space of this coefficient."""
         return self._ufl_function_space
 
-    def ufl_domain(self):
+    def ufl_domain(self) -> AbstractDomain | None:
         """Shortcut to get the domain of the function space of this coefficient."""
         return self._ufl_function_space.ufl_domain()
 
-    def ufl_element(self):
+    def ufl_element(self) -> AbstractFiniteElement:
         """Shortcut to get the finite element of the function space of this coefficient."""
         return self._ufl_function_space.ufl_element()
 
-    def is_cellwise_constant(self):
+    def is_cellwise_constant(self) -> bool:
         """Return whether this expression is spatially constant over each cell."""
         return self.ufl_element().is_cellwise_constant()
 
@@ -85,7 +95,7 @@ class BaseCoefficient(UFLType, Counted):
         """Return tuple of domains related to this terminal object."""
         return self._ufl_function_space.ufl_domains()
 
-    def _ufl_signature_data_(self, renumbering):
+    def _ufl_signature_data_(self, renumbering: Mapping[Any, int]) -> Hashable:
         """Signature data.
 
         Signature data for form arguments depend on the global numbering
@@ -95,15 +105,15 @@ class BaseCoefficient(UFLType, Counted):
         fsdata = self._ufl_function_space._ufl_signature_data_(renumbering)
         return ("Coefficient", count, fsdata)
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Format as a string."""
         return f"w_{self._count}"
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         """Representation."""
         return self._repr
 
-    def __eq__(self, other):
+    def __eq__(self, other: object) -> bool:
         """Check equality."""
         if not isinstance(other, BaseCoefficient):
             return False
@@ -112,8 +122,12 @@ class BaseCoefficient(UFLType, Counted):
         return self._count == other._count and self._ufl_function_space == other._ufl_function_space
 
 
+# A Cofunction is both a BaseCoefficient and a BaseForm, whose interfaces differ:
+# BaseCoefficient.ufl_domain returns None where BaseForm.ufl_domain raises, and
+# BaseForm.__eq__, which is used, builds an Equation where BaseCoefficient.__eq__
+# returns a bool. The ignores on the class and on __eq__ mark these two conflicts.
 @ufl_type
-class Cofunction(BaseCoefficient, BaseForm):
+class Cofunction(BaseCoefficient, BaseForm):  # type: ignore[misc]
     """UFL form argument type: Representation of a form coefficient from a dual space."""
 
     __slots__ = (
@@ -131,9 +145,9 @@ class Cofunction(BaseCoefficient, BaseForm):
     _dual = True
     _ufl_is_terminal_ = True
 
-    __eq__ = BaseForm.__eq__
+    __eq__ = BaseForm.__eq__  # type: ignore[assignment]
 
-    def __new__(cls, *args, **kw):
+    def __new__(cls, *args: Any, **kw: Any) -> Self:
         """Create a new Cofunction."""
         if args[0] and is_primal(args[0]):
             raise ValueError(
@@ -142,7 +156,7 @@ class Cofunction(BaseCoefficient, BaseForm):
             )
         return super().__new__(cls)
 
-    def __init__(self, function_space, count=None):
+    def __init__(self, function_space: AbstractFunctionSpace, count: int | None = None) -> None:
         """Initialise."""
         BaseCoefficient.__init__(self, function_space, count)
         BaseForm.__init__(self)
@@ -161,7 +175,7 @@ class Cofunction(BaseCoefficient, BaseForm):
             self._count == other._count and self._ufl_function_space == other._ufl_function_space
         )
 
-    def __hash__(self):
+    def __hash__(self) -> int:
         """Hash."""
         return hash(("Cofunction", hash(self._ufl_function_space), self._count))
 
@@ -184,13 +198,26 @@ class Coefficient(FormArgument, BaseCoefficient):
     __str__ = BaseCoefficient.__str__
     _ufl_signature_data_ = BaseCoefficient._ufl_signature_data_
 
-    def __new__(cls, *args, **kw):
+    # For a dual space the constructor returns a Cofunction, which is not a Coefficient:
+    # mypy reports that with [misc] and then takes every call to give a Coefficient.
+    @overload
+    def __new__(cls, function_space: DualSpace, /, *args: Any, **kw: Any) -> Cofunction: ...  # type: ignore[misc]
+
+    @overload
+    def __new__(cls, function_space: FunctionSpace, /, *args: Any, **kw: Any) -> Self: ...
+
+    @overload
+    def __new__(  # type: ignore[misc]
+        cls, function_space: AbstractFunctionSpace, /, *args: Any, **kw: Any
+    ) -> "Self | Cofunction": ...
+
+    def __new__(cls, *args: Any, **kw: Any) -> "Self | Cofunction":  # type: ignore[misc]
         """Create a new Coefficient."""
         if args[0] and is_dual(args[0]):
             return Cofunction(*args, **kw)
         return super().__new__(cls)
 
-    def __init__(self, function_space, count=None):
+    def __init__(self, function_space: AbstractFunctionSpace, count: int | None = None) -> None:
         """Initialise."""
         FormArgument.__init__(self)
         BaseCoefficient.__init__(self, function_space, count)
@@ -206,7 +233,7 @@ class Coefficient(FormArgument, BaseCoefficient):
         """Get the UFL domains."""
         return BaseCoefficient.ufl_domains(self)
 
-    def __eq__(self, other):
+    def __eq__(self, other: object) -> bool:
         """Check equality."""
         if not isinstance(other, Coefficient):
             return False
@@ -214,7 +241,7 @@ class Coefficient(FormArgument, BaseCoefficient):
             return True
         return self._count == other._count and self._ufl_function_space == other._ufl_function_space
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         """Representation."""
         return self._repr
 
@@ -222,7 +249,21 @@ class Coefficient(FormArgument, BaseCoefficient):
 # --- Helper functions for subfunctions on mixed elements ---
 
 
-def Coefficients(function_space):
+@overload
+def Coefficients(function_space: MixedFunctionSpace) -> list[Coefficient | Cofunction]: ...
+
+
+@overload
+def Coefficients(function_space: FunctionSpace) -> tuple[Expr, ...]: ...
+
+
+@overload
+def Coefficients(function_space: BaseFunctionSpace) -> tuple[Expr, ...] | tuple[Cofunction]: ...
+
+
+def Coefficients(
+    function_space: MixedFunctionSpace | BaseFunctionSpace,
+) -> list[Coefficient | Cofunction] | tuple[Expr, ...] | tuple[Cofunction]:
     """Create a Coefficient in a mixed space.
 
     Returns a tuple with the function components corresponding to the subelements.

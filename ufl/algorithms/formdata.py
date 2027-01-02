@@ -24,16 +24,18 @@ from ufl.algorithms.apply_restrictions import apply_restrictions, default_restri
 from ufl.algorithms.check_arities import check_integrand_arity
 from ufl.algorithms.domain_analysis import IntegralData, reconstruct_form_from_integral_data
 from ufl.algorithms.replace import replace
-from ufl.classes import Argument, Coefficient, FunctionSpace, GeometricFacetQuantity
+from ufl.argument import BaseArgument
+from ufl.classes import Coefficient, FunctionSpace, GeometricFacetQuantity
 from ufl.constantvalue import Zero
 from ufl.corealg.traversal import traverse_unique_terminals
 from ufl.domain import AbstractDomain, MeshSequence, extract_domains, extract_unique_domain
+from ufl.finiteelement import AbstractFiniteElement
 from ufl.form import Form
 from ufl.utils.formatting import estr, lstr, tstr
 
 
 def _check_form_arity(
-    integral_data: list[IntegralData], arguments: tuple[Argument], complex_mode: bool
+    integral_data: list[IntegralData], arguments: tuple[BaseArgument, ...], complex_mode: bool
 ) -> None:
     """Check if form arity is valid."""
     for integral in integral_data:
@@ -48,21 +50,27 @@ def _compute_max_subdomain_ids(integral_data: list[IntegralData]) -> dict[str, i
         it = itg_data.integral_type
         for integral in itg_data.integrals:
             # Convert string for default integral to -1
-            sids = (-1 if isinstance(si, str) else si for si in integral.subdomain_id())
+            # The subdomain ids are a tuple after group_form_integrals. A single name is
+            # iterated like a tuple, and a single integer fails with a TypeError. Left for
+            # the maintainers.
+            sids = (
+                -1 if isinstance(si, str) else int(si)
+                for si in integral.subdomain_id()  # type: ignore[union-attr]
+            )
             newmax = max(sids) + 1
             prevmax = max_subdomain_ids.get(it, 0)
             max_subdomain_ids[it] = max(prevmax, newmax)
     return max_subdomain_ids
 
 
-def _check_elements(form_data):
+def _check_elements(form_data: "FormData") -> None:
     """Check elements."""
     for element in chain(form_data.unique_elements, form_data.unique_sub_elements):
         if element.cell is None:
             raise ValueError(f"Found element with undefined cell: {element}")
 
 
-def _check_facet_geometry(integral_data):
+def _check_facet_geometry(integral_data: list[IntegralData]) -> None:
     """Check facet geometry."""
     for itg_data in integral_data:
         for itg in itg_data.integrals:
@@ -75,7 +83,9 @@ def _check_facet_geometry(integral_data):
                             f"Not expecting a terminal object on a "
                             f"mesh sequence at this stage: found {expr!r}"
                         )
-                    it = itg_data.domain_integral_type_map[domain]
+                    # The map is declared with Mesh keys, and the domain of a geometric
+                    # quantity as an AbstractDomain.
+                    it = itg_data.domain_integral_type_map[domain]  # type: ignore[index]
                     # Facet geometry is only valid in facet integrals.
                     # Allowing interface integrals to pass as well, although
                     # that's not really strict enough.
@@ -151,7 +161,10 @@ class FormData:
             for itg in itg_data.integrals:
                 itg_coeffs.update(extract_coefficients(itg.integrand()))
             # Store with IntegralData object
-            itg_data.integral_coefficients = itg_coeffs
+            # The coefficients of an integrand can include a Cofunction, in an operator
+            # such as Interpolate, which the Coefficient types declared in IntegralData
+            # and FormData do not allow. Left for the maintainers to decide.
+            itg_data.integral_coefficients = itg_coeffs  # type: ignore[assignment]
 
         # Figure out which coefficients from the original form are
         # actually used in any integral (Differentiation may reduce the
@@ -266,7 +279,7 @@ class FormData:
         _check_facet_geometry(self.integral_data)
         _check_form_arity(self.integral_data, self.original_form.arguments(), complex_mode)
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Return formatted summary of form data."""
         types = sorted(self.max_subdomain_ids.keys())
         geometry = (("Geometric dimension", self.geometric_dimension),)
@@ -298,17 +311,17 @@ class FormData:
         return self._reduced_coefficients
 
     @property
-    def num_coefficients(self):
+    def num_coefficients(self) -> int:
         """Number of active coefficients in the form."""
         return len(self.reduced_coefficients)
 
     @property
-    def rank(self):
+    def rank(self) -> int:
         """Rank of the form."""
         return len(self.original_form.arguments())
 
     @cached_property
-    def geometric_dimension(self):
+    def geometric_dimension(self) -> int:
         """Geometric dimension of the form."""
         domains = extract_domains(self.original_form())
         gdims = set([domain.geometric_dimension for domain in domains])
@@ -336,19 +349,19 @@ class FormData:
         return self._coefficient_elements
 
     @cached_property
-    def coordinate_elements(self):
+    def coordinate_elements(self) -> tuple[AbstractFiniteElement, ...]:
         """The set of coordinate elements in the form."""
         return tuple(domain.ufl_coordinate_element() for domain in self.original_form.ufl_domains())
 
     @cached_property
-    def unique_elements(self):
+    def unique_elements(self) -> tuple[AbstractFiniteElement, ...]:
         """Set of unique elements (not expanded for sub elements) in the form."""
         return unique_tuple(
             self.argument_elements + self.coefficient_elements + self.coordinate_elements
         )
 
     @cached_property
-    def unique_sub_elements(self):
+    def unique_sub_elements(self) -> tuple[AbstractFiniteElement, ...]:
         """Set of unique elements (expanded by sub elements) in the form."""
         all_elements = self.argument_elements + self.coefficient_elements + self.coordinate_elements
         all_sub_elements = extract_sub_elements(all_elements)
@@ -360,16 +373,16 @@ class FormData:
         return self._coefficient_split
 
     @cached_property
-    def preprocessed_form(self):
+    def preprocessed_form(self) -> Form:
         """This is used in tests and is rather slow."""
         return reconstruct_form_from_integral_data(self.integral_data)
 
     @property
-    def original_form(self):
+    def original_form(self) -> Form:
         """The input UFL form."""
         return self._original_form
 
     @property
-    def original_coefficient_positions(self):
+    def original_coefficient_positions(self) -> list[int]:
         """Original placement of coefficients in form."""
         return self._original_coefficient_positions

@@ -594,15 +594,15 @@ class CellSequence(AbstractCell):
             cells = self._cells
         return type(self)(cells)
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         """Representation."""
         return f"{type(self).__name__}({self._cells!r})"
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Format as a string."""
         return f"<{type(self).__name__} #{self._cells}>"
 
-    def _ufl_hash_data_(self):
+    def _ufl_hash_data_(self) -> tuple[typing.Hashable, ...]:
         """UFL hash data."""
         return ("CellSequence", tuple(c._ufl_hash_data_() for c in self._cells))
 

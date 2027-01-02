@@ -5,13 +5,17 @@
 #
 # SPDX-License-Identifier:    LGPL-3.0-or-later
 
+from collections.abc import Iterable, Sequence
+from types import EllipsisType
+
+from ufl.core.expr import Expr
 from ufl.core.multiindex import FixedIndex, Index, IndexBase, indices
 
 # FIXME: Some of these might be merged into one function, some might
 # be optimized
 
 
-def unique_sorted_indices(indices):
+def unique_sorted_indices(indices: Iterable[tuple[int, int]]) -> tuple[tuple[int, int], ...]:
     """Get unique sorted indices.
 
     Given a list of (id, dim) tuples already sorted by id,
@@ -19,7 +23,7 @@ def unique_sorted_indices(indices):
     Also checks that the dimensions of duplicates are matching.
     """
     newindices = []
-    prev = (None, None)
+    prev: tuple[int | None, int | None] = (None, None)
     for i in indices:
         if i[0] != prev[0]:
             newindices.append(i)
@@ -30,7 +34,9 @@ def unique_sorted_indices(indices):
     return tuple(newindices)
 
 
-def merge_unique_indices(afi, afid, bfi, bfid):
+def merge_unique_indices(
+    afi: tuple[int, ...], afid: tuple[int, ...], bfi: tuple[int, ...], bfid: tuple[int, ...]
+) -> tuple[tuple[int, ...], tuple[int, ...]]:
     """Merge two pairs of (index ids, index dimensions) sequences into one pair without duplicates.
 
     The id tuples afi, bfi are assumed already sorted by id.
@@ -80,19 +86,21 @@ def merge_unique_indices(afi, afid, bfi, bfid):
     return tuple(fi), tuple(fid)
 
 
-def remove_indices(fi, fid, rfi):
+def remove_indices(
+    fi: tuple[int, ...], fid: tuple[int, ...], rfi: Sequence[int]
+) -> tuple[tuple[int, ...], tuple[int, ...], tuple[int, ...]]:
     """Remove indices."""
     if not rfi:
-        return fi, fid
+        return fi, fid, ()
 
     rfip = sorted((r, p) for p, r in enumerate(rfi))
 
     nrfi = len(rfi)
     nfi = len(fi)
-    shape = [None] * nrfi
+    shape: list[int | None] = [None] * nrfi
     k = 0
     pos = 0
-    newfiid = []
+    newfiid: list[tuple[int, int]] = []
     while pos < nfi:
         rk = rfip[k][0]
 
@@ -125,10 +133,15 @@ def remove_indices(fi, fid, rfi):
     # Unpack into two tuples
     fi, fid = zip(*newfiid) if newfiid else ((), ())
 
-    return fi, fid, tuple(shape)
+    # The check for None repeats the assert above for the type checker.
+    return fi, fid, tuple(s for s in shape if s is not None)
 
 
-def create_slice_indices(component, shape, fi):
+def create_slice_indices(
+    component: Sequence[IndexBase | int | slice | EllipsisType],
+    shape: tuple[int, ...],
+    fi: tuple[int, ...],
+) -> tuple[tuple[IndexBase, ...], tuple[Index, ...], tuple[Index, ...]]:
     """Create slice indices."""
     all_indices: list[IndexBase] = []
     slice_indices = []
@@ -170,7 +183,7 @@ def create_slice_indices(component, shape, fi):
 
 
 # Outer etc.
-def merge_nonoverlapping_indices(a, b):
+def merge_nonoverlapping_indices(a: Expr, b: Expr) -> tuple[tuple[int, ...], tuple[int, ...]]:
     """Merge non-overlapping free indices into one representation.
 
     Example:
@@ -196,7 +209,9 @@ def merge_nonoverlapping_indices(a, b):
 
 
 # Product
-def merge_overlapping_indices(afi, afid, bfi, bfid):
+def merge_overlapping_indices(
+    afi: tuple[int, ...], afid: tuple[int, ...], bfi: tuple[int, ...], bfid: tuple[int, ...]
+) -> tuple[tuple[int, ...], tuple[int, ...], tuple[int, ...], tuple[int, ...]]:
     """Merge overlapping free indices into one free and one repeated representation.
 
     Example:

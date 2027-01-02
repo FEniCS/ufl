@@ -9,10 +9,12 @@
 # Modified by Anders Logg 2008-2016
 # Modified by Massimiliano Leoni, 2016.
 
+from __future__ import annotations
+
 import numbers
 from collections.abc import Sequence
 from itertools import chain
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, NoReturn, cast
 
 from ufl.checks import is_true_ufl_scalar
 from ufl.constantvalue import as_ufl
@@ -21,7 +23,18 @@ from ufl.domain import AbstractDomain, as_domain, extract_domains
 from ufl.protocols import id_or_none
 
 if TYPE_CHECKING:
+    from typing import Protocol
+
     from ufl.form import Form
+    from ufl.integral import SubdomainId
+
+    class _HasUFLDomain(Protocol):
+        """An object that knows its domain, such as the mesh of a problem solving environment."""
+
+        def ufl_domain(self) -> AbstractDomain | None:
+            """Return the domain."""
+            ...
+
 
 # Export list for ufl.classes
 __all_classes__ = ["Measure", "MeasureSum", "MeasureProduct"]
@@ -63,7 +76,7 @@ facet_integral_types = ("exterior_facet", "interior_facet")
 ridge_integral_types = ("ridge",)
 
 
-def register_integral_type(integral_type, measure_name):
+def register_integral_type(integral_type: str, measure_name: str) -> None:
     """Register an integral type."""
     global integral_type_to_measure_name, measure_name_to_integral_type
     if measure_name != integral_type_to_measure_name.get(integral_type, measure_name):
@@ -74,7 +87,7 @@ def register_integral_type(integral_type, measure_name):
     measure_name_to_integral_type[measure_name] = integral_type
 
 
-def as_integral_type(integral_type):
+def as_integral_type(integral_type: str) -> str:
     """Map short name to long name and require a valid one."""
     integral_type = integral_type.replace(" ", "_")
     integral_type = measure_name_to_integral_type.get(integral_type, integral_type)
@@ -83,12 +96,12 @@ def as_integral_type(integral_type):
     return integral_type
 
 
-def integral_types():
+def integral_types() -> tuple[str, ...]:
     """Return a tuple of all domain type strings."""
     return tuple(sorted(integral_type_to_measure_name.keys()))
 
 
-def measure_names():
+def measure_names() -> tuple[str, ...]:
     """Return a tuple of all measure name strings."""
     return tuple(sorted(measure_name_to_integral_type.keys()))
 
@@ -109,16 +122,19 @@ class Measure:
         "_subdomain_data",
         "_subdomain_id",
     )
+    _domain: AbstractDomain | None
+    _subdomain_id: SubdomainId
+    _intersect_measures: tuple[Measure, ...]
 
     def __init__(
         self,
-        integral_type,  # "dx" etc
-        domain=None,
-        subdomain_id="everywhere",
-        metadata=None,
-        subdomain_data=None,
-        intersect_measures=None,
-    ):
+        integral_type: str,  # "dx" etc
+        domain: AbstractDomain | _HasUFLDomain | None = None,
+        subdomain_id: SubdomainId | Sequence[int | numbers.Integral | str] = "everywhere",
+        metadata: dict[str, Any] | None = None,
+        subdomain_data: Any = None,
+        intersect_measures: Sequence[Measure] | None = None,
+    ) -> None:
         """Initialise.
 
         Args:
@@ -168,7 +184,9 @@ class Measure:
                     raise ValueError(f"Invalid subdomain_id {did}.")
         else:
             if not isinstance(subdomain_id, (numbers.Integral, str)):
-                raise ValueError(f"Invalid subdomain_id {subdomain_id}.")
+                # A bytes object is a sequence of ints for a type checker. It is rejected
+                # here, and the message shows it as it is written.
+                raise ValueError(f"Invalid subdomain_id {subdomain_id}.")  # type: ignore[str-bytes-safe]
         self._subdomain_id = subdomain_id
 
         # Validate compiler options are None or dict
@@ -195,34 +213,39 @@ class Measure:
                 raise ValueError(
                     f"All intersect measures must have empty metadata: got {intersect_measures}"
                 )
-            _intersect_measures = {}
+            _intersect_measures: dict[Any, Any] = {}
+            # An intersect measure without a domain is not handled: sorting fails with an
+            # AttributeError. Left for the maintainers to decide what it should do.
             self._intersect_measures = tuple(
-                sorted(intersect_measures, key=lambda m: m.ufl_domain()._ufl_sort_key_())
+                sorted(
+                    intersect_measures,
+                    key=lambda m: m.ufl_domain()._ufl_sort_key_(),  # type: ignore[union-attr]
+                )
             )
 
-    def integral_type(self):
+    def integral_type(self) -> str:
         """Return the domain type.
 
         Valid domain types are "cell", "exterior_facet", "interior_facet", etc.
         """
         return self._integral_type
 
-    def ufl_domain(self):
+    def ufl_domain(self) -> AbstractDomain | None:
         """Return the domain associated with this measure.
 
         This may be None or a Domain object.
         """
         return self._domain
 
-    def subdomain_id(self):
+    def subdomain_id(self) -> SubdomainId:
         """Return the subdomain id of this measure (integer or string)."""
         return self._subdomain_id
 
-    def intersect_measures(self):
+    def intersect_measures(self) -> tuple[Measure, ...]:
         """Return the intersect measures."""
         return self._intersect_measures
 
-    def metadata(self):
+    def metadata(self) -> dict[str, Any]:
         """Return the integral metadata.
 
         This data is not interpreted by UFL.
@@ -233,13 +256,13 @@ class Measure:
 
     def reconstruct(
         self,
-        integral_type=None,
-        subdomain_id=None,
-        domain=None,
-        metadata=None,
-        subdomain_data=None,
-        intersect_measures=None,
-    ):
+        integral_type: str | None = None,
+        subdomain_id: SubdomainId | Sequence[int | numbers.Integral | str] | None = None,
+        domain: AbstractDomain | _HasUFLDomain | None = None,
+        metadata: dict[str, Any] | None = None,
+        subdomain_data: Any = None,
+        intersect_measures: Sequence[Measure] | None = None,
+    ) -> Measure:
         """Construct a new Measure object with some properties replaced with new values.
 
         Example:
@@ -270,7 +293,7 @@ class Measure:
             intersect_measures=intersect_measures,
         )
 
-    def subdomain_data(self):
+    def subdomain_data(self) -> Any:
         """Return the integral subdomain_data.
 
         This data is not interpreted by
@@ -284,14 +307,18 @@ class Measure:
     # some tutorials write e.g. dx(0, {...}) to set metadata.
     def __call__(
         self,
-        subdomain_id=None,
-        metadata=None,
-        domain=None,
-        subdomain_data=None,
-        degree=None,
-        scheme=None,
-        intersect_measures=None,
-    ):
+        subdomain_id: SubdomainId
+        | Sequence[int | numbers.Integral | str]
+        | AbstractDomain
+        | _HasUFLDomain
+        | None = None,
+        metadata: dict[str, Any] | None = None,
+        domain: AbstractDomain | _HasUFLDomain | None = None,
+        subdomain_data: Any = None,
+        degree: Any = None,
+        scheme: Any = None,
+        intersect_measures: Sequence[Measure] | None = None,
+    ) -> Measure:
         """Reconfigure measure with new domain specification or metadata."""
         # Let syntax dx() mean integral over everywhere
         all_args = (subdomain_id, metadata, domain, subdomain_data, degree, scheme)
@@ -308,7 +335,8 @@ class Measure:
                 raise ValueError(
                     "Ambiguous: setting domain both as keyword argument and first argument."
                 )
-            subdomain_id, domain = "everywhere", subdomain_id
+            # hasattr does not narrow the type of the first argument to an object with a domain.
+            subdomain_id, domain = "everywhere", subdomain_id  # type: ignore[assignment]
 
         # If degree or scheme is set, inject into metadata. This is a
         # quick fix to enable the dx(..., degree=3) notation.
@@ -331,7 +359,7 @@ class Measure:
             intersect_measures=intersect_measures,
         )
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Format as a string."""
         name = integral_type_to_measure_name[self._integral_type]
         args = []
@@ -349,7 +377,7 @@ class Measure:
 
         return "{}({})".format(name, ", ".join(args))
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         """Return a repr string for this Measure."""
         args = []
         args.append(repr(integral_type_to_measure_name[self._integral_type]))
@@ -368,7 +396,7 @@ class Measure:
         r = "{}({})".format(type(self).__name__, ", ".join(args))
         return r
 
-    def __hash__(self):
+    def __hash__(self) -> int:
         """Return a hash value for this Measure."""
         metadata_hashdata = tuple(sorted((k, id(v)) for k, v in list(self._metadata.items())))
         hashdata = (
@@ -381,7 +409,7 @@ class Measure:
         )
         return hash(hashdata)
 
-    def __eq__(self, other):
+    def __eq__(self, other: object) -> bool:
         """Checks if two Measures are equal."""
         if not isinstance(other, Measure):
             return False
@@ -398,7 +426,7 @@ class Measure:
             and self._intersect_measures == other._intersect_measures
         )
 
-    def __add__(self, other):
+    def __add__(self, other: Measure) -> MeasureSum:
         """Add two measures (self+other).
 
         Creates an intermediate object used for the notation
@@ -411,7 +439,7 @@ class Measure:
             # Can only add Measures
             return NotImplemented
 
-    def __mul__(self, other):
+    def __mul__(self, other: Measure) -> MeasureProduct:
         """Multiply two measures (self*other).
 
         Creates an intermediate object used for the notation
@@ -426,7 +454,7 @@ class Measure:
             # Can't multiply Measure from the right with non-Measure type
             return NotImplemented
 
-    def __rmul__(self, integrand: Expr | float) -> "Form":
+    def __rmul__(self, integrand: Expr | float) -> Form:
         """Multiply a scalar expression with measure to construct a form with a single integral.
 
         This is to implement the notation
@@ -500,8 +528,11 @@ class Measure:
             subdomain_id=subdomain_id,
             metadata=self.metadata(),
             subdomain_data=self.subdomain_data(),
+            # Each intersect measure has a domain, or the constructor would have failed,
+            # and Integral checks that the domain is a Mesh.
             extra_domain_integral_type_map={
-                m.ufl_domain(): m.integral_type() for m in self.intersect_measures()
+                m.ufl_domain(): m.integral_type()  # type: ignore[misc]
+                for m in self.intersect_measures()
             },
         )
         return Form([integral])
@@ -518,16 +549,16 @@ class MeasureSum:
 
     __slots__ = ("_measures",)
 
-    def __init__(self, *measures):
+    def __init__(self, *measures: Measure) -> None:
         """Initialise."""
         self._measures = measures
 
-    def __rmul__(self, other: Expr | float) -> "Form":
+    def __rmul__(self, other: Expr | float) -> Form:
         """Multiply."""
         integrals = [other * m for m in self._measures]
         return cast("Form", sum(integrals))
 
-    def __add__(self, other):
+    def __add__(self, other: Measure | MeasureSum) -> MeasureSum:
         """Add."""
         if isinstance(other, Measure):
             return MeasureSum(*(self._measures + (other,)))
@@ -535,7 +566,7 @@ class MeasureSum:
             return MeasureSum(*(self._measures + other._measures))
         return NotImplemented
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Format as a string."""
         return "{\n    " + "\n  + ".join(map(str, self._measures)) + "\n}"
 
@@ -553,29 +584,28 @@ class MeasureProduct:
 
     __slots__ = ("_measures",)
 
-    def __init__(self, *measures):
+    def __init__(self, *measures: Measure) -> None:
         """Create MeasureProduct from given list of measures."""
         self._measures = measures
         if len(self._measures) < 2:
             raise ValueError("Expecting at least two measures.")
 
-    def __mul__(self, other):
+    def __mul__(self, other: Measure) -> MeasureProduct:
         """Flatten multiplication of product measures.
 
         This is to ensure that (dm1*dm2)*dm3 is stored as a simple
         list (dm1,dm2,dm3) in a single MeasureProduct.
         """
         if isinstance(other, Measure):
-            measures = self.sub_measures() + [other]
-            return MeasureProduct(*measures)
+            return MeasureProduct(*self.sub_measures(), other)
         else:
             return NotImplemented
 
-    def __rmul__(self, integrand):
+    def __rmul__(self, integrand: Expr | float) -> NoReturn:
         """Multiply."""
         # TODO: Implement MeasureProduct.__rmul__ to construct integral and form somehow.
         raise NotImplementedError()
 
-    def sub_measures(self):
+    def sub_measures(self) -> tuple[Measure, ...]:
         """Return submeasures."""
         return self._measures

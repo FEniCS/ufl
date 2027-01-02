@@ -2,9 +2,10 @@ __authors__ = "Martin Sandve Alnæs"
 __date__ = "2011-04-14"
 
 import numpy as np
+import pytest
 
-from ufl import PermutationSymbol, as_matrix, as_vector, indices, product
-from ufl.classes import Indexed
+from ufl import Index, PermutationSymbol, as_matrix, as_vector, indices, product
+from ufl.classes import FixedIndex, Indexed
 from ufl.constantvalue import ComplexValue, FloatValue, IntValue, Zero, as_ufl
 
 
@@ -22,6 +23,26 @@ def test_zero(self):
     # it will collide with 0 as key in dicts...
     self.assertNotEqual(hash(z1), hash(0.0))
     self.assertNotEqual(hash(z1), hash(0))
+
+
+def test_zero_free_indices_are_validated():
+    i = Index()
+
+    # Free indices by count, with a tuple of dimensions.
+    z = Zero((), (i.count(),), (3,))
+    assert z.ufl_free_indices == (i.count(),)
+    assert z.ufl_index_dimensions == (3,)
+    for index_dimensions in (None, [3], ("a",), {i: 3}):
+        with pytest.raises(ValueError):
+            Zero((), (i.count(),), index_dimensions)
+
+    # Old format: Index objects, with a dict of dimensions.
+    z = Zero((), (i,), {i: 3})
+    assert z.ufl_free_indices == (i.count(),)
+    assert z.ufl_index_dimensions == (3,)
+    for index_dimensions in (None, (3,), {i.count(): 3}):
+        with pytest.raises(ValueError):
+            Zero((), (i,), index_dimensions)
 
 
 def test_float(self):
@@ -131,6 +152,15 @@ def test_permutation_symbol_3(self):
     self.assertIsInstance(e[i, j, k], Indexed)
     x = (0, 0, 0)
     self.assertEqual((e[i, j, k] * e[i, j, k])(x), 6)
+
+
+def test_permutation_symbol_fixed_indices():
+    e = PermutationSymbol(3)
+    for i in range(3):
+        for j in range(3):
+            for k in range(3):
+                assert e[FixedIndex(i), FixedIndex(j), FixedIndex(k)] == e[i, j, k]
+                assert e[FixedIndex(i), j, FixedIndex(k)] == e[i, j, k]
 
 
 def test_permutation_symbol_n(self):

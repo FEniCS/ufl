@@ -7,15 +7,19 @@
 #
 # Modified by Nacime Bouziani, 2021-2022.
 
+from typing import Any
+
 from ufl import matrix  # noqa 401
 from ufl.algebra import Sum
-from ufl.argument import Argument, Coargument
+from ufl.argument import Argument, BaseArgument, Coargument
 from ufl.coefficient import BaseCoefficient, Coefficient
 from ufl.constantvalue import Zero
+from ufl.core.expr import Expr
 from ufl.core.ufl_type import ufl_type
 from ufl.differentiation import CoefficientDerivative
-from ufl.domain import collect_domains
+from ufl.domain import AbstractDomain, collect_domains
 from ufl.form import BaseForm, ZeroBaseForm
+from ufl.functionspace import AbstractFunctionSpace, BaseFunctionSpace
 
 # --- The Action class represents the action of a numerical object that needs
 #     to be computed at assembly time ---
@@ -48,8 +52,11 @@ class Action(BaseForm):
         "ufl_operands",
     )
     _initialised: bool
+    _left: Expr | BaseForm
+    _right: Expr | BaseForm
+    _hash: int | None
 
-    def __new__(cls, *args, **kw):
+    def __new__(cls, *args: Expr | BaseForm, **kw: Any) -> BaseForm | Expr:  # type: ignore[misc]
         """Create a new Action."""
         left, right = args
 
@@ -82,7 +89,7 @@ class Action(BaseForm):
         self._initialised = False
         return self
 
-    def __init__(self, left, right):
+    def __init__(self, left: Expr | BaseForm, right: Expr | BaseForm) -> None:
         """Initialise."""
         if self._initialised:
             return
@@ -99,15 +106,15 @@ class Action(BaseForm):
         self._hash = None
         self._initialised = True
 
-    def ufl_function_spaces(self):
+    def ufl_function_spaces(self) -> tuple[BaseFunctionSpace, ...]:
         """Get the tuple of function spaces of the arguments of the action."""
         return tuple(argument.ufl_function_space() for argument in self.arguments())
 
-    def left(self):
+    def left(self) -> Expr | BaseForm:
         """Get left."""
         return self._left
 
-    def right(self):
+    def right(self) -> Expr | BaseForm:
         """Get right."""
         return self._right
 
@@ -123,13 +130,14 @@ class Action(BaseForm):
         """Analyze which domains can be found in Action."""
         self._domains = collect_domains(self.ufl_operands)
 
-    def ufl_domains(self):
+    def ufl_domains(self) -> tuple[AbstractDomain, ...]:
         """Return all domains found in the base form."""
         if self._domains is None:
             self._analyze_domains()
+        assert self._domains is not None
         return self._domains
 
-    def equals(self, other):
+    def equals(self, other: object) -> bool:
         """Check if two Actions are equal."""
         if type(other) is not Action:
             return False
@@ -139,22 +147,22 @@ class Action(BaseForm):
         # if the underlying objects are `ufl.BaseForm`.
         return bool(self._left == other._left) and bool(self._right == other._right)
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Format as a string."""
         return f"Action({self._left}, {self._right})"
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         """Representation."""
         return self._repr
 
-    def __hash__(self):
+    def __hash__(self) -> int:
         """Hash."""
         if self._hash is None:
             self._hash = hash(("Action", hash(self._right), hash(self._left)))
         return self._hash
 
 
-def _check_function_spaces(left, right):
+def _check_function_spaces(left: Expr | BaseForm, right: Expr | BaseForm) -> None:
     """Check if the function spaces of left and right match."""
     if isinstance(left, Sum):
         for summand in left.ufl_operands:
@@ -185,6 +193,8 @@ def _check_function_spaces(left, right):
 
     # `left` can also be a Coefficient in V (= V**), e.g.
     # `action(Coefficient(V), Cofunction(V.dual()))`.
+    V_left: AbstractFunctionSpace
+    V_right: AbstractFunctionSpace
     if isinstance(left, Coefficient):
         V_left = left.ufl_function_space()
     elif isinstance(left, BaseForm):
@@ -202,7 +212,9 @@ def _check_function_spaces(left, right):
         raise TypeError("Incompatible function spaces in Action")
 
 
-def _get_action_form_arguments(left, right):
+def _get_action_form_arguments(
+    left: Expr | BaseForm, right: Expr | BaseForm
+) -> tuple[tuple[BaseArgument, ...], tuple[BaseCoefficient, ...]]:
     """Perform argument contraction to work out the arguments of Action."""
     if isinstance(left, Sum) or isinstance(right, Sum):
         # All the summands have the same arguments.
@@ -215,7 +227,13 @@ def _get_action_form_arguments(left, right):
     coefficients: tuple[BaseCoefficient, ...] = ()
     # `left` can also be a Coefficient in V (= V**), e.g.
     # `action(Coefficient(V), Cofunction(V.dual()))`.
-    left_args = left.arguments()[:-1] if not isinstance(left, Coefficient) else ()
+    # A left operand that is an expression without arguments(), such as an Argument paired
+    # with a ZeroBaseForm, fails here with an AttributeError. Left for the maintainers.
+    left_args = (
+        left.arguments()[:-1]  # type: ignore[union-attr]
+        if not isinstance(left, Coefficient)
+        else ()
+    )
     if isinstance(right, BaseForm):
         arguments = left_args + right.arguments()[1:]
         coefficients += right.coefficients()

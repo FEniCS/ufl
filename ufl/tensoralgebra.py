@@ -7,7 +7,7 @@
 
 from ufl.algebra import Conj
 from ufl.constantvalue import Zero
-from ufl.core.expr import ufl_err_str
+from ufl.core.expr import Expr, ufl_err_str
 from ufl.core.operator import Operator
 from ufl.core.ufl_type import ufl_type
 from ufl.index_combination_utils import merge_nonoverlapping_indices
@@ -49,7 +49,7 @@ class CompoundTensorOperator(Operator):
 
     __slots__ = ()
 
-    def __init__(self, operands):
+    def __init__(self, operands: tuple[Expr, ...]) -> None:
         """Initialise."""
         Operator.__init__(self, operands)
 
@@ -93,36 +93,36 @@ class Transposed(CompoundTensorOperator):
 
     __slots__ = ()
 
-    def __new__(cls, A):
+    def __new__(cls, A: Expr) -> Expr:  # type: ignore[misc]
         """Create new Transposed."""
         if isinstance(A, Zero):
             a, b = A.ufl_shape
             return Zero((b, a), A.ufl_free_indices, A.ufl_index_dimensions)
         return CompoundTensorOperator.__new__(cls)
 
-    def __init__(self, A):
+    def __init__(self, A: Expr) -> None:
         """Initialise."""
         CompoundTensorOperator.__init__(self, (A,))
         if len(A.ufl_shape) != 2:
             raise ValueError("Transposed is only defined for rank 2 tensors.")
 
     @property
-    def ufl_shape(self):
+    def ufl_shape(self) -> tuple[int, ...]:
         """Get the UFL shape."""
         s = self.ufl_operands[0].ufl_shape
         return (s[1], s[0])
 
     @property
-    def ufl_free_indices(self):
+    def ufl_free_indices(self) -> tuple[int, ...]:
         """Return the free indices of the first operand."""
         return self.ufl_operands[0].ufl_free_indices
 
     @property
-    def ufl_index_dimensions(self):
+    def ufl_index_dimensions(self) -> tuple[int, ...]:
         """Return the index dimensions of the first operand."""
         return self.ufl_operands[0].ufl_index_dimensions
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Format as a string."""
         return f"{parstr(self.ufl_operands[0], self)}^T"
 
@@ -135,7 +135,7 @@ class Outer(CompoundTensorOperator):
     ufl_free_indices: tuple[int, ...]
     ufl_index_dimensions: tuple[int, ...]
 
-    def __new__(cls, a, b):
+    def __new__(cls, a: Expr, b: Expr) -> Expr:  # type: ignore[misc]
         """Create new Outer."""
         ash, bsh = a.ufl_shape, b.ufl_shape
         if isinstance(a, Zero) or isinstance(b, Zero):
@@ -145,7 +145,7 @@ class Outer(CompoundTensorOperator):
             return Conj(a) * b
         return CompoundTensorOperator.__new__(cls)
 
-    def __init__(self, a, b):
+    def __init__(self, a: Expr, b: Expr) -> None:
         """Initialise."""
         CompoundTensorOperator.__init__(self, (a, b))
         fi, fid = merge_nonoverlapping_indices(a, b)
@@ -153,11 +153,11 @@ class Outer(CompoundTensorOperator):
         self.ufl_index_dimensions = fid
 
     @property
-    def ufl_shape(self):
+    def ufl_shape(self) -> tuple[int, ...]:
         """Get the UFL shape."""
         return self.ufl_operands[0].ufl_shape + self.ufl_operands[1].ufl_shape
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Format as a string."""
         return f"{parstr(self.ufl_operands[0], self)} (X) {parstr(self.ufl_operands[1], self)}"
 
@@ -170,7 +170,7 @@ class Inner(CompoundTensorOperator):
     ufl_free_indices: tuple[int, ...]
     ufl_index_dimensions: tuple[int, ...]
 
-    def __new__(cls, a, b):
+    def __new__(cls, a: Expr, b: Expr) -> Expr:  # type: ignore[misc]
         """Create new Inner."""
         # Checks
         ash, bsh = a.ufl_shape, b.ufl_shape
@@ -191,7 +191,7 @@ class Inner(CompoundTensorOperator):
 
         return CompoundTensorOperator.__new__(cls)
 
-    def __init__(self, a, b):
+    def __init__(self, a: Expr, b: Expr) -> None:
         """Initialise."""
         CompoundTensorOperator.__init__(self, (a, b))
 
@@ -201,7 +201,7 @@ class Inner(CompoundTensorOperator):
 
     ufl_shape = ()
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Format as a string."""
         return f"{parstr(self.ufl_operands[0], self)} : {parstr(self.ufl_operands[1], self)}"
 
@@ -214,7 +214,7 @@ class Dot(CompoundTensorOperator):
     ufl_free_indices: tuple[int, ...]
     ufl_index_dimensions: tuple[int, ...]
 
-    def __new__(cls, a, b):
+    def __new__(cls, a: Expr, b: Expr) -> Expr:  # type: ignore[misc]
         """Create new Dot."""
         ash = a.ufl_shape
         bsh = b.ufl_shape
@@ -240,7 +240,7 @@ class Dot(CompoundTensorOperator):
 
         return CompoundTensorOperator.__new__(cls)
 
-    def __init__(self, a, b):
+    def __init__(self, a: Expr, b: Expr) -> None:
         """Initialise."""
         CompoundTensorOperator.__init__(self, (a, b))
         fi, fid = merge_nonoverlapping_indices(a, b)
@@ -248,11 +248,11 @@ class Dot(CompoundTensorOperator):
         self.ufl_index_dimensions = fid
 
     @property
-    def ufl_shape(self):
+    def ufl_shape(self) -> tuple[int, ...]:
         """Get the UFL shape."""
         return self.ufl_operands[0].ufl_shape[:-1] + self.ufl_operands[1].ufl_shape[1:]
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Format as a string."""
         return f"{parstr(self.ufl_operands[0], self)} . {parstr(self.ufl_operands[1], self)}"
 
@@ -265,7 +265,7 @@ class Perp(CompoundTensorOperator):
     ufl_index_dimensions = ()
     __slots__ = ()
 
-    def __new__(cls, A):
+    def __new__(cls, A: Expr) -> Expr:  # type: ignore[misc]
         """Create new Perp."""
         sh = A.ufl_shape
 
@@ -281,13 +281,13 @@ class Perp(CompoundTensorOperator):
 
         return CompoundTensorOperator.__new__(cls)
 
-    def __init__(self, A):
+    def __init__(self, A: Expr) -> None:
         """Initialise."""
         CompoundTensorOperator.__init__(self, (A,))
 
     ufl_shape = (2,)
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Format as a string."""
         return f"perp({self.ufl_operands[0]})"
 
@@ -300,7 +300,7 @@ class Cross(CompoundTensorOperator):
     ufl_free_indices: tuple[int, ...]
     ufl_index_dimensions: tuple[int, ...]
 
-    def __new__(cls, a, b):
+    def __new__(cls, a: Expr, b: Expr) -> Expr:  # type: ignore[misc]
         """Create new Cross."""
         ash = a.ufl_shape
         bsh = b.ufl_shape
@@ -319,7 +319,7 @@ class Cross(CompoundTensorOperator):
 
         return CompoundTensorOperator.__new__(cls)
 
-    def __init__(self, a, b):
+    def __init__(self, a: Expr, b: Expr) -> None:
         """Initialise."""
         CompoundTensorOperator.__init__(self, (a, b))
         fi, fid = merge_nonoverlapping_indices(a, b)
@@ -328,7 +328,7 @@ class Cross(CompoundTensorOperator):
 
     ufl_shape = (3,)
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Format as a string."""
         return f"{parstr(self.ufl_operands[0], self)} x {parstr(self.ufl_operands[1], self)}"
 
@@ -339,7 +339,7 @@ class Trace(CompoundTensorOperator):
 
     __slots__ = ()
 
-    def __new__(cls, A):
+    def __new__(cls, A: Expr) -> Expr:  # type: ignore[misc]
         """Create new Trace."""
         # Checks
         if len(A.ufl_shape) != 2:
@@ -351,23 +351,23 @@ class Trace(CompoundTensorOperator):
 
         return CompoundTensorOperator.__new__(cls)
 
-    def __init__(self, A):
+    def __init__(self, A: Expr) -> None:
         """Initialise."""
         CompoundTensorOperator.__init__(self, (A,))
 
     ufl_shape = ()
 
     @property
-    def ufl_free_indices(self):
+    def ufl_free_indices(self) -> tuple[int, ...]:
         """Return the free indices of the first operand."""
         return self.ufl_operands[0].ufl_free_indices
 
     @property
-    def ufl_index_dimensions(self):
+    def ufl_index_dimensions(self) -> tuple[int, ...]:
         """Return the index dimensions of the first operand."""
         return self.ufl_operands[0].ufl_index_dimensions
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Format as a string."""
         return f"tr({self.ufl_operands[0]})"
 
@@ -381,7 +381,7 @@ class Determinant(CompoundTensorOperator):
     ufl_index_dimensions = ()
     __slots__ = ()
 
-    def __new__(cls, A):
+    def __new__(cls, A: Expr) -> Expr:  # type: ignore[misc]
         """Create new Determinant."""
         sh = A.ufl_shape
         r = len(sh)
@@ -403,11 +403,11 @@ class Determinant(CompoundTensorOperator):
 
         return CompoundTensorOperator.__new__(cls)
 
-    def __init__(self, A):
+    def __init__(self, A: Expr) -> None:
         """Initialise."""
         CompoundTensorOperator.__init__(self, (A,))
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Format as a string."""
         return f"det({self.ufl_operands[0]})"
 
@@ -422,7 +422,7 @@ class Inverse(CompoundTensorOperator):
     ufl_index_dimensions = ()
     __slots__ = ()
 
-    def __new__(cls, A):
+    def __new__(cls, A: Expr) -> Expr:  # type: ignore[misc]
         """Create new Inverse."""
         sh = A.ufl_shape
         r = len(sh)
@@ -445,16 +445,16 @@ class Inverse(CompoundTensorOperator):
 
         return CompoundTensorOperator.__new__(cls)
 
-    def __init__(self, A):
+    def __init__(self, A: Expr) -> None:
         """Initialise."""
         CompoundTensorOperator.__init__(self, (A,))
 
     @property
-    def ufl_shape(self):
+    def ufl_shape(self) -> tuple[int, ...]:
         """Return the shape of the first operand."""
         return self.ufl_operands[0].ufl_shape
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Format as a string."""
         return f"{parstr(self.ufl_operands[0], self)}^-1"
 
@@ -467,7 +467,7 @@ class Cofactor(CompoundTensorOperator):
     ufl_index_dimensions = ()
     __slots__ = ()
 
-    def __init__(self, A):
+    def __init__(self, A: Expr) -> None:
         """Initialise."""
         CompoundTensorOperator.__init__(self, (A,))
 
@@ -483,11 +483,11 @@ class Cofactor(CompoundTensorOperator):
             raise ValueError("Cannot take cofactor of zero matrix.")
 
     @property
-    def ufl_shape(self):
+    def ufl_shape(self) -> tuple[int, ...]:
         """Return the shape of the first operand."""
         return self.ufl_operands[0].ufl_shape
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Format as a string."""
         return f"cofactor({self.ufl_operands[0]})"
 
@@ -498,7 +498,7 @@ class Deviatoric(CompoundTensorOperator):
 
     __slots__ = ()
 
-    def __new__(cls, A):
+    def __new__(cls, A: Expr) -> Expr:  # type: ignore[misc]
         """Create new Deviatoric."""
         sh = A.ufl_shape
 
@@ -518,26 +518,26 @@ class Deviatoric(CompoundTensorOperator):
 
         return CompoundTensorOperator.__new__(cls)
 
-    def __init__(self, A):
+    def __init__(self, A: Expr) -> None:
         """Initialise."""
         CompoundTensorOperator.__init__(self, (A,))
 
     @property
-    def ufl_shape(self):
+    def ufl_shape(self) -> tuple[int, ...]:
         """Return the shape of the first operand."""
         return self.ufl_operands[0].ufl_shape
 
     @property
-    def ufl_free_indices(self):
+    def ufl_free_indices(self) -> tuple[int, ...]:
         """Return the free indices of the first operand."""
         return self.ufl_operands[0].ufl_free_indices
 
     @property
-    def ufl_index_dimensions(self):
+    def ufl_index_dimensions(self) -> tuple[int, ...]:
         """Return the index dimensions of the first operand."""
         return self.ufl_operands[0].ufl_index_dimensions
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Format as a string."""
         return f"dev({self.ufl_operands[0]})"
 
@@ -548,7 +548,7 @@ class Skew(CompoundTensorOperator):
 
     __slots__ = ()
 
-    def __new__(cls, A):
+    def __new__(cls, A: Expr) -> Expr:  # type: ignore[misc]
         """Create new Skew."""
         sh = A.ufl_shape
         Afi = A.ufl_free_indices
@@ -567,26 +567,26 @@ class Skew(CompoundTensorOperator):
 
         return CompoundTensorOperator.__new__(cls)
 
-    def __init__(self, A):
+    def __init__(self, A: Expr) -> None:
         """Initialise."""
         CompoundTensorOperator.__init__(self, (A,))
 
     @property
-    def ufl_shape(self):
+    def ufl_shape(self) -> tuple[int, ...]:
         """Return the shape of the first operand."""
         return self.ufl_operands[0].ufl_shape
 
     @property
-    def ufl_free_indices(self):
+    def ufl_free_indices(self) -> tuple[int, ...]:
         """Return the free indices of the first operand."""
         return self.ufl_operands[0].ufl_free_indices
 
     @property
-    def ufl_index_dimensions(self):
+    def ufl_index_dimensions(self) -> tuple[int, ...]:
         """Return the index dimensions of the first operand."""
         return self.ufl_operands[0].ufl_index_dimensions
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Format as a string."""
         return f"skew({self.ufl_operands[0]})"
 
@@ -597,7 +597,7 @@ class Sym(CompoundTensorOperator):
 
     __slots__ = ()
 
-    def __new__(cls, A):
+    def __new__(cls, A: Expr) -> Expr:  # type: ignore[misc]
         """Create new Sym."""
         sh = A.ufl_shape
         Afi = A.ufl_free_indices
@@ -618,25 +618,25 @@ class Sym(CompoundTensorOperator):
 
         return CompoundTensorOperator.__new__(cls)
 
-    def __init__(self, A):
+    def __init__(self, A: Expr) -> None:
         """Initialise."""
         CompoundTensorOperator.__init__(self, (A,))
 
     @property
-    def ufl_shape(self):
+    def ufl_shape(self) -> tuple[int, ...]:
         """Return the shape of the first operand."""
         return self.ufl_operands[0].ufl_shape
 
     @property
-    def ufl_free_indices(self):
+    def ufl_free_indices(self) -> tuple[int, ...]:
         """Return the free indices of the first operand."""
         return self.ufl_operands[0].ufl_free_indices
 
     @property
-    def ufl_index_dimensions(self):
+    def ufl_index_dimensions(self) -> tuple[int, ...]:
         """Return the index dimensions of the first operand."""
         return self.ufl_operands[0].ufl_index_dimensions
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Format as a string."""
         return f"sym({self.ufl_operands[0]})"

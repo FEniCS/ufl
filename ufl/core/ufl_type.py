@@ -36,11 +36,15 @@ class UFLObject(abc.ABC):
         """Hash the object."""
         return hash(self._ufl_hash_data_())
 
-    def __eq__(self, other):
+    def __eq__(self, other: object) -> bool:
         """Check if two objects are equal."""
-        return type(self) is type(other) and self._ufl_hash_data_() == other._ufl_hash_data_()
+        return (
+            isinstance(other, UFLObject)
+            and type(self) is type(other)
+            and self._ufl_hash_data_() == other._ufl_hash_data_()
+        )
 
-    def __ne__(self, other):
+    def __ne__(self, other: object) -> bool:
         """Check inequality."""
         return not self.__eq__(other)
 

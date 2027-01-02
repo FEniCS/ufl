@@ -209,7 +209,10 @@ class SingleValuedChecker(DAGTraverser[None]):
             # Not a function: the dual slot is contracted
             self._check_on(o, False, None)
         else:
-            domain = o.ufl_function_space().ufl_domain()
+            function_space = o.ufl_function_space()
+            # The element is that of the function space, so there is one.
+            assert function_space is not None
+            domain = function_space.ufl_domain()
             self._check_on(o, element.sobolev_space <= H1, domain)
         # The arguments of a derivative are in the argument slots after the
         # dual slot, which holds no value
@@ -225,7 +228,8 @@ class SingleValuedChecker(DAGTraverser[None]):
             isinstance(i, ufl.classes.FixedIndex) for i in multi_index
         ):
             component = flatten_multiindex(
-                [int(i) for i in multi_index], shape_to_strides(f.ufl_shape)
+                [int(i) for i in multi_index if isinstance(i, ufl.classes.FixedIndex)],
+                shape_to_strides(f.ufl_shape),
             )
             domain = extract_unique_domain(f, expand_mesh_sequence=False)
             element, mesh = extract_component_element_and_domain(f.ufl_element(), domain, component)

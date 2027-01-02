@@ -17,10 +17,10 @@ from ufl.corealg.dag_traverser import DAGTraverser
 class RestrictionChecker(DAGTraverser[None]):
     """Restiction checker."""
 
-    def __init__(self, require_restriction):
+    def __init__(self, require_restriction: bool) -> None:
         """Initialise."""
         super().__init__()
-        self.current_restriction = None
+        self.current_restriction: str | None = None
         self.require_restriction = require_restriction
 
     @singledispatchmethod
@@ -69,7 +69,7 @@ class RestrictionChecker(DAGTraverser[None]):
                 raise ValueError("Restrictions are only allowed for interior facet integrals.")
 
 
-def check_restrictions(expression, require_restriction):
+def check_restrictions(expression: Expr, require_restriction: bool) -> None:
     """Check that types that must be restricted are restricted in expression."""
     rules = RestrictionChecker(require_restriction)
     return rules(expression)

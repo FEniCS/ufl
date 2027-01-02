@@ -15,14 +15,23 @@ classes (functions), including TestFunction and TrialFunction.
 # Modified by Ignacia Fierro-Piccardo 2023.
 
 import numbers
-from typing import cast
+from collections.abc import Hashable, Mapping
+from typing import Any, Self, cast, overload
 
+from ufl.core.expr import Expr
 from ufl.core.terminal import FormArgument
 from ufl.core.ufl_type import ufl_type
 from ufl.domain import AbstractDomain
 from ufl.duals import is_dual, is_primal
+from ufl.finiteelement import AbstractFiniteElement
 from ufl.form import BaseForm
-from ufl.functionspace import AbstractFunctionSpace, BaseFunctionSpace, MixedFunctionSpace
+from ufl.functionspace import (
+    AbstractFunctionSpace,
+    BaseFunctionSpace,
+    DualSpace,
+    FunctionSpace,
+    MixedFunctionSpace,
+)
 from ufl.split_functions import split
 
 # Export list for ufl.classes (TODO: not actually classes: drop? these are in ufl.*)
@@ -42,12 +51,17 @@ class BaseArgument:
 
     _ufl_function_space: BaseFunctionSpace
     _ufl_shape: tuple[int, ...]
+    _number: int
+    _part: int | None
+    _repr: str
 
-    def __getnewargs__(self):
+    def __getnewargs__(self) -> tuple[BaseFunctionSpace, int, int | None]:
         """Get new args."""
         return (self._ufl_function_space, self._number, self._part)
 
-    def __init__(self, function_space, number, part=None):
+    def __init__(
+        self, function_space: AbstractFunctionSpace, number: int, part: int | None = None
+    ) -> None:
         """Initialise."""
         if not isinstance(function_space, AbstractFunctionSpace):
             raise ValueError("Expecting a FunctionSpace.")
@@ -67,12 +81,17 @@ class BaseArgument:
             raise ValueError(f"Expecting an int for number, not {number}")
         if part is not None and not isinstance(part, numbers.Integral):
             raise ValueError(f"Expecting None or an int for part, not {part}")
-        self._number = number  # type: ignore[misc]
-        self._part = part  # type: ignore[misc]
+        self._number = number
+        self._part = part
 
-        self._repr = f"BaseArgument({self._ufl_function_space}, {self._number}, {self._part})"  # type: ignore[misc]
+        self._repr = f"BaseArgument({self._ufl_function_space}, {self._number}, {self._part})"
 
-    def reconstruct(self, function_space=None, number=None, part=None):
+    def reconstruct(
+        self,
+        function_space: AbstractFunctionSpace | None = None,
+        number: int | None = None,
+        part: int | None = None,
+    ) -> Self:
         """Reconstruct."""
         function_space = function_space if function_space is not None else self._ufl_function_space
         number = number if number is not None else self._number
@@ -80,7 +99,7 @@ class BaseArgument:
         return type(self)(function_space, number, part)
 
     @property
-    def ufl_shape(self):
+    def ufl_shape(self) -> tuple[int, ...]:
         """Return the associated UFL shape."""
         return self._ufl_shape
 
@@ -88,23 +107,23 @@ class BaseArgument:
         """Get the function space of this Argument."""
         return self._ufl_function_space
 
-    def ufl_domain(self):
+    def ufl_domain(self) -> AbstractDomain | None:
         """Return the UFL domain."""
         return self._ufl_function_space.ufl_domain()
 
-    def ufl_element(self):
+    def ufl_element(self) -> AbstractFiniteElement:
         """Return The UFL element."""
         return self._ufl_function_space.ufl_element()
 
-    def number(self):
+    def number(self) -> int:
         """Return the Argument number."""
         return self._number
 
-    def part(self):
+    def part(self) -> int | None:
         """Return the part."""
         return self._part
 
-    def is_cellwise_constant(self):
+    def is_cellwise_constant(self) -> bool:
         """Return whether this expression is spatially constant over each cell."""
         # TODO: Should in principle do like with Coefficient,
         # but that may currently simplify away some arguments
@@ -116,7 +135,7 @@ class BaseArgument:
         """Return UFL domains."""
         return self._ufl_function_space.ufl_domains()
 
-    def _ufl_signature_data_(self, renumbering):
+    def _ufl_signature_data_(self, renumbering: Mapping[Any, int]) -> Hashable:
         """Signature data.
 
         Signature data for form arguments depend on the global numbering
@@ -125,7 +144,7 @@ class BaseArgument:
         fsdata = self._ufl_function_space._ufl_signature_data_(renumbering)
         return ("Argument", self._number, self._part, fsdata)
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Format as a string."""
         number = str(self._number)
         if len(number) == 1:
@@ -140,11 +159,11 @@ class BaseArgument:
                 s = f"{s}^{{{part}}}"
         return s
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         """Representation."""
         return self._repr
 
-    def __eq__(self, other):
+    def __eq__(self, other: object) -> bool:
         """Check equality.
 
         Deliberately comparing exact type and not using isinstance here,
@@ -186,13 +205,28 @@ class Argument(FormArgument, BaseArgument):
     _ufl_signature_data_ = BaseArgument._ufl_signature_data_
     __eq__ = BaseArgument.__eq__
 
-    def __new__(cls, *args, **kw):
+    # For a dual space the constructor returns a Coargument, which is not an Argument:
+    # mypy reports that with [misc] and then takes every call to give an Argument.
+    @overload
+    def __new__(cls, function_space: DualSpace, /, *args: Any, **kw: Any) -> "Coargument": ...  # type: ignore[misc]
+
+    @overload
+    def __new__(cls, function_space: FunctionSpace, /, *args: Any, **kw: Any) -> Self: ...
+
+    @overload
+    def __new__(  # type: ignore[misc]
+        cls, function_space: AbstractFunctionSpace, /, *args: Any, **kw: Any
+    ) -> "Self | Coargument": ...
+
+    def __new__(cls, *args: Any, **kw: Any) -> "Self | Coargument":  # type: ignore[misc]
         """Create new Argument."""
         if args[0] and is_dual(args[0]):
             return Coargument(*args, **kw)
         return super().__new__(cls)
 
-    def __init__(self, function_space, number, part=None):
+    def __init__(
+        self, function_space: AbstractFunctionSpace, number: int, part: int | None = None
+    ) -> None:
         """Initialise."""
         FormArgument.__init__(self)
         BaseArgument.__init__(self, function_space, number, part)
@@ -208,13 +242,17 @@ class Argument(FormArgument, BaseArgument):
         """Return UFL domains."""
         return BaseArgument.ufl_domains(self)
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         """Representation."""
         return self._repr
 
 
+# A Coargument is both a BaseForm and a BaseArgument, whose interfaces differ:
+# BaseForm.__eq__ builds an Equation where BaseArgument.__eq__ returns a bool, and
+# BaseForm.ufl_domain raises where BaseArgument.ufl_domain returns None. The ignores
+# on the class and on ufl_domain mark these two conflicts.
 @ufl_type
-class Coargument(BaseForm, BaseArgument):
+class Coargument(BaseForm, BaseArgument):  # type: ignore[misc]
     """UFL value: Representation of an argument to a form in a dual space."""
 
     __slots__ = (
@@ -233,7 +271,7 @@ class Coargument(BaseForm, BaseArgument):
     _dual = True
     _ufl_is_terminal_ = True
 
-    def __new__(cls, *args, **kw):
+    def __new__(cls, *args: Any, **kw: Any) -> Self:
         """Create a new Coargument."""
         if args[0] and is_primal(args[0]):
             raise ValueError(
@@ -242,7 +280,9 @@ class Coargument(BaseForm, BaseArgument):
             )
         return super().__new__(cls)
 
-    def __init__(self, function_space, number, part=None):
+    def __init__(
+        self, function_space: AbstractFunctionSpace, number: int, part: int | None = None
+    ) -> None:
         """Initialise."""
         BaseArgument.__init__(self, function_space, number, part)
         BaseForm.__init__(self)
@@ -260,15 +300,15 @@ class Coargument(BaseForm, BaseArgument):
         # in this order. The Argument in V comes last, so an Action contracts it.
         self._arguments = (self, Argument(self.ufl_function_space().dual(), 0))
 
-    def ufl_domain(self):
+    def ufl_domain(self) -> AbstractDomain | None:  # type: ignore[override]
         """Return the UFL domain."""
         return BaseArgument.ufl_domain(self)
 
-    def ufl_domains(self):
+    def ufl_domains(self) -> tuple[AbstractDomain, ...]:
         """Return UFL domains."""
         return BaseArgument.ufl_domains(self)
 
-    def equals(self, other):
+    def equals(self, other: object) -> bool:
         """Check equality."""
         if type(other) is not Coargument:
             return False
@@ -280,7 +320,7 @@ class Coargument(BaseForm, BaseArgument):
             and self._part == other._part
         )
 
-    def __hash__(self):
+    def __hash__(self) -> int:
         """Hash."""
         return hash(("Coargument", hash(self._ufl_function_space), self._number, self._part))
 
@@ -288,12 +328,44 @@ class Coargument(BaseForm, BaseArgument):
 # --- Helper functions for pretty syntax ---
 
 
-def TestFunction(function_space, part=None):
+@overload
+def TestFunction(function_space: DualSpace, part: int | None = None) -> Coargument: ...
+
+
+@overload
+def TestFunction(function_space: FunctionSpace, part: int | None = None) -> Argument: ...
+
+
+@overload
+def TestFunction(
+    function_space: AbstractFunctionSpace, part: int | None = None
+) -> Argument | Coargument: ...
+
+
+def TestFunction(
+    function_space: AbstractFunctionSpace, part: int | None = None
+) -> Argument | Coargument:
     """UFL value: Create a test function argument to a form."""
     return Argument(function_space, 0, part)
 
 
-def TrialFunction(function_space, part=None):
+@overload
+def TrialFunction(function_space: DualSpace, part: int | None = None) -> Coargument: ...
+
+
+@overload
+def TrialFunction(function_space: FunctionSpace, part: int | None = None) -> Argument: ...
+
+
+@overload
+def TrialFunction(
+    function_space: AbstractFunctionSpace, part: int | None = None
+) -> Argument | Coargument: ...
+
+
+def TrialFunction(
+    function_space: AbstractFunctionSpace, part: int | None = None
+) -> Argument | Coargument:
     """UFL value: Create a trial function argument to a form."""
     return Argument(function_space, 1, part)
 
@@ -301,7 +373,25 @@ def TrialFunction(function_space, part=None):
 # --- Helper functions for creating subfunctions on mixed elements ---
 
 
-def Arguments(function_space, number):
+# A mixed function space is typed for primal sub-spaces, the common case: a dual
+# sub-space gives a Coargument in its place.
+@overload
+def Arguments(function_space: MixedFunctionSpace, number: int) -> list[Argument]: ...
+
+
+@overload
+def Arguments(function_space: FunctionSpace, number: int) -> tuple[Expr, ...]: ...
+
+
+@overload
+def Arguments(
+    function_space: BaseFunctionSpace, number: int
+) -> tuple[Expr, ...] | tuple[Coargument]: ...
+
+
+def Arguments(
+    function_space: MixedFunctionSpace | BaseFunctionSpace, number: int
+) -> list[Argument] | tuple[Expr, ...] | tuple[Coargument]:
     """Create an Argument in a mixed space.
 
     Returns a tuple with the function components corresponding to the subelements.
@@ -315,7 +405,21 @@ def Arguments(function_space, number):
         return split(Argument(function_space, number))
 
 
-def TestFunctions(function_space):
+@overload
+def TestFunctions(function_space: MixedFunctionSpace) -> list[Argument]: ...
+
+
+@overload
+def TestFunctions(function_space: FunctionSpace) -> tuple[Expr, ...]: ...
+
+
+@overload
+def TestFunctions(function_space: BaseFunctionSpace) -> tuple[Expr, ...] | tuple[Coargument]: ...
+
+
+def TestFunctions(
+    function_space: MixedFunctionSpace | BaseFunctionSpace,
+) -> list[Argument] | tuple[Expr, ...] | tuple[Coargument]:
     """Create a TestFunction in a mixed space.
 
     Returns a tuple with the function components corresponding to the
@@ -324,7 +428,21 @@ def TestFunctions(function_space):
     return Arguments(function_space, 0)
 
 
-def TrialFunctions(function_space):
+@overload
+def TrialFunctions(function_space: MixedFunctionSpace) -> list[Argument]: ...
+
+
+@overload
+def TrialFunctions(function_space: FunctionSpace) -> tuple[Expr, ...]: ...
+
+
+@overload
+def TrialFunctions(function_space: BaseFunctionSpace) -> tuple[Expr, ...] | tuple[Coargument]: ...
+
+
+def TrialFunctions(
+    function_space: MixedFunctionSpace | BaseFunctionSpace,
+) -> list[Argument] | tuple[Expr, ...] | tuple[Coargument]:
     """Create a TrialFunction in a mixed space.
 
     Returns a tuple with the function components corresponding to the

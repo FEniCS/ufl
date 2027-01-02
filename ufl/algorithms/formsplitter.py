@@ -133,7 +133,9 @@ class FormSplitter(DAGTraverser[Expr]):
             if len(indices) == 1:
                 return child[indices[0]]
             elif len(indices) == len(child.ufl_operands) and all(
-                k == int(i) for k, i in enumerate(indices)
+                # All indices are fixed here; checked again for the type checker.
+                isinstance(i, FixedIndex) and k == int(i)
+                for k, i in enumerate(indices)
             ):
                 return child
             else:

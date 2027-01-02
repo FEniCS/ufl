@@ -8,10 +8,13 @@
 #
 # Modified by Nacime Bouziani, 2021-2022.
 
+from typing import Any
+
 from ufl.argument import Coargument
 from ufl.core.ufl_type import ufl_type
-from ufl.domain import collect_domains
+from ufl.domain import AbstractDomain, collect_domains
 from ufl.form import BaseForm, ZeroBaseForm
+from ufl.functionspace import BaseFunctionSpace
 
 # --- The Adjoint class represents the adjoint of a numerical object that
 #     needs to be computed at assembly time ---
@@ -38,8 +41,10 @@ class Adjoint(BaseForm):
         "_repr",
         "ufl_operands",
     )
+    _form: BaseForm
+    _hash: int | None
 
-    def __new__(cls, *args, **kw):
+    def __new__(cls, *args: BaseForm, **kw: Any) -> BaseForm:  # type: ignore[misc]
         """Create a new Adjoint."""
         form = args[0]
         # Check trivial case: This is not a ufl.Zero but a ZeroBaseForm!
@@ -59,11 +64,14 @@ class Adjoint(BaseForm):
             # Returning the primal argument avoids explicit argument
             # reconstruction, making it a robust strategy for handling
             # subclasses of `ufl.Coargument`.
-            return primal_arg
+            # The first argument of a Coargument is the Coargument itself, not the
+            # primal Argument, so this returns `form`, which is a BaseForm. Left for
+            # the maintainers to decide what it should return.
+            return primal_arg  # type: ignore[return-value]
 
         return super().__new__(cls)
 
-    def __init__(self, form):
+    def __init__(self, form: BaseForm) -> None:
         """Initialise."""
         BaseForm.__init__(self)
 
@@ -78,11 +86,11 @@ class Adjoint(BaseForm):
         self._hash = None
         self._repr = f"Adjoint({self._form!r})"
 
-    def ufl_function_spaces(self):
+    def ufl_function_spaces(self) -> tuple[BaseFunctionSpace, ...]:
         """Get the tuple of function spaces of the arguments of the adjoint."""
         return tuple(argument.ufl_function_space() for argument in self.arguments())
 
-    def form(self):
+    def form(self) -> BaseForm:
         """Return the form."""
         return self._form
 
@@ -97,13 +105,14 @@ class Adjoint(BaseForm):
         """Analyze which domains can be found in Adjoint."""
         self._domains = collect_domains(self.ufl_operands)
 
-    def ufl_domains(self):
+    def ufl_domains(self) -> tuple[AbstractDomain, ...]:
         """Return all domains found in the base form."""
         if self._domains is None:
             self._analyze_domains()
+        assert self._domains is not None
         return self._domains
 
-    def equals(self, other):
+    def equals(self, other: object) -> bool:
         """Check if two Adjoints are equal."""
         if type(other) is not Adjoint:
             return False
@@ -114,15 +123,15 @@ class Adjoint(BaseForm):
         # `ufl.BaseForm`.
         return bool(self._form == other._form)
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Format as a string."""
         return f"Adjoint({self._form})"
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         """Representation."""
         return self._repr
 
-    def __hash__(self):
+    def __hash__(self) -> int:
         """Hash."""
         if self._hash is None:
             self._hash = hash(("Adjoint", hash(self._form)))

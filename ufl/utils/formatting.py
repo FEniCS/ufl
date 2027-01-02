@@ -5,8 +5,12 @@
 #
 # SPDX-License-Identifier:    LGPL-3.0-or-later
 
+import collections.abc
 
-def camel2underscore(name):
+import ufl  # For annotations only: importing the classes here would be circular.
+
+
+def camel2underscore(name: str) -> str:
     """Convert a CamelCaps string to underscore_syntax."""
     letters = []
     lastlower = False
@@ -22,7 +26,7 @@ def camel2underscore(name):
     return "".join(letters)
 
 
-def lstr(a):
+def lstr(a: object) -> str:
     """Pretty-print list or tuple, invoking str() on items instead of repr() like str() does."""
     if isinstance(a, list):
         return "[" + ", ".join(lstr(item) for item in a) + "]"
@@ -31,7 +35,7 @@ def lstr(a):
     return str(a)
 
 
-def tstr(t, colsize=80):
+def tstr(t: collections.abc.Sequence[tuple[object, object]], colsize: int = 80) -> str:
     """Pretty-print list of tuples of key-value pairs."""
     if not t:
         return ""
@@ -61,7 +65,7 @@ def tstr(t, colsize=80):
     return s
 
 
-def istr(o):
+def istr(o: object) -> str:
     """Format object as string, inserting ? for None."""
     if o is None:
         return "?"
@@ -69,17 +73,17 @@ def istr(o):
         return str(o)
 
 
-def estr(elements):
+def estr(elements: collections.abc.Iterable[object]) -> str:
     """Format list of elements for printing."""
     return ", ".join(f"{e}" for e in elements)
 
 
-def _indent_string(n):
+def _indent_string(n: int) -> str:
     """Return indentation string."""
     return "    " * n
 
 
-def _tree_format_expression(expression, indentation, parentheses):
+def _tree_format_expression(expression: "ufl.Expr", indentation: int, parentheses: bool) -> str:
     """Tree format expression."""
     ind = _indent_string(indentation)
     if expression._ufl_is_terminal_:
@@ -98,7 +102,11 @@ def _tree_format_expression(expression, indentation, parentheses):
     return s
 
 
-def tree_format(expression, indentation=0, parentheses=True):
+def tree_format(
+    expression: "ufl.Form | ufl.Integral | ufl.Expr",
+    indentation: int = 0,
+    parentheses: bool = True,
+) -> str:
     """Tree format."""
     from ufl.core.expr import Expr
     from ufl.form import Form

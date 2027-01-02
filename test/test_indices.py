@@ -27,7 +27,8 @@ from ufl import (
     sin,
     triangle,
 )
-from ufl.classes import IndexSum
+from ufl.classes import ComponentTensor, FixedIndex, IndexSum, MultiIndex, Zero
+from ufl.index_combination_utils import remove_indices
 
 # TODO: add more expressions to test as many possible combinations of
 # index notation as feasible...
@@ -375,3 +376,30 @@ def test_renumber_indices_accepts_cofunctions():
         component for component in result.components() if type(component) is type(form)
     )
     assert renumbered_form == ufl.algorithms.renumbering.renumber_indices(form)
+
+
+def test_remove_no_indices():
+    assert remove_indices((1, 4), (2, 3), ()) == ((1, 4), (2, 3), ())
+
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    v = Coefficient(FunctionSpace(domain, LagrangeElement(triangle, 1, (2,))))
+    A = ComponentTensor(2 * v[i], MultiIndex(()))
+    assert A.ufl_shape == ()
+    assert A.ufl_free_indices == (i.count(),)
+    assert A.ufl_index_dimensions == (2,)
+
+
+def test_fixed_index_is_not_a_free_index():
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    v = Coefficient(FunctionSpace(domain, LagrangeElement(triangle, 1, (2,))))
+    fixed = MultiIndex((FixedIndex(0),))
+    zero = Zero((), (i.count(),), (2,))
+
+    # Sum over a fixed index: plain summand, product and zero
+    for summand in (v[i], 2 * v[i], zero):
+        with pytest.raises(ValueError, match="free Index"):
+            IndexSum(summand, fixed)
+
+    for expression in (v[i], zero):
+        with pytest.raises(ValueError, match="sequence of Index objects"):
+            ComponentTensor(expression, fixed)

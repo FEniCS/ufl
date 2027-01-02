@@ -25,8 +25,9 @@ from ufl.protocols import id_or_none
 __all_classes__ = ["Integral"]
 
 
-# An integer marker, a name, or a tuple of markers and names
-SubdomainId = numbers.Integral | str | tuple[numbers.Integral | str, ...]
+# An integer marker, a name, or a tuple of markers and names.
+# Type checkers do not accept an int as a numbers.Integral, so it is named too.
+SubdomainId = int | numbers.Integral | str | tuple[int | numbers.Integral | str, ...]
 
 
 class _SubdomainIdKind(enum.IntEnum):
@@ -84,7 +85,7 @@ class Integral:
         metadata: dict[str, Any],
         subdomain_data: Any,
         extra_domain_integral_type_map: dict[Mesh, str] | None = None,
-    ):
+    ) -> None:
         """Initialise.
 
         Args:
@@ -163,41 +164,41 @@ class Integral:
         """Return the integrand expression, which is an ``Expr`` instance."""
         return self._integrand
 
-    def integral_type(self):
+    def integral_type(self) -> str:
         """Return the domain type of this integral."""
         return self._integral_type
 
-    def ufl_domain(self):
+    def ufl_domain(self) -> AbstractDomain:
         """Return the integration domain of this integral."""
         return self._ufl_domain
 
-    def subdomain_id(self):
+    def subdomain_id(self) -> SubdomainId:
         """Return the subdomain id of this integral."""
         return self._subdomain_id
 
-    def extra_domain_integral_type_map(self):
+    def extra_domain_integral_type_map(self) -> dict[Mesh, str]:
         """Return the extra domain-integral_type map."""
         return self._extra_domain_integral_type_map
 
-    def metadata(self):
+    def metadata(self) -> dict[str, Any]:
         """Return the compiler metadata this integral has been annotated with."""
         return self._metadata
 
-    def subdomain_data(self):
+    def subdomain_data(self) -> Any:
         """Return the domain data of this integral."""
         return self._subdomain_data
 
-    def __neg__(self):
+    def __neg__(self) -> Integral:
         """Negate."""
         return self.reconstruct(-self._integrand)
 
-    def __mul__(self, scalar):
+    def __mul__(self, scalar: complex) -> Integral:
         """Multiply."""
         if not is_python_scalar(scalar):
             raise ValueError("Cannot multiply an integral with non-constant values.")
         return self.reconstruct(scalar * self._integrand)
 
-    def __rmul__(self, scalar):
+    def __rmul__(self, scalar: Expr | complex) -> Integral:
         """Multiply."""
         if not is_scalar_constant_expression(scalar):
             raise ValueError(
@@ -205,7 +206,7 @@ class Integral:
             )
         return self.reconstruct(scalar * self._integrand)
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Format as a string."""
         mname = ufl.measure.integral_type_to_measure_name[self._integral_type]
         temp = {
@@ -217,7 +218,7 @@ class Integral:
             f"{mname}({self._ufl_domain}[{self._subdomain_id}], {self._metadata}, {temp})"
         )
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         """Representation."""
         return (
             f"Integral({self._integrand!r}, {self._integral_type!r}, {self._ufl_domain!r}, "
@@ -225,7 +226,7 @@ class Integral:
             f"extra_domain_integral_type_map={self._extra_domain_integral_type_map!r})"
         )
 
-    def __eq__(self, other):
+    def __eq__(self, other: object) -> bool:
         """Check equality."""
         return (
             isinstance(other, Integral)
@@ -238,7 +239,7 @@ class Integral:
             and self._extra_domain_integral_type_map == other._extra_domain_integral_type_map
         )
 
-    def __hash__(self):
+    def __hash__(self) -> int:
         """Hash."""
         # Assuming few collisions by ignoring hash(self._metadata) (a
         # dict is not hashable but we assume it is immutable in

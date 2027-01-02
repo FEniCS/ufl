@@ -1,9 +1,11 @@
 """Check arities."""
 
+from collections.abc import Collection, Iterable
 from functools import singledispatchmethod
 from itertools import chain
 from typing import Any
 
+from ufl.argument import BaseArgument
 from ufl.classes import (
     Argument,
     CellAvg,
@@ -16,6 +18,7 @@ from ufl.classes import (
     Dot,
     Expr,
     FacetAvg,
+    Form,
     Grad,
     Indexed,
     IndexSum,
@@ -65,14 +68,14 @@ class ArityChecker(DAGTraverser[_Arity]):
     conjugated in the expression.
     """
 
-    def __init__(self, arguments):
+    def __init__(self, arguments: tuple[BaseArgument, ...]) -> None:
         """Initialise."""
         super().__init__(compress=False)
         self.arguments = arguments
-        self._et = ()
+        self._et: _Arity = ()
 
     @singledispatchmethod
-    def process(self, o, **kwargs):
+    def process(self, o: Expr, **kwargs: Any) -> _Arity:
         """Apply to an expression node."""
         return super().process(o, **kwargs)
 
@@ -271,7 +274,9 @@ class ArityChecker(DAGTraverser[_Arity]):
             return self._et
 
 
-def check_integrand_arity(expr, arguments, complex_mode=False):
+def check_integrand_arity(
+    expr: Expr, arguments: Iterable[BaseArgument], complex_mode: bool = False
+) -> None:
     """Check the arity of an integrand.
 
     Arity extraction records each argument as an ``(argument, is_conjugated)`` pair. This enables
@@ -296,7 +301,9 @@ def check_integrand_arity(expr, arguments, complex_mode=False):
                 raise ArityMismatch(f"Argument {arg} is spuriously conjugated in complex Form")
 
 
-def check_form_arity(form, arguments, complex_mode=False):
+def check_form_arity(
+    form: Form, arguments: Collection[BaseArgument], complex_mode: bool = False
+) -> None:
     """Check the arity of a form."""
     for itg in form.integrals():
         check_integrand_arity(itg.integrand(), arguments, complex_mode)

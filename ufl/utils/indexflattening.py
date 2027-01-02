@@ -6,8 +6,10 @@
 #
 # SPDX-License-Identifier:    LGPL-3.0-or-later
 
+import collections.abc
 
-def shape_to_strides(sh):
+
+def shape_to_strides(sh: collections.abc.Sequence[int]) -> tuple[int, ...]:
     """Return a tuple of strides given a shape tuple."""
     n = len(sh)
     if not n:
@@ -19,7 +21,9 @@ def shape_to_strides(sh):
     return tuple(strides)
 
 
-def flatten_multiindex(ii, strides):
+def flatten_multiindex(
+    ii: collections.abc.Iterable[int], strides: collections.abc.Iterable[int]
+) -> int:
     """Return the flat index corresponding to the given multiindex."""
     i = 0
     for c, s in zip(ii, strides):
@@ -27,7 +31,7 @@ def flatten_multiindex(ii, strides):
     return i
 
 
-def unflatten_index(i, strides):
+def unflatten_index(i: int, strides: collections.abc.Iterable[int]) -> tuple[int, ...]:
     """Return the multiindex corresponding to the given flat index."""
     ii = []
     for s in strides:

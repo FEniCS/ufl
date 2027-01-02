@@ -6,17 +6,39 @@
 #
 # SPDX-License-Identifier:    LGPL-3.0-or-later
 
+from collections.abc import Hashable, Mapping
+from typing import TYPE_CHECKING, Any, Protocol, TypeAlias
+
+from ufl.core.expr import Expr
 from ufl.core.terminal import Terminal
 from ufl.core.ufl_type import ufl_type
-from ufl.domain import as_domain
+from ufl.domain import AbstractDomain, as_domain
 from ufl.utils.counted import Counted
+
+if TYPE_CHECKING:
+    from ufl.form import Form
+
+
+class _HasUFLDomain(Protocol):
+    """An object that is defined on a domain, for example a function space."""
+
+    def ufl_domain(self) -> AbstractDomain | None:
+        """Return the domain."""
+
+
+# What as_domain() converts to a domain
+_DomainLike: TypeAlias = "AbstractDomain | Expr | Form | _HasUFLDomain"
 
 
 @ufl_type
 class Constant(Terminal, Counted):
     """Constant."""
 
-    def __init__(self, domain, shape=(), count=None):
+    _ufl_domain: AbstractDomain
+
+    def __init__(
+        self, domain: _DomainLike, shape: tuple[int, ...] = (), count: int | None = None
+    ) -> None:
         """Initalise."""
         Terminal.__init__(self)
         Counted.__init__(self, count, Constant)
@@ -29,31 +51,31 @@ class Constant(Terminal, Counted):
         self._repr = f"Constant({self._ufl_domain!r}, {self._ufl_shape!r}, {self._count!r})"
 
     @property
-    def ufl_shape(self):
+    def ufl_shape(self) -> tuple[int, ...]:
         """Get the UFL shape."""
         return self._ufl_shape
 
-    def ufl_domain(self):
+    def ufl_domain(self) -> AbstractDomain:
         """Get the UFL domain."""
         return self._ufl_domain
 
-    def ufl_domains(self):
+    def ufl_domains(self) -> tuple[AbstractDomain, ...]:
         """Get the UFL domains."""
         return (self.ufl_domain(),)
 
-    def is_cellwise_constant(self):
+    def is_cellwise_constant(self) -> bool:
         """Return True if the function is cellwise constant."""
         return True
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Format as a string."""
         return f"c_{self._count}"
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         """Representation."""
         return self._repr
 
-    def __eq__(self, other):
+    def __eq__(self, other: object) -> bool:
         """Check equality."""
         if not isinstance(other, Constant):
             return False
@@ -65,7 +87,7 @@ class Constant(Terminal, Counted):
             and self._ufl_shape == self._ufl_shape
         )
 
-    def _ufl_signature_data_(self, renumbering):
+    def _ufl_signature_data_(self, renumbering: Mapping[Any, int]) -> Hashable:
         """Signature data for constant depends on renumbering."""
         return (
             f"Constant({self._ufl_domain._ufl_signature_data_(renumbering)}, "
@@ -73,15 +95,13 @@ class Constant(Terminal, Counted):
         )
 
 
-def VectorConstant(domain, count=None):
+def VectorConstant(domain: _DomainLike, count: int | None = None) -> Constant:
     """Vector constant."""
-    domain = as_domain(domain)
-    return Constant(domain, shape=(domain.geometric_dimension,), count=count)
+    mesh = as_domain(domain)
+    return Constant(mesh, shape=(mesh.geometric_dimension,), count=count)
 
 
-def TensorConstant(domain, count=None):
+def TensorConstant(domain: _DomainLike, count: int | None = None) -> Constant:
     """Tensor constant."""
-    domain = as_domain(domain)
-    return Constant(
-        domain, shape=(domain.geometric_dimension, domain.geometric_dimension), count=count
-    )
+    mesh = as_domain(domain)
+    return Constant(mesh, shape=(mesh.geometric_dimension, mesh.geometric_dimension), count=count)

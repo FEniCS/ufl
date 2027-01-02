@@ -10,7 +10,9 @@
 # Modified by Johan Hake, 2010.
 
 import math
+from collections.abc import Callable, Iterable, Sequence
 from itertools import chain
+from typing import Any, TypeVar, overload
 
 from ufl.algorithms.traversal import iter_expressions
 from ufl.argument import BaseArgument, Coargument
@@ -19,23 +21,27 @@ from ufl.constant import Constant
 from ufl.core.base_form_operator import BaseFormOperator
 from ufl.core.expr import Expr
 from ufl.core.terminal import Terminal
+from ufl.core.ufl_type import UFLType
 from ufl.corealg.traversal import traverse_unique_terminals, unique_pre_traversal
 from ufl.domain import AbstractDomain, Mesh
 from ufl.finiteelement import AbstractFiniteElement
 from ufl.form import BaseForm, Form
 from ufl.geometry import GeometricQuantity
+from ufl.integral import Integral
 from ufl.utils.sorting import sorted_by_count, topological_sorting
 
 # TODO: Some of these can possibly be optimised by implementing
 # inlined stack based traversal algorithms
 
+_T = TypeVar("_T")
 
-def _sorted_by_number_and_part(seq):
+
+def _sorted_by_number_and_part(seq: Iterable[BaseArgument]) -> list[BaseArgument]:
     """Sort items by number and part."""
     return sorted(seq, key=lambda x: (x.number(), x.part()))
 
 
-def unique_tuple(objects):
+def unique_tuple(objects: Iterable[_T]) -> tuple[_T, ...]:
     """Return tuple of unique objects, preserving initial ordering."""
     unique_objects = []
     handled = set()
@@ -49,7 +55,27 @@ def unique_tuple(objects):
 # --- Utilities to extract information from an expression ---
 
 
-def extract_type(a, ufl_types, base_form_op_as_expr=None):
+@overload
+def extract_type(
+    a: Expr | BaseForm | Integral,
+    ufl_types: type[_T],
+    base_form_op_as_expr: bool | None = None,
+) -> set[_T]: ...
+
+
+@overload
+def extract_type(
+    a: Expr | BaseForm | Integral,
+    ufl_types: list[type[_T]] | tuple[type[_T], ...],
+    base_form_op_as_expr: bool | None = None,
+) -> set[_T]: ...
+
+
+def extract_type(
+    a: Expr | BaseForm | Integral,
+    ufl_types: type[Any] | list[type[Any]] | tuple[type[Any], ...],
+    base_form_op_as_expr: bool | None = None,
+) -> set[Any]:
     """Build a set of all objects found in a whose class is in ufl_types.
 
     Args:
@@ -75,7 +101,7 @@ def extract_type(a, ufl_types, base_form_op_as_expr=None):
     # BaseForms that aren't forms or base form operators
     # only contain arguments & coefficients
     if isinstance(a, BaseForm) and not isinstance(a, Form | BaseFormOperator):
-        objects: set[BaseArgument | BaseCoefficient] = set()
+        objects: set[Any] = set()
         arg_types = tuple(t for t in ufl_types if issubclass(t, BaseArgument))
         if arg_types:
             objects.update(e for e in a.arguments() if isinstance(e, arg_types))
@@ -84,6 +110,7 @@ def extract_type(a, ufl_types, base_form_op_as_expr=None):
             objects.update(e for e in a.coefficients() if isinstance(e, coeff_types))
         return objects
 
+    traversal: Callable[[Expr | BaseForm], Iterable[Expr | BaseForm]]
     if all(issubclass(t, Terminal) for t in ufl_types):
         # Optimization
         traversal = traverse_unique_terminals
@@ -96,7 +123,7 @@ def extract_type(a, ufl_types, base_form_op_as_expr=None):
     # type is in ufl_types
     base_form_ops = set(e for e in objects if isinstance(e, BaseFormOperator))
     ufl_types_no_args = tuple(t for t in ufl_types if not issubclass(t, BaseArgument))
-    base_form_objects = []
+    base_form_objects: list[Any] = []
     for o in base_form_ops:
         # This accounts for having BaseFormOperator in Forms: if N is a BaseFormOperator
         # `N(u; v*) * v * dx` <=> `action(v1 * v * dx, N(...; v*))`
@@ -129,7 +156,7 @@ def extract_type(a, ufl_types, base_form_op_as_expr=None):
     return {o for o in objects if isinstance(o, original_ufl_types)}
 
 
-def has_type(a, ufl_type):
+def has_type(a: Expr | BaseForm | Integral, ufl_type: type) -> bool:
     """Return if an object of class ufl_type or a subclass can be found in a.
 
     Args:
@@ -139,6 +166,7 @@ def has_type(a, ufl_type):
     Returns:
         Whether an object of class ufl_type can be found in a
     """
+    traversal: Callable[[Expr | BaseForm], Iterable[Expr | BaseForm]]
     if issubclass(ufl_type, Terminal):
         # Optimization
         traversal = traverse_unique_terminals
@@ -147,7 +175,7 @@ def has_type(a, ufl_type):
     return any(isinstance(o, ufl_type) for e in iter_expressions(a) for o in traversal(e))
 
 
-def has_exact_type(a, ufl_type):
+def has_exact_type(a: Expr | BaseForm | Integral, ufl_type: type[UFLType]) -> bool:
     """Return if an object of class ufl_type can be found in a.
 
     Args:
@@ -158,6 +186,7 @@ def has_exact_type(a, ufl_type):
         Whether an object of class ufl_type can be found in a
     """
     tc = ufl_type._ufl_typecode_
+    traversal: Callable[[Expr | BaseForm], Iterable[Expr | BaseForm]]
     if issubclass(ufl_type, Terminal):
         # Optimization
         traversal = traverse_unique_terminals
@@ -166,7 +195,7 @@ def has_exact_type(a, ufl_type):
     return any(o._ufl_typecode_ == tc for e in iter_expressions(a) for o in traversal(e))
 
 
-def extract_arguments(a):
+def extract_arguments(a: Expr | BaseForm | Integral) -> list[BaseArgument]:
     """Build a sorted list of all arguments in a.
 
     Args:
@@ -175,7 +204,7 @@ def extract_arguments(a):
     return _sorted_by_number_and_part(extract_type(a, BaseArgument))
 
 
-def extract_coefficients(a):
+def extract_coefficients(a: Expr | BaseForm | Integral) -> list[BaseCoefficient]:
     """Build a sorted list of all coefficients in a.
 
     Args:
@@ -184,7 +213,7 @@ def extract_coefficients(a):
     return sorted_by_count(extract_type(a, BaseCoefficient))
 
 
-def extract_constants(a):
+def extract_constants(a: Expr | BaseForm | Integral) -> list[Constant]:
     """Build a sorted list of all constants in a.
 
     Args:
@@ -193,7 +222,7 @@ def extract_constants(a):
     return sorted_by_count(extract_type(a, Constant))
 
 
-def extract_base_form_operators(a):
+def extract_base_form_operators(a: Expr | BaseForm | Integral) -> list[BaseFormOperator]:
     """Build a sorted list of all base form operators in a.
 
     Args:
@@ -202,7 +231,9 @@ def extract_base_form_operators(a):
     return sorted_by_count(extract_type(a, BaseFormOperator))
 
 
-def extract_terminals_with_domain(a):
+def extract_terminals_with_domain(
+    a: Expr | BaseForm | Integral,
+) -> tuple[list[BaseArgument], list[BaseCoefficient], list[GeometricQuantity]]:
     """Build three sorted lists of all arguments, coefficients, and geometric quantities in ``a``.
 
     This function is faster than extracting each type of terminal
@@ -257,25 +288,28 @@ def extract_terminals_with_domain(a):
     # Passed checks, so we can safely sort the instances by count
     arguments = _sorted_by_number_and_part(arguments)
     coefficients = sorted_by_count(coefficients)
-    geometric_quantities = list(
-        sorted(geometric_quantities, key=lambda gq: (type(gq).name, gq._domain._ufl_id))
-    )
+    # The keys are the pairs (geometric_quantity_type, domain id) built above
+    geometric_quantities = list(sorted(geometric_quantities, key=lambda gq: gqcounts[gq]))
 
     return arguments, coefficients, geometric_quantities
 
 
-def extract_elements(form):
+def extract_elements(form: Expr | BaseForm | Integral) -> tuple[AbstractFiniteElement, ...]:
     """Build sorted tuple of all elements used in form."""
     arguments, coefficients, _ = extract_terminals_with_domain(form)
     return tuple(f.ufl_element() for f in arguments + coefficients)
 
 
-def extract_unique_elements(form):
+def extract_unique_elements(
+    form: Expr | BaseForm | Integral,
+) -> tuple[AbstractFiniteElement, ...]:
     """Build sorted tuple of all unique elements used in form."""
     return unique_tuple(extract_elements(form))
 
 
-def extract_sub_elements(elements):
+def extract_sub_elements(
+    elements: Sequence[AbstractFiniteElement],
+) -> tuple[AbstractFiniteElement, ...]:
     """Build sorted tuple of all sub elements (including parent element)."""
     sub_elements = tuple(chain(*(e.sub_elements for e in elements)))
     if not sub_elements:
@@ -363,7 +397,7 @@ def extract_component_element_and_domain(
     raise IndexError(f"Component out of range for {element}.")
 
 
-def sort_elements(elements):
+def sort_elements(elements: Sequence[AbstractFiniteElement]) -> list[AbstractFiniteElement]:
     """Sort elements.
 
     A sort is performed so that any sub elements appear before the

@@ -30,11 +30,11 @@ from ufl.algorithms.estimate_degrees import estimate_total_polynomial_degree
 from ufl.algorithms.formdata import FormData
 from ufl.algorithms.remove_complex_nodes import remove_complex_nodes
 from ufl.algorithms.remove_component_tensors import remove_component_tensors
-from ufl.classes import Form, Jacobian, JacobianDeterminant, JacobianInverse
+from ufl.classes import Form, Jacobian, JacobianDeterminant, JacobianInverse, ZeroBaseForm
 from ufl.coefficient import Coefficient
 
 
-def attach_estimated_degrees(form):
+def attach_estimated_degrees(form: Form) -> Form:
     """Attach estimated polynomial degree to a form's integrals.
 
     Args:
@@ -55,7 +55,7 @@ def attach_estimated_degrees(form):
     return Form(new_integrals)
 
 
-def preprocess_form(form, complex_mode):
+def preprocess_form(form: Form, complex_mode: bool) -> Form | ZeroBaseForm:
     """Preprocess a form."""
     # Note: Default behaviour here will process form the way that is
     # currently expected by vanilla FFC
@@ -81,9 +81,7 @@ def preprocess_form(form, complex_mode):
     # example coefficient derivatives are more complicated to derive
     # after coefficients are rewritten, and in particular for
     # user-defined coefficient relations it just gets too messy
-    form = apply_derivatives(form)
-
-    return form
+    return apply_derivatives(form)
 
 
 def compute_form_data(
@@ -144,14 +142,14 @@ def compute_form_data(
 
     # --- Pass form integrands through some symbolic manipulation
 
-    form = preprocess_form(form, complex_mode)
+    preprocessed_form = preprocess_form(form, complex_mode)
 
     # --- Group form integrals
     # TODO: Refactor this, it's rather opaque what this does
     # TODO: Is self.original_form.ufl_domains() right here?
     #       It will matter when we start including 'num_domains' in ufc form.
     form = group_form_integrals(
-        form,
+        preprocessed_form,
         original_form.ufl_domains(),
         do_append_everywhere_integrals=do_append_everywhere_integrals,
     )
@@ -199,15 +197,18 @@ def compute_form_data(
     # Apply differentiation again, because the algorithms above can
     # generate new derivatives or rewrite expressions inside
     # derivatives
+    # apply_derivatives returns a ZeroBaseForm if every integral vanishes. It is kept in
+    # ``form`` and passed on like a Form without integrals, which the declared types of
+    # the algorithms below do not say. Left for the maintainers to decide.
     if do_apply_function_pullbacks or do_apply_geometry_lowering:
-        form = apply_derivatives(form)
+        form = apply_derivatives(form)  # type: ignore[assignment]
 
         # Neverending story: apply_derivatives introduces new Jinvs,
         # which needs more geometry lowering
         if do_apply_geometry_lowering:
             form = apply_geometry_lowering(form, lowering_preserve_types)
             # Lower derivatives that may have appeared
-            form = apply_derivatives(form)
+            form = apply_derivatives(form)  # type: ignore[assignment]
 
             if do_cancel_jacobian_products:
                 # Cancel contractions of the Jacobian with its inverse,
@@ -216,7 +217,7 @@ def compute_form_data(
                 form = cancel_jacobian_products(form)
                 # Lower the Jacobian quantities that were preserved above
                 form = apply_geometry_lowering(form, preserve_geometry_types)
-                form = apply_derivatives(form)
+                form = apply_derivatives(form)  # type: ignore[assignment]
 
     form = apply_coordinate_derivatives(form)
 

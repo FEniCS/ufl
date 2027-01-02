@@ -8,12 +8,20 @@ These are used to label expressions as variables for differentiation.
 #
 # SPDX-License-Identifier:    LGPL-3.0-or-later
 
+from collections.abc import Hashable, Mapping
+from typing import TYPE_CHECKING, Any
+
 from ufl.constantvalue import as_ufl
 from ufl.core.expr import Expr
+from ufl.core.multiindex import Index
 from ufl.core.operator import Operator
 from ufl.core.terminal import Terminal
 from ufl.core.ufl_type import ufl_type
 from ufl.utils.counted import Counted
+from ufl.utils.stacks import StackDict
+
+if TYPE_CHECKING:
+    from ufl.domain import AbstractDomain
 
 
 @ufl_type
@@ -22,43 +30,43 @@ class Label(Terminal, Counted):
 
     __slots__ = ("_count", "_counted_class")
 
-    def __init__(self, count=None):
+    def __init__(self, count: int | None = None) -> None:
         """Initialise."""
         Terminal.__init__(self)
         Counted.__init__(self, count, Label)
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Format as a string."""
         return f"Label({self._count})"
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         """Representation."""
         return f"Label({self._count})"
 
     @property
-    def ufl_shape(self):
+    def ufl_shape(self) -> tuple[int, ...]:
         """Get the UFL shape."""
         raise ValueError("Label has no shape (it is not a tensor expression).")
 
     @property
-    def ufl_free_indices(self):
+    def ufl_free_indices(self) -> tuple[int, ...]:
         """Get the UFL free indices."""
         raise ValueError("Label has no free indices (it is not a tensor expression).")
 
     @property
-    def ufl_index_dimensions(self):
+    def ufl_index_dimensions(self) -> tuple[int, ...]:
         """Get the UFL index dimensions."""
         raise ValueError("Label has no free indices (it is not a tensor expression).")
 
-    def is_cellwise_constant(self):
+    def is_cellwise_constant(self) -> bool:
         """Return true if the object is constant on each cell."""
         return True
 
-    def ufl_domains(self):
+    def ufl_domains(self) -> "tuple[AbstractDomain, ...]":
         """Return tuple of domains related to this terminal object."""
         return ()
 
-    def _ufl_signature_data_(self, renumbering):
+    def _ufl_signature_data_(self, renumbering: Mapping[Any, int]) -> Hashable:
         """UFL signature data."""
         if self not in renumbering:
             return ("Label", self._count)
@@ -84,7 +92,7 @@ class Variable(Operator):
     __slots__ = ()
     ufl_operands: tuple[Expr, Label]
 
-    def __init__(self, expression, label=None):
+    def __init__(self, expression: Expr | complex, label: Label | None = None) -> None:
         """Initalise."""
         # Conversion
         expression = as_ufl(expression)
@@ -102,30 +110,36 @@ class Variable(Operator):
         Operator.__init__(self, (expression, label))
 
     @property
-    def ufl_shape(self):
+    def ufl_shape(self) -> tuple[int, ...]:
         """Return the shape of the first operand."""
         return self.ufl_operands[0].ufl_shape
 
-    def ufl_domains(self):
+    def ufl_domains(self) -> "tuple[AbstractDomain, ...]":
         """Get the UFL domains."""
         from ufl.domain import extract_domains
 
         return extract_domains(self.ufl_operands[0])
 
-    def evaluate(self, x, mapping, component, index_values):
+    def evaluate(
+        self,
+        x: Any,
+        mapping: Mapping[Expr, Any],
+        component: tuple[int, ...],
+        index_values: StackDict[Index, int],
+    ) -> Any:
         """Evaluate."""
         a = self.ufl_operands[0].evaluate(x, mapping, component, index_values)
         return a
 
-    def expression(self):
+    def expression(self) -> Expr:
         """Get expression."""
         return self.ufl_operands[0]
 
-    def label(self):
+    def label(self) -> Label:
         """Get label."""
         return self.ufl_operands[1]
 
-    def __eq__(self, other):
+    def __eq__(self, other: object) -> bool:
         """Check equality."""
         return (
             isinstance(other, Variable)
@@ -133,6 +147,6 @@ class Variable(Operator):
             and self.ufl_operands[0] == other.ufl_operands[0]
         )
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Format as a string."""
         return f"var{self.ufl_operands[1].count()}({self.ufl_operands[0]})"

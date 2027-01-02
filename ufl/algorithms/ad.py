@@ -8,9 +8,23 @@
 #
 # Modified by Anders Logg, 2009.
 
+from typing import overload
+
 from ufl.algorithms.apply_algebra_lowering import apply_algebra_lowering
 from ufl.algorithms.apply_derivatives import apply_coefficient_derivatives, apply_derivatives
-from ufl.classes import BaseForm, Derivative, Expr
+from ufl.classes import BaseForm, Derivative, Expr, Form, ZeroBaseForm
+
+
+@overload
+def expand_derivatives(expr: Form) -> Form | ZeroBaseForm: ...
+
+
+@overload
+def expand_derivatives(expr: Expr) -> Expr: ...
+
+
+@overload
+def expand_derivatives(expr: BaseForm) -> BaseForm | Expr: ...
 
 
 def expand_derivatives(expr: Expr | BaseForm) -> Expr | BaseForm:

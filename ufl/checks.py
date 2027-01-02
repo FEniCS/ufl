@@ -9,6 +9,7 @@
 # Modified by Anders Logg, 2008-2009
 
 from functools import cache
+from typing import TypeGuard
 
 from ufl.core.expr import Expr
 from ufl.core.terminal import FormArgument
@@ -23,24 +24,24 @@ from ufl.geometry import GeometricQuantity
 from ufl.sobolevspace import H1
 
 
-def is_python_scalar(expression):
+def is_python_scalar(expression: object) -> bool:
     """Return True iff expression is of a Python scalar type."""
     return isinstance(expression, int | float | complex)
 
 
-def is_ufl_scalar(expression):
+def is_ufl_scalar(expression: object) -> bool:
     """Return True iff expression is scalar-valued, but possibly containing free indices."""
     return isinstance(expression, Expr) and not expression.ufl_shape
 
 
-def is_true_ufl_scalar(expression):
+def is_true_ufl_scalar(expression: object) -> bool:
     """Return True iff expression is scalar-valued, with no free indices."""
     return isinstance(expression, Expr) and not (
         expression.ufl_shape or expression.ufl_free_indices
     )
 
 
-def is_cellwise_constant(expr):
+def is_cellwise_constant(expr: Expr) -> bool:
     """Return whether expression is constant over a single cell."""
     # TODO: Implement more accurately considering e.g. derivatives?
     return all(e.is_cellwise_constant() for e in traverse_unique_terminals(expr))
@@ -58,7 +59,7 @@ def _base_form_operator_types(num_types: int) -> tuple[bool, ...]:
     return tuple(issubclass(cls, BaseFormOperator) for cls in registry.classes[:num_types])
 
 
-def is_scalar_constant_expression(expr):
+def is_scalar_constant_expression(expr: object) -> bool:
     """Check if an expression is a globally constant scalar expression."""
     if is_python_scalar(expr):
         return True
@@ -91,7 +92,7 @@ def is_scalar_constant_expression(expr):
     return True
 
 
-def _is_scaling_constant(expr):
+def _is_scaling_constant(expr: object) -> TypeGuard[Expr | complex]:
     """Check if an expression is a number or a scalar expression of Constants.
 
     Unlike ``is_scalar_constant_expression``, this rejects functions in a Real space,

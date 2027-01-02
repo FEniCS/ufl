@@ -166,7 +166,9 @@ class IndexExpander(DAGTraverser[Expr]):
     @process.register
     def _(self, o: IndexSum, *, component: Component, index_values: IndexValues) -> Expr:
         """Sum the summand over the values of the summation index."""
-        summand, (index,) = o.ufl_operands
+        summand, multiindex = o.ufl_operands
+        (index,) = multiindex
+        assert isinstance(index, Index)
         terms = [
             self._expand(summand, component, (*index_values, (index.count(), v)))
             for v in range(o.dimension())
@@ -188,7 +190,7 @@ class IndexExpander(DAGTraverser[Expr]):
             raise ValueError("Expecting scalar base expression.")
         if len(indices) != len(component):
             raise ValueError("Index/component mismatch.")
-        assigned = tuple((i.count(), v) for i, v in zip(indices, component))
+        assigned = tuple((i.count(), v) for i, v in zip(indices, component) if isinstance(i, Index))
         return self._expand(expression, (), (*index_values, *assigned))
 
     @process.register

@@ -18,10 +18,12 @@ import numbers
 import typing
 import warnings
 from collections import defaultdict
+from collections.abc import Iterable, Mapping, Sequence
 from itertools import chain
-from typing import Any
+from typing import Any, TypeVar, overload
 
 import ufl
+from ufl.cell import AbstractCell
 from ufl.checks import _is_scaling_constant, is_scalar_constant_expression
 from ufl.constant import Constant
 from ufl.constantvalue import Zero
@@ -108,10 +110,11 @@ class BaseForm(UFLType):
 
     _arguments: tuple[ufl.argument.BaseArgument, ...] | None
     _coefficients: tuple[ufl.coefficient.BaseCoefficient, ...] | None
-    _geometric_quantities: tuple[GeometricQuantity, ...] | None
+    # A list in a Form, which is what extract_terminals_with_domain returns.
+    _geometric_quantities: Sequence[GeometricQuantity] | None
     _domains: tuple[AbstractDomain, ...] | None
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialise."""
         # Internal variables for caching form argument/coefficient data.
         # Subclasses provide the slots, since BaseForm is a mixin without any.
@@ -130,34 +133,37 @@ class BaseForm(UFLType):
         raise NotImplementedError(f"Missing implementation of equals in {type(self).__name__}.")
 
     @property
-    def _parent_type(self):
+    def _parent_type(self) -> type[BaseForm] | type[Expr]:
         """The type whose arithmetic this object follows: ``BaseForm``, or an expression type."""
         return BaseForm
 
     # --- Accessor interface ---
-    def arguments(self):
+    def arguments(self) -> tuple[ufl.argument.BaseArgument, ...]:
         """Return all ``Argument`` objects found in form."""
         if self._arguments is None:
             self._analyze_form_arguments()
+        assert self._arguments is not None
         return self._arguments
 
-    def coefficients(self):
+    def coefficients(self) -> tuple[ufl.coefficient.BaseCoefficient, ...]:
         """Return all ``Coefficient`` objects found in form."""
         if self._coefficients is None:
             self._analyze_form_arguments()
+        assert self._coefficients is not None
         return self._coefficients
 
-    def geometric_quantities(self):
+    def geometric_quantities(self) -> Sequence[GeometricQuantity]:
         """Return all ``GeometricQuantity`` objects found in form."""
         if self._geometric_quantities is None:
             self._analyze_form_arguments()
+        assert self._geometric_quantities is not None
         return self._geometric_quantities
 
     def ufl_domains(self) -> tuple[AbstractDomain, ...]:
         """Return all domains found in the base form."""
         raise NotImplementedError
 
-    def ufl_domain(self):
+    def ufl_domain(self) -> AbstractDomain:
         """Return the single geometric integration domain occuring in the base form.
 
         Fails if multiple domains are found.
@@ -169,13 +175,13 @@ class BaseForm(UFLType):
         # Return the one and only domain
         return domain
 
-    def empty(self):
+    def empty(self) -> bool:
         """Returns whether the BaseForm has no components."""
         return False
 
     # --- Operator implementations ---
 
-    def __eq__(self, other):
+    def __eq__(self, other: object) -> Equation:  # type: ignore[override]
         """Delayed evaluation of the == operator.
 
         Just 'lhs_form == rhs_form' gives an Equation,
@@ -184,14 +190,14 @@ class BaseForm(UFLType):
         """
         return Equation(self, other)
 
-    def __radd__(self, other):
+    def __radd__(self, other: BaseForm | Zero | float) -> BaseForm:
         """Add."""
         # Ordering of form additions make no difference
         return self.__add__(other)
 
-    def __add__(self, other):
+    def __add__(self, other: BaseForm | Zero | float) -> BaseForm:
         """Add."""
-        if isinstance(other, numbers.Number) and other == 0:  # type: ignore[comparison-overlap]
+        if isinstance(other, numbers.Number) and other == 0:
             # Allow adding 0 or 0.0 as a no-op, needed for sum([a,b])
             return self
         elif isinstance(other, Zero):
@@ -207,7 +213,9 @@ class BaseForm(UFLType):
         # duplicating cases with `0` and `ufl.Zero`.
         elif isinstance(self, ZeroBaseForm):
             # Simplify addition with ZeroBaseForm
-            return other
+            # A nonzero number is returned as it is, like any other object, although
+            # it is not a BaseForm. Left for the maintainers to decide what it should do.
+            return other  # type: ignore[return-value]
 
         elif isinstance(other, BaseForm):
             # Add integrals from both forms
@@ -217,15 +225,15 @@ class BaseForm(UFLType):
             # Let python protocols do their job if we don't handle it
             return NotImplemented
 
-    def __sub__(self, other):
+    def __sub__(self, other: BaseForm | Zero | float) -> BaseForm:
         """Subtract other form from this one."""
         return self + (-other)
 
-    def __rsub__(self, other):
+    def __rsub__(self, other: BaseForm | float) -> BaseForm:
         """Subtract this form from other."""
         return other + (-self)
 
-    def __neg__(self):
+    def __neg__(self) -> BaseForm:
         """Negate all integrals in form.
 
         This enables the handy "-form" syntax for e.g. the
@@ -237,14 +245,20 @@ class BaseForm(UFLType):
             return self
         return FormSum((self, -1))
 
-    def __rmul__(self, scalar):
+    def __rmul__(self, scalar: Expr | complex) -> BaseForm:
         """Multiply all integrals in form with constant scalar value."""
         # This enables the handy "0*form" or "dt*form" syntax
         if is_scalar_constant_expression(scalar):
             return FormSum((self, scalar))
         return NotImplemented
 
-    def __mul__(self, coefficient):
+    @overload
+    def __mul__(self, coefficient: complex) -> BaseForm: ...
+
+    @overload
+    def __mul__(self, coefficient: Expr) -> BaseForm | Expr: ...
+
+    def __mul__(self, coefficient: Expr | complex) -> BaseForm | Expr:
         """Scale this form by a constant.
 
         A constant is a number or a scalar expression of Constants, and it scales
@@ -264,7 +278,7 @@ class BaseForm(UFLType):
             return BaseForm.__matmul__(self, coefficient)
         return NotImplemented
 
-    def __matmul__(self, coefficient):
+    def __matmul__(self, coefficient: Expr) -> BaseForm | Expr:
         """Take the action of this form on a function."""
         if not isinstance(coefficient, Expr):
             return NotImplemented
@@ -278,23 +292,23 @@ class BaseForm(UFLType):
 
         return action(self, coefficient)
 
-    def __truediv__(self, scalar):
+    def __truediv__(self, scalar: Expr | complex) -> BaseForm:
         """Scale this form by ``1 / scalar``."""
         if not is_scalar_constant_expression(scalar):
             raise TypeError("A form can only be divided by a scalar constant.")
         return self.__rmul__(1 / scalar)
 
-    def __ne__(self, other):
+    def __ne__(self, other: object) -> bool:
         """Immediately evaluate the != operator (as opposed to the == operator)."""
         return not self.equals(other)
 
-    def __call__(self, x):
+    def __call__(self, x: Expr | BaseForm) -> BaseForm | Expr:
         """Take the action of this form on ``x``."""
         from ufl.formoperators import action
 
         return action(self, x)
 
-    def _ufl_compute_hash_(self):
+    def _ufl_compute_hash_(self) -> int:
         """Compute the hash."""
         # Ensure compatibility with MultiFunction
         # `hash(self)` will call the `__hash__` method of the subclass.
@@ -337,10 +351,13 @@ class Form(BaseForm):
     _subdomain_data: dict[AbstractDomain, dict[str, list[Any]]] | None
     _coefficient_numbering: dict[ufl.coefficient.Coefficient, int] | None
     _constant_numbering: dict[Constant, int] | None
-    _terminal_numbering: dict[Expr, int] | None
+    # A counted object can be a form in a slot of an operator, such as a Cofunction.
+    _terminal_numbering: dict[Counted, int] | None
     _base_form_operators: tuple[ufl.core.base_form_operator.BaseFormOperator, ...] | None
     _hash: int | None
     _signature: str | None
+    # A list, which is what extract_constants returns.
+    _constants: Sequence[Constant]
 
     # The integrals of a Form are mapped by map_integrands, not as operands.
     # Thus a Form is a leaf of the DAG of a BaseForm that contains it.
@@ -393,17 +410,17 @@ class Form(BaseForm):
         """Return a sequence of all integrals in form."""
         return self._integrals
 
-    def integrals_by_type(self, integral_type):
+    def integrals_by_type(self, integral_type: str) -> tuple[Integral, ...]:
         """Return a sequence of all integrals with a particular domain type."""
         return tuple(
             integral for integral in self.integrals() if integral.integral_type() == integral_type
         )
 
-    def integrals_by_domain(self, domain):
+    def integrals_by_domain(self, domain: AbstractDomain) -> tuple[Integral, ...]:
         """Return a sequence of all integrals with a particular integration domain."""
         return tuple(integral for integral in self.integrals() if integral.ufl_domain() == domain)
 
-    def empty(self):
+    def empty(self) -> bool:
         """Returns whether the form has no integrals."""
         return len(self.integrals()) == 0
 
@@ -420,16 +437,18 @@ class Form(BaseForm):
         assert self._integration_domains is not None
         return self._integration_domains
 
-    def ufl_cell(self):
+    def ufl_cell(self) -> AbstractCell:
         """Return the single cell this form is defined on.
 
         Fails if multiple cells are found.
         """
         return self.ufl_domain().ufl_cell()
 
-    def geometric_dimension(self):
+    def geometric_dimension(self) -> int:
         """Return the geometric dimension shared by all domains and functions in this form."""
-        gdims = tuple(set(domain.geometric_dimension for domain in self.ufl_domains()))
+        gdims: tuple[int, ...] = tuple(
+            set(domain.geometric_dimension for domain in self.ufl_domains())
+        )
         if len(gdims) != 1:
             raise ValueError(
                 "Expecting all domains and functions in a form "
@@ -437,31 +456,35 @@ class Form(BaseForm):
             )
         return gdims[0]
 
-    def domain_numbering(self):
+    def domain_numbering(self) -> dict[AbstractDomain, int]:
         """Return a contiguous numbering of domains in a mapping ``{domain:number}``."""
         if self._domain_numbering is None:
             self._analyze_domains()
+        assert self._domain_numbering is not None
         return self._domain_numbering
 
-    def subdomain_data(self):
+    def subdomain_data(self) -> dict[AbstractDomain, dict[str, list[Any]]]:
         """Returns a mapping on the form ``{domain:{integral_type: subdomain_data}}``."""
         if self._subdomain_data is None:
             self._analyze_subdomain_data()
+        assert self._subdomain_data is not None
         return self._subdomain_data
 
-    def coefficients(self):
+    def coefficients(self) -> tuple[ufl.coefficient.BaseCoefficient, ...]:
         """Return all ``Coefficient`` objects found in form."""
         if self._coefficients is None:
             self._analyze_form_arguments()
+        assert self._coefficients is not None
         return self._coefficients
 
-    def base_form_operators(self):
+    def base_form_operators(self) -> tuple[ufl.core.base_form_operator.BaseFormOperator, ...]:
         """Return all ``BaseFormOperator`` objects found in form."""
         if self._base_form_operators is None:
             self._analyze_base_form_operators()
+        assert self._base_form_operators is not None
         return self._base_form_operators
 
-    def coefficient_numbering(self):
+    def coefficient_numbering(self) -> dict[ufl.coefficient.Coefficient, int]:
         """Return a contiguous numbering of coefficients in a mapping ``{coefficient:number}``."""
         # cyclic import
         from ufl.coefficient import Coefficient
@@ -474,11 +497,11 @@ class Form(BaseForm):
             }
         return self._coefficient_numbering
 
-    def constants(self):
+    def constants(self) -> Sequence[Constant]:
         """Get constants."""
         return self._constants
 
-    def constant_numbering(self):
+    def constant_numbering(self) -> dict[Constant, int]:
         """Return a contiguous numbering of constants in a mapping ``{constant:number}``."""
         if self._constant_numbering is None:
             self._constant_numbering = {
@@ -488,7 +511,7 @@ class Form(BaseForm):
             }
         return self._constant_numbering
 
-    def terminal_numbering(self):
+    def terminal_numbering(self) -> dict[Counted, int]:
         """Return a contiguous numbering for all counted objects in the form.
 
         The returned object is mapping from terminal to its number (an integer).
@@ -511,21 +534,22 @@ class Form(BaseForm):
             self._terminal_numbering = numbering
         return self._terminal_numbering
 
-    def signature(self):
+    def signature(self) -> str:
         """Signature for use with jit cache (independent of incidental numbering of indices etc)."""
         if self._signature is None:
             self._compute_signature()
+        assert self._signature is not None
         return self._signature
 
     # --- Operator implementations ---
 
-    def __hash__(self):
+    def __hash__(self) -> int:
         """Hash."""
         if self._hash is None:
             self._hash = hash(tuple(hash(itg) for itg in self.integrals()))
         return self._hash
 
-    def __ne__(self, other):
+    def __ne__(self, other: object) -> bool:
         """Immediate evaluation of the != operator (as opposed to the == operator)."""
         return not self.equals(other)
 
@@ -539,12 +563,24 @@ class Form(BaseForm):
             return False
         return all(a == b for a, b in zip(self._integrals, other._integrals))
 
-    def __radd__(self, other):
+    @overload
+    def __radd__(self, other: Form | ZeroBaseForm | Zero | float) -> Form: ...
+
+    @overload
+    def __radd__(self, other: BaseForm | Zero | float) -> BaseForm: ...
+
+    def __radd__(self, other: BaseForm | Zero | float) -> BaseForm:
         """Add."""
         # Ordering of form additions make no difference
         return self.__add__(other)
 
-    def __add__(self, other):
+    @overload
+    def __add__(self, other: Form | ZeroBaseForm | Zero | float) -> Form: ...
+
+    @overload
+    def __add__(self, other: BaseForm | Zero | float) -> BaseForm: ...
+
+    def __add__(self, other: BaseForm | Zero | float) -> BaseForm:
         """Add."""
         if isinstance(other, Form):
             # Add integrals from both forms
@@ -570,15 +606,27 @@ class Form(BaseForm):
             # Let python protocols do their job if we don't handle it
             return NotImplemented
 
-    def __sub__(self, other):
+    @overload
+    def __sub__(self, other: Form | ZeroBaseForm | Zero | float) -> Form: ...
+
+    @overload
+    def __sub__(self, other: BaseForm | Zero | float) -> BaseForm: ...
+
+    def __sub__(self, other: BaseForm | Zero | float) -> BaseForm:
         """Subtract other form from this one."""
         return self + (-other)
 
-    def __rsub__(self, other):
+    @overload
+    def __rsub__(self, other: Form | ZeroBaseForm | float) -> Form: ...
+
+    @overload
+    def __rsub__(self, other: BaseForm | float) -> BaseForm: ...
+
+    def __rsub__(self, other: BaseForm | float) -> BaseForm:
         """Subtract this form from other."""
         return other + (-self)
 
-    def __neg__(self):
+    def __neg__(self) -> Form:
         """Negate all integrals in form.
 
         This enables the handy "-form" syntax for e.g. the
@@ -586,14 +634,19 @@ class Form(BaseForm):
         """
         return Form([-itg for itg in self.integrals()])
 
-    def __rmul__(self, scalar):
+    def __rmul__(self, scalar: Expr | complex) -> Form:
         """Multiply all integrals in form with constant scalar value."""
         # This enables the handy "0*form" or "dt*form" syntax
         if is_scalar_constant_expression(scalar):
             return Form([scalar * itg for itg in self.integrals()])
         return NotImplemented
 
-    def __call__(self, *args, **kwargs):
+    # Unlike BaseForm.__call__, which takes the action on its one argument.
+    def __call__(  # type: ignore[override]
+        self,
+        *args: Expr | BaseForm | complex,
+        **kwargs: Mapping[Any, Expr | BaseForm | complex] | None,
+    ) -> Form:
         """UFL form operator: Evaluate form by replacing arguments and coefficients.
 
         Replaces form.arguments() with given positional arguments in
@@ -614,7 +667,7 @@ class Form(BaseForm):
 
         Is equivalent to M == grad(f)**2*dx.
         """
-        repdict: dict[Expr, Any] = {}
+        repdict: dict[Any, Any] = {}
 
         if args:
             arguments = self.arguments()
@@ -642,7 +695,7 @@ class Form(BaseForm):
 
     # --- String conversion functions, for UI purposes only ---
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Compute shorter string representation of form. This can be huge for complicated forms."""
         # Warning used for making sure we don't use this in the general pipeline:
         # warning("Calling str on form is potentially expensive and
@@ -651,7 +704,7 @@ class Form(BaseForm):
         s = "\n  +  ".join(map(str, self.integrals()))
         return s or "<empty Form>"
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         """Compute repr string of form. This can be huge for complicated forms."""
         # Warning used for making sure we don't use this in the general pipeline:
         # warning("Calling repr on form is potentially expensive and
@@ -679,7 +732,9 @@ class Form(BaseForm):
         for o in chain(
             self.arguments(), self.coefficients(), self.constants(), self.geometric_quantities()
         ):
-            domain = extract_unique_domain(o, expand_mesh_sequence=False)
+            # An argument or coefficient is an Expr, or a Coargument or Cofunction, which
+            # extract_unique_domain handles as well.
+            domain = extract_unique_domain(o, expand_mesh_sequence=False)  # type: ignore[arg-type]
             if domain is not None:
                 domains_in_integrands.update(domain.meshes)
         domains_in_integrands -= set(self._integration_domains)
@@ -690,7 +745,7 @@ class Form(BaseForm):
         # self._domain_numbering.keys() (wrapped in extract_domains()).
         self._domain_numbering = {d: i for i, d in enumerate(all_domains)}
 
-    def _analyze_subdomain_data(self):
+    def _analyze_subdomain_data(self) -> None:
         """Analyze subdomain data."""
         integration_domains = self.ufl_domains()
         integrals = self.integrals()
@@ -724,30 +779,33 @@ class Form(BaseForm):
         self._coefficients = tuple(sorted(set(coefficients), key=lambda x: x.count()))
         self._geometric_quantities = geometric_quantities  # sorted by (type, domain)
 
-    def _analyze_base_form_operators(self):
+    def _analyze_base_form_operators(self) -> None:
         """Analyze which BaseFormOperator objects can be found in the form."""
         from ufl.algorithms.analysis import extract_base_form_operators
 
         base_form_ops = extract_base_form_operators(self)
         self._base_form_operators = tuple(sorted(base_form_ops, key=lambda x: x.count()))
 
-    def _compute_renumbering(self):
+    def _compute_renumbering(self) -> dict[Any, int]:
         """Compute renumbering."""
         dn = self.domain_numbering()
         tn = self.terminal_numbering()
-        renumbering = {}
+        renumbering: dict[Any, int] = {}
         renumbering.update(dn)
         renumbering.update(tn)
         return renumbering
 
-    def _compute_signature(self):
+    def _compute_signature(self) -> None:
         """Compute signature."""
         from ufl.algorithms.signature import compute_form_signature
 
         self._signature = compute_form_signature(self, self._compute_renumbering())
 
 
-def as_form(form):
+_FormT = TypeVar("_FormT", bound=BaseForm | Expr | complex)
+
+
+def as_form(form: _FormT) -> _FormT:
     """Convert to form if not a form, otherwise return form."""
     if not isinstance(form, BaseForm) and form != 0:
         raise ValueError(f"Unable to convert object to a UFL form: {ufl_err_str(form)}")
@@ -773,8 +831,13 @@ class FormSum(BaseForm):
         "_weights",
         "ufl_operands",
     )
+    _components: list[BaseForm]
+    _weights: list[Expr | complex]
+    _hash: int | None
 
-    def __new__(cls, *args, **kwargs):
+    def __new__(  # type: ignore[misc]
+        cls, *args: tuple[BaseForm, Expr | complex], **kwargs: Any
+    ) -> BaseForm:
         """Create a new FormSum."""
         # All the components are `ZeroBaseForm`
         if all(component == 0 for component, _ in args):
@@ -796,15 +859,15 @@ class FormSum(BaseForm):
 
         return super().__new__(cls)
 
-    def __init__(self, *components):
+    def __init__(self, *components: tuple[BaseForm, Expr | complex]) -> None:
         """Initialise."""
         BaseForm.__init__(self)
 
         # Remove `ZeroBaseForm` components
         filtered_components = [(component, w) for component, w in components if component != 0]
 
-        weights = []
-        full_components = []
+        weights: list[Expr | complex] = []
+        full_components: list[BaseForm] = []
         for component, w in filtered_components:
             if isinstance(component, FormSum):
                 full_components.extend(component.components())
@@ -835,11 +898,11 @@ class FormSum(BaseForm):
         """Return a new FormSum with new components and the same weights."""
         return FormSum(*zip(operands, self._weights))
 
-    def _sum_variational_components(self):
+    def _sum_variational_components(self) -> None:
         """Sum variational components."""
-        var_forms = None
-        other_components = []
-        new_weights = []
+        var_forms: Form | None = None
+        other_components: list[BaseForm] = []
+        new_weights: list[Expr | complex] = []
         for i, component in enumerate(self._components):
             if isinstance(component, Form):
                 if var_forms:
@@ -859,13 +922,13 @@ class FormSum(BaseForm):
         """Return all ``Argument`` objects found in form."""
         from ufl.argument import Coargument
 
-        arguments = []
-        coefficients = []
+        arguments: list[ufl.argument.BaseArgument] = []
+        coefficients: list[ufl.coefficient.BaseCoefficient] = []
         for component in self._components:
             arguments.extend(component.arguments())
             coefficients.extend(component.coefficients())
 
-        def argument_key(a):
+        def argument_key(a: ufl.argument.BaseArgument) -> tuple[int, bool, int | None]:
             """Sort by number, then a Coargument first, then by part, with no part first.
 
             A Coargument in V* brings an Argument in V with the same number, and it
@@ -882,13 +945,14 @@ class FormSum(BaseForm):
         """Analyze which domains can be found in FormSum."""
         self._domains = collect_domains(self.components())
 
-    def ufl_domains(self):
+    def ufl_domains(self) -> tuple[AbstractDomain, ...]:
         """Return all domains found in the base form."""
         if self._domains is None:
             self._analyze_domains()
+        assert self._domains is not None
         return self._domains
 
-    def __hash__(self):
+    def __hash__(self) -> int:
         """Hash."""
         if self._hash is None:
             self._hash = hash(
@@ -908,11 +972,11 @@ class FormSum(BaseForm):
             and all(a == b for a, b in zip(self.weights(), other.weights()))
         )
 
-    def empty(self):
+    def empty(self) -> bool:
         """Returns whether the FormSum has no components."""
         return len(self.components()) == 0
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Compute shorter string representation of form. This can be huge for complicated forms."""
         # Warning used for making sure we don't use this in the general pipeline:
         # warning("Calling str on form is potentially expensive and
@@ -921,7 +985,7 @@ class FormSum(BaseForm):
         s = "\n  +  ".join(f"{w}*{c}" for c, w in zip(self.components(), self.weights()))
         return s or "<empty FormSum>"
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         """Compute repr string of form. This can be huge for complicated forms."""
         # Warning used for making sure we don't use this in the general pipeline:
         # warning("Calling repr on form is potentially expensive and
@@ -961,13 +1025,16 @@ class ZeroBaseForm(BaseForm):
         "ufl_operands",
     )
     _arguments: tuple[ufl.argument.BaseArgument, ...]
+    _hash: int | None
+    _signature: str | None
 
-    def __init__(self, arguments):
+    def __init__(self, arguments: Iterable[ufl.argument.BaseArgument]) -> None:
         """Initialise."""
         BaseForm.__init__(self)
         arguments = tuple(arguments)
         self._arguments = arguments
-        self.ufl_operands = arguments
+        # Every argument is an Argument or a Coargument, so an Expr or a BaseForm.
+        self.ufl_operands = arguments  # type: ignore[assignment]
         self._hash = None
         self._signature = None
         self._domains = None
@@ -987,29 +1054,30 @@ class ZeroBaseForm(BaseForm):
         """Analyze which domains can be found in ZeroBaseForm."""
         self._domains = collect_domains(self.ufl_operands)
 
-    def ufl_domains(self):
+    def ufl_domains(self) -> tuple[AbstractDomain, ...]:
         """Return all domains found in the base form."""
         if self._domains is None:
             self._analyze_domains()
+        assert self._domains is not None
         return self._domains
 
-    def empty(self):
+    def empty(self) -> bool:
         """Returns whether the ZeroBaseForm has no components, which is always true."""
         return True
 
-    def integrals(self):
+    def integrals(self) -> tuple[Integral, ...]:
         """Return the integrals of the form. A ZeroBaseForm has none."""
         return ()
 
-    def terminal_numbering(self):
+    def terminal_numbering(self) -> dict[Counted, int]:
         """Return an empty numbering, since a ZeroBaseForm has no terminals to number."""
         return {}
 
-    def constants(self):
+    def constants(self) -> Sequence[Constant]:
         """Return the constants of the form. A ZeroBaseForm has none."""
         return ()
 
-    def signature(self):
+    def signature(self) -> str:
         """Return a signature for use with JIT caches."""
         if self._signature is None:
             renumbering = {domain: i for i, domain in enumerate(self.ufl_domains())}
@@ -1019,15 +1087,15 @@ class ZeroBaseForm(BaseForm):
             self._signature = hashlib.sha512(str(data).encode("utf-8")).hexdigest()
         return self._signature
 
-    def __ne__(self, other):
+    def __ne__(self, other: object) -> bool:
         """Overwrite BaseForm.__neq__ which relies on `equals`."""
         return not self == other
 
-    def equals(self, other):
+    def equals(self, other: object) -> bool:
         """Check whether the other object is a ZeroBaseForm with equal arguments, or zero."""
         return self == other
 
-    def __eq__(self, other):
+    def __eq__(self, other: object) -> bool:  # type: ignore[override]
         """Check equality."""
         if type(other) is ZeroBaseForm:
             if self is other:
@@ -1038,16 +1106,16 @@ class ZeroBaseForm(BaseForm):
         else:
             return False
 
-    def __hash__(self):
+    def __hash__(self) -> int:
         """Hash."""
         if self._hash is None:
             self._hash = hash(("ZeroBaseForm", hash(self._arguments)))
         return self._hash
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Format as a string."""
         return "ZeroBaseForm({})".format(", ".join(str(arg) for arg in self._arguments))
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         """Representation."""
         return "ZeroBaseForm({})".format(", ".join(repr(arg) for arg in self._arguments))

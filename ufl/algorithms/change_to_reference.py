@@ -7,6 +7,7 @@
 # SPDX-License-Identifier:    LGPL-3.0-or-later
 
 from functools import singledispatchmethod
+from typing import overload
 
 import ufl.classes
 from ufl.checks import is_cellwise_constant
@@ -225,7 +226,17 @@ class ChangeToReferenceGrad(DAGTraverser[ufl.classes.Expr | ufl.classes.BaseForm
         )
 
 
-def change_to_reference_grad(e):
+@overload
+def change_to_reference_grad(e: ufl.classes.Expr) -> ufl.classes.Expr: ...
+
+
+@overload
+def change_to_reference_grad(e: ufl.classes.BaseForm) -> ufl.classes.BaseForm: ...
+
+
+def change_to_reference_grad(
+    e: ufl.classes.Expr | ufl.classes.BaseForm,
+) -> ufl.classes.Expr | ufl.classes.BaseForm:
     """Change Grad objects in expression to products of JacobianInverse and ReferenceGrad.
 
     Assumes the expression is preprocessed or at least that derivatives

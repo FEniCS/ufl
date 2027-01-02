@@ -50,7 +50,7 @@ class LinearCombinationExtractor(DAGTraverser[_Result]):
     non-linear operations (e.g., attempting to multiply two lists together).
     """
 
-    def __init__(self, **kwargs):
+    def __init__(self, **kwargs: Any) -> None:
         """Initialize LinearCombinationExtractor with memoization and no compression.
 
         Compression is disabled to avoid hashing unhashable return types (like lists)
@@ -200,10 +200,18 @@ class LinearCombinationExtractor(DAGTraverser[_Result]):
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.Indexed, *operands: _Result, **kwargs: Any) -> _Result:
         base_res, indices_res = operands
+        # The rule for a MultiIndex returns it unchanged. Checked for the type checker.
+        assert isinstance(indices_res, ufl.classes.MultiIndex)
 
         if isinstance(base_res, list):
             # Propagate any valid indexing (free, fixed, or slice) to the spatial field
-            return [(w, ufl.classes.Indexed(f, indices_res)) for w, f in base_res]
+            res: _LinearCombination = []
+            for w, f in base_res:
+                # A function in an indexed expression is an expression, unlike a
+                # component of a FormSum. Checked for the type checker.
+                assert isinstance(f, ufl.classes.Expr)
+                res.append((w, ufl.classes.Indexed(f, indices_res)))
+            return res
 
         return ufl.classes.Indexed(base_res, indices_res)
 
@@ -211,10 +219,15 @@ class LinearCombinationExtractor(DAGTraverser[_Result]):
     @DAGTraverser.postorder
     def _(self, o: ufl.classes.ComponentTensor, *operands: _Result, **kwargs: Any) -> _Result:
         expr_res, indices_res = operands
+        # The rule for a MultiIndex returns it unchanged. Checked for the type checker.
+        assert isinstance(indices_res, ufl.classes.MultiIndex)
 
         if isinstance(expr_res, list):
-            res = []
+            res: _LinearCombination = []
             for w, f in expr_res:
+                # A function in a component tensor is an expression, unlike a
+                # component of a FormSum. Checked for the type checker.
+                assert isinstance(f, ufl.classes.Expr)
                 # 1. Reconstruct the tensor operation around the spatial field
                 reconstructed_func = ufl.classes.ComponentTensor(f, indices_res)
 

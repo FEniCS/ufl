@@ -5,6 +5,8 @@
 #
 # SPDX-License-Identifier:    LGPL-3.0-or-later
 
+from typing import Any
+
 # Export list for ufl.classes
 __all_classes__ = ["Equation"]
 
@@ -17,12 +19,12 @@ class Equation:
     Form objects.
     """
 
-    def __init__(self, lhs, rhs):
+    def __init__(self, lhs: Any, rhs: Any) -> None:
         """Create equation lhs == rhs."""
         self.lhs = lhs
         self.rhs = rhs
 
-    def __bool__(self):
+    def __bool__(self) -> bool:
         """Evaluate bool(lhs_form == rhs_form).
 
         This will not trigger when setting 'equation = a == L',
@@ -35,23 +37,26 @@ class Equation:
         if type(self.lhs) != type(self.rhs):  # noqa: E721
             return False
         # Try to delegate to equals function
+        # The operands are arbitrary objects, so the result is annotated here.
         if hasattr(self.lhs, "equals"):
-            return self.lhs.equals(self.rhs)
+            lhs_equal: bool = self.lhs.equals(self.rhs)
+            return lhs_equal
         elif hasattr(self.rhs, "equals"):
-            return self.rhs.equals(self.lhs)
+            rhs_equal: bool = self.rhs.equals(self.lhs)
+            return rhs_equal
         else:
             raise ValueError("Either lhs or rhs of Equation must implement self.equals(other).")
 
     __nonzero__ = __bool__
 
-    def __eq__(self, other):
+    def __eq__(self, other: object) -> bool:
         """Compare two equations by comparing lhs and rhs."""
         return isinstance(other, Equation) and self.lhs == other.lhs and self.rhs == other.rhs
 
-    def __hash__(self):
+    def __hash__(self) -> int:
         """Hash."""
         return hash((hash(self.lhs), hash(self.rhs)))
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         """Representation."""
         return f"Equation({self.lhs!r}, {self.rhs!r})"

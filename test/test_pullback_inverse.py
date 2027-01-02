@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from utils import FiniteElement, LagrangeElement, MixedElement, SymmetricElement
 
-from ufl import Cell, Coefficient, FunctionSpace, Mesh
+from ufl import Cell, Coefficient, FunctionSpace, Mesh, as_vector
 from ufl.algorithms.apply_derivatives import apply_derivatives
 from ufl.algorithms.cancel_jacobian_products import cancel_jacobian_products
 from ufl.algorithms.remove_component_tensors import remove_component_tensors
@@ -96,3 +96,12 @@ def test_apply_inverse_is_not_defined(pullback):
             pullback.apply_inverse(reference)
     else:
         assert pullback.apply_inverse(reference) == reference
+
+
+def test_mixed_pullback_requires_a_domain():
+    element = MixedElement([U, Vd])
+    expr = as_vector([1.0, 2.0, 3.0])
+    with pytest.raises(ValueError, match="Expecting an expression with a domain"):
+        element.pullback.apply(expr)
+    with pytest.raises(ValueError, match="Expecting an expression with a domain"):
+        element.pullback.apply_inverse(expr)

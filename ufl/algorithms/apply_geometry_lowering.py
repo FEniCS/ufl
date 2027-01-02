@@ -11,9 +11,10 @@ of mostly the Jacobian and reference cell data.
 # SPDX-License-Identifier:    LGPL-3.0-or-later
 
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from functools import reduce, singledispatchmethod
 from itertools import combinations
+from typing import overload
 
 import ufl.classes
 from ufl.classes import (
@@ -56,7 +57,7 @@ from ufl.tensors import as_tensor, as_vector
 class GeometryLoweringApplier(DAGTraverser[ufl.classes.Expr]):
     """Geometry lowering."""
 
-    def __init__(self, preserve_types=()):
+    def __init__(self, preserve_types: Iterable[type[Expr]] = ()) -> None:
         """Initialise."""
         super().__init__()
         # Store preserve_types as boolean lookup table
@@ -93,7 +94,7 @@ class GeometryLoweringApplier(DAGTraverser[ufl.classes.Expr]):
         x = self(SpatialCoordinate(domain))
         return ReferenceGrad(x)
 
-    def _future_jacobian(self, o):
+    def _future_jacobian(self, o: ufl.classes.Expr) -> ufl.classes.Expr:
         """Apply to _future_jacobian."""
         # If we're not using Coefficient to represent the spatial
         # coordinate, we can just as well just return o here too
@@ -505,7 +506,23 @@ class GeometryLoweringApplier(DAGTraverser[ufl.classes.Expr]):
         return r
 
 
-def apply_geometry_lowering(form, preserve_types=()):
+@overload
+def apply_geometry_lowering(form: Form, preserve_types: Iterable[type[Expr]] = ()) -> Form: ...
+
+
+@overload
+def apply_geometry_lowering(
+    form: Integral, preserve_types: Iterable[type[Expr]] = ()
+) -> Integral: ...
+
+
+@overload
+def apply_geometry_lowering(form: Expr, preserve_types: Iterable[type[Expr]] = ()) -> Expr: ...
+
+
+def apply_geometry_lowering(
+    form: Form | Integral | Expr, preserve_types: Iterable[type[Expr]] = ()
+) -> Form | Integral | Expr:
     """Change GeometricQuantity objects in expression to the lowest level GeometricQuantity objects.
 
     Assumes the expression is preprocessed or at least that derivatives have been expanded.

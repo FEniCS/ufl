@@ -7,15 +7,20 @@
 #
 # Modified by Anders Logg, 2008
 
+from collections.abc import Mapping
+from typing import Any
+
 from ufl.checks import is_true_ufl_scalar, is_ufl_scalar
 from ufl.constantvalue import ComplexValue, IntValue, ScalarValue, Zero, as_ufl, zero
-from ufl.core.expr import ufl_err_str
+from ufl.core.expr import Expr, ufl_err_str
+from ufl.core.multiindex import Index, MultiIndex
 from ufl.core.operator import Operator
 from ufl.core.ufl_type import ufl_type
 from ufl.index_combination_utils import merge_unique_indices
 from ufl.indexed import Indexed
 from ufl.precedence import parstr
 from ufl.sorting import sorted_expr
+from ufl.utils.stacks import StackDict
 
 # --- Algebraic operators ---
 
@@ -26,7 +31,7 @@ class Sum(Operator):
 
     __slots__ = ()
 
-    def __new__(cls, a, b):
+    def __new__(cls, a: Expr | complex, b: Expr | complex) -> Expr:  # type: ignore[misc]
         """Create a new Sum."""
         # Make sure everything is an Expr
         a = as_ufl(a)
@@ -50,16 +55,14 @@ class Sum(Operator):
             return a
 
         # Handle scalars specially and sort operands
-        sa = isinstance(a, ScalarValue)
-        sb = isinstance(b, ScalarValue)
-        if sa and sb:
+        if isinstance(a, ScalarValue) and isinstance(b, ScalarValue):
             # Apply constant propagation
             return as_ufl(a._value + b._value)
-        elif sa:
+        elif isinstance(a, ScalarValue):
             # Place scalar first
             # operands = (a, b)
             pass  # a, b = a, b
-        elif sb:
+        elif isinstance(b, ScalarValue):
             # Place scalar first
             # operands = (b, a)
             a, b = b, a
@@ -76,39 +79,45 @@ class Sum(Operator):
         self._init(a, b)
         return self
 
-    def _init(self, a, b):
+    def _init(self, a: Expr, b: Expr) -> None:
         """Initialise."""
         self.ufl_operands = (a, b)
 
-    def __init__(self, a, b):
+    def __init__(self, a: Expr | complex, b: Expr | complex) -> None:
         """Initialise."""
         Operator.__init__(self)
 
     @property
-    def ufl_shape(self):
+    def ufl_shape(self) -> tuple[int, ...]:
         """Return the shape of the first operand."""
         return self.ufl_operands[0].ufl_shape
 
     @property
-    def ufl_free_indices(self):
+    def ufl_free_indices(self) -> tuple[int, ...]:
         """Return the free indices of the first operand."""
         return self.ufl_operands[0].ufl_free_indices
 
     @property
-    def ufl_index_dimensions(self):
+    def ufl_index_dimensions(self) -> tuple[int, ...]:
         """Return the index dimensions of the first operand."""
         return self.ufl_operands[0].ufl_index_dimensions
 
-    def _simplify_indexed(self, multiindex):
+    def _simplify_indexed(self, multiindex: MultiIndex) -> Expr:
         """Return a simplified Expr used in the constructor of Indexed(self, multiindex)."""
         a, b = self.ufl_operands
         return Sum(Indexed(a, multiindex), Indexed(b, multiindex))
 
-    def evaluate(self, x, mapping, component, index_values):
+    def evaluate(
+        self,
+        x: Any,
+        mapping: Mapping[Expr, Any],
+        component: tuple[int, ...],
+        index_values: StackDict[Index, int],
+    ) -> Any:
         """Evaluate."""
         return sum(o.evaluate(x, mapping, component, index_values) for o in self.ufl_operands)
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Format as a string."""
         return " + ".join([parstr(o, self) for o in self.ufl_operands])
 
@@ -121,7 +130,7 @@ class Product(Operator):
     ufl_free_indices: tuple[int, ...]
     ufl_index_dimensions: tuple[int, ...]
 
-    def __new__(cls, a, b):
+    def __new__(cls, a: Expr | complex, b: Expr | complex) -> Expr:  # type: ignore[misc]
         """Create a new product."""
         # Conversion
         a = as_ufl(a)
@@ -145,17 +154,15 @@ class Product(Operator):
                 b.ufl_index_dimensions,
             )
             return Zero((), fi, fid)
-        sa = isinstance(a, ScalarValue)
-        sb = isinstance(b, ScalarValue)
-        if sa and sb:  # const * const = const
+        if isinstance(a, ScalarValue) and isinstance(b, ScalarValue):  # const * const = const
             # FIXME: Handle free indices like with zero? I think
             # IntValue may be index annotated now?
             return as_ufl(a._value * b._value)
-        elif sa:  # 1 * b = b
+        elif isinstance(a, ScalarValue):  # 1 * b = b
             if a._value == 1:
                 return b
             # a, b = a, b
-        elif sb:  # a * 1 = a
+        elif isinstance(b, ScalarValue):  # a * 1 = a
             if b._value == 1:
                 return a
             a, b = b, a
@@ -172,7 +179,7 @@ class Product(Operator):
         self._init(a, b)
         return self
 
-    def _init(self, a, b):
+    def _init(self, a: Expr, b: Expr) -> None:
         """Constructor, called by __new__ with already checked arguments."""
         self.ufl_operands = (a, b)
 
@@ -183,13 +190,19 @@ class Product(Operator):
         self.ufl_free_indices = fi
         self.ufl_index_dimensions = fid
 
-    def __init__(self, a, b):
+    def __init__(self, a: Expr | complex, b: Expr | complex) -> None:
         """Initialise."""
         Operator.__init__(self)
 
     ufl_shape = ()
 
-    def evaluate(self, x, mapping, component, index_values):
+    def evaluate(
+        self,
+        x: Any,
+        mapping: Mapping[Expr, Any],
+        component: tuple[int, ...],
+        index_values: StackDict[Index, int],
+    ) -> Any:
         """Evaluate."""
         ops = self.ufl_operands
         sh = self.ufl_shape
@@ -206,7 +219,7 @@ class Product(Operator):
             tmp *= o.evaluate(x, mapping, (), index_values)
         return tmp
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Format as a string."""
         a, b = self.ufl_operands
         return " * ".join((parstr(a, self), parstr(b, self)))
@@ -218,7 +231,7 @@ class Division(Operator):
 
     __slots__ = ()
 
-    def __new__(cls, a, b):
+    def __new__(cls, a: Expr | complex, b: Expr | complex) -> Expr:  # type: ignore[misc]
         """Create a new Division."""
         # Conversion
         a = as_ufl(a)
@@ -243,7 +256,8 @@ class Division(Operator):
         # a/b". Avoiding integer division by casting to float
         if isinstance(a, ScalarValue) and isinstance(b, ScalarValue):
             try:
-                return as_ufl(float(a._value) / float(b._value))
+                # float() raises a TypeError for a complex value, which is handled below.
+                return as_ufl(float(a._value) / float(b._value))  # type: ignore[arg-type]
             except TypeError:
                 return as_ufl(complex(a._value) / complex(b._value))
         # Simplification "a / a" -> "1"
@@ -255,34 +269,40 @@ class Division(Operator):
         self._init(a, b)
         return self
 
-    def _init(self, a, b):
+    def _init(self, a: Expr, b: Expr) -> None:
         """Initialise."""
         self.ufl_operands = (a, b)
 
-    def __init__(self, a, b):
+    def __init__(self, a: Expr | complex, b: Expr | complex) -> None:
         """Initialise."""
         Operator.__init__(self)
 
     ufl_shape = ()  # self.ufl_operands[0].ufl_shape
 
     @property
-    def ufl_free_indices(self):
+    def ufl_free_indices(self) -> tuple[int, ...]:
         """Return the free indices of the first operand."""
         return self.ufl_operands[0].ufl_free_indices
 
     @property
-    def ufl_index_dimensions(self):
+    def ufl_index_dimensions(self) -> tuple[int, ...]:
         """Return the index dimensions of the first operand."""
         return self.ufl_operands[0].ufl_index_dimensions
 
-    def evaluate(self, x, mapping, component, index_values):
+    def evaluate(
+        self,
+        x: Any,
+        mapping: Mapping[Expr, Any],
+        component: tuple[int, ...],
+        index_values: StackDict[Index, int],
+    ) -> Any:
         """Evaluate."""
         a, b = self.ufl_operands
         a = a.evaluate(x, mapping, component, index_values)
         b = b.evaluate(x, mapping, component, index_values)
         return a / b
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Format as a string."""
         return f"{parstr(self.ufl_operands[0], self)} / {parstr(self.ufl_operands[1], self)}"
 
@@ -293,7 +313,7 @@ class Power(Operator):
 
     __slots__ = ()
 
-    def __new__(cls, a, b):
+    def __new__(cls, a: Expr | complex, b: Expr | complex) -> Expr:  # type: ignore[misc]
         """Create new Power."""
         # Conversion
         a = as_ufl(a)
@@ -326,34 +346,40 @@ class Power(Operator):
         self._init(a, b)
         return self
 
-    def _init(self, a, b):
+    def _init(self, a: Expr, b: Expr) -> None:
         """Initialise."""
         self.ufl_operands = (a, b)
 
-    def __init__(self, a, b):
+    def __init__(self, a: Expr | complex, b: Expr | complex) -> None:
         """Initialise."""
         Operator.__init__(self)
 
     ufl_shape = ()
 
     @property
-    def ufl_free_indices(self):
+    def ufl_free_indices(self) -> tuple[int, ...]:
         """Return the free indices of the first operand."""
         return self.ufl_operands[0].ufl_free_indices
 
     @property
-    def ufl_index_dimensions(self):
+    def ufl_index_dimensions(self) -> tuple[int, ...]:
         """Return the index dimensions of the first operand."""
         return self.ufl_operands[0].ufl_index_dimensions
 
-    def evaluate(self, x, mapping, component, index_values):
+    def evaluate(
+        self,
+        x: Any,
+        mapping: Mapping[Expr, Any],
+        component: tuple[int, ...],
+        index_values: StackDict[Index, int],
+    ) -> Any:
         """Evalute."""
         a, b = self.ufl_operands
         a = a.evaluate(x, mapping, component, index_values)
         b = b.evaluate(x, mapping, component, index_values)
         return a**b
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Format as a string."""
         a, b = self.ufl_operands
         return f"{parstr(a, self)} ** {parstr(b, self)}"
@@ -365,7 +391,7 @@ class Abs(Operator):
 
     __slots__ = ()
 
-    def __new__(cls, a):
+    def __new__(cls, a: Expr | complex) -> Expr:  # type: ignore[misc]
         """Create a new Abs."""
         a = as_ufl(a)
 
@@ -379,31 +405,38 @@ class Abs(Operator):
 
         return Operator.__new__(cls)
 
-    def __init__(self, a):
+    def __init__(self, a: Expr | complex) -> None:
         """Initialise."""
-        Operator.__init__(self, (a,))
+        # __new__ creates an instance only for an expression, which as_ufl returns unchanged
+        Operator.__init__(self, (as_ufl(a),))
 
     @property
-    def ufl_shape(self):
+    def ufl_shape(self) -> tuple[int, ...]:
         """Return the shape of the first operand."""
         return self.ufl_operands[0].ufl_shape
 
     @property
-    def ufl_free_indices(self):
+    def ufl_free_indices(self) -> tuple[int, ...]:
         """Return the free indices of the first operand."""
         return self.ufl_operands[0].ufl_free_indices
 
     @property
-    def ufl_index_dimensions(self):
+    def ufl_index_dimensions(self) -> tuple[int, ...]:
         """Return the index dimensions of the first operand."""
         return self.ufl_operands[0].ufl_index_dimensions
 
-    def evaluate(self, x, mapping, component, index_values):
+    def evaluate(
+        self,
+        x: Any,
+        mapping: Mapping[Expr, Any],
+        component: tuple[int, ...],
+        index_values: StackDict[Index, int],
+    ) -> Any:
         """Evaluate."""
         a = self.ufl_operands[0].evaluate(x, mapping, component, index_values)
         return abs(a)
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Format as a string."""
         (a,) = self.ufl_operands
         return f"|{parstr(a, self)}|"
@@ -415,7 +448,7 @@ class Conj(Operator):
 
     __slots__ = ()
 
-    def __new__(cls, a):
+    def __new__(cls, a: Expr | complex) -> Expr:  # type: ignore[misc]
         """Creatr a new Conj."""
         a = as_ufl(a)
 
@@ -429,31 +462,38 @@ class Conj(Operator):
 
         return Operator.__new__(cls)
 
-    def __init__(self, a):
+    def __init__(self, a: Expr | complex) -> None:
         """Initialise."""
-        Operator.__init__(self, (a,))
+        # __new__ creates an instance only for an expression, which as_ufl returns unchanged
+        Operator.__init__(self, (as_ufl(a),))
 
     @property
-    def ufl_shape(self):
+    def ufl_shape(self) -> tuple[int, ...]:
         """Return the shape of the first operand."""
         return self.ufl_operands[0].ufl_shape
 
     @property
-    def ufl_free_indices(self):
+    def ufl_free_indices(self) -> tuple[int, ...]:
         """Return the free indices of the first operand."""
         return self.ufl_operands[0].ufl_free_indices
 
     @property
-    def ufl_index_dimensions(self):
+    def ufl_index_dimensions(self) -> tuple[int, ...]:
         """Return the index dimensions of the first operand."""
         return self.ufl_operands[0].ufl_index_dimensions
 
-    def evaluate(self, x, mapping, component, index_values):
+    def evaluate(
+        self,
+        x: Any,
+        mapping: Mapping[Expr, Any],
+        component: tuple[int, ...],
+        index_values: StackDict[Index, int],
+    ) -> Any:
         """Evaluate."""
         a = self.ufl_operands[0].evaluate(x, mapping, component, index_values)
         return a.conjugate()
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Format as a string."""
         (a,) = self.ufl_operands
         return f"conj({parstr(a, self)})"
@@ -465,7 +505,7 @@ class Real(Operator):
 
     __slots__ = ()
 
-    def __new__(cls, a):
+    def __new__(cls, a: Expr | complex) -> Expr:  # type: ignore[misc]
         """Create a new Real."""
         a = as_ufl(a)
 
@@ -481,31 +521,38 @@ class Real(Operator):
 
         return Operator.__new__(cls)
 
-    def __init__(self, a):
+    def __init__(self, a: Expr | complex) -> None:
         """Initialise."""
-        Operator.__init__(self, (a,))
+        # __new__ creates an instance only for an expression, which as_ufl returns unchanged
+        Operator.__init__(self, (as_ufl(a),))
 
     @property
-    def ufl_shape(self):
+    def ufl_shape(self) -> tuple[int, ...]:
         """Return the shape of the first operand."""
         return self.ufl_operands[0].ufl_shape
 
     @property
-    def ufl_free_indices(self):
+    def ufl_free_indices(self) -> tuple[int, ...]:
         """Return the free indices of the first operand."""
         return self.ufl_operands[0].ufl_free_indices
 
     @property
-    def ufl_index_dimensions(self):
+    def ufl_index_dimensions(self) -> tuple[int, ...]:
         """Return the index dimensions of the first operand."""
         return self.ufl_operands[0].ufl_index_dimensions
 
-    def evaluate(self, x, mapping, component, index_values):
+    def evaluate(
+        self,
+        x: Any,
+        mapping: Mapping[Expr, Any],
+        component: tuple[int, ...],
+        index_values: StackDict[Index, int],
+    ) -> Any:
         """Evaluate."""
         a = self.ufl_operands[0].evaluate(x, mapping, component, index_values)
         return a.real
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Format as a string."""
         (a,) = self.ufl_operands
         return f"Re[{parstr(a, self)}]"
@@ -517,7 +564,7 @@ class Imag(Operator):
 
     __slots__ = ()
 
-    def __new__(cls, a):
+    def __new__(cls, a: Expr | complex) -> Expr:  # type: ignore[misc]
         """Create a new Imag."""
         a = as_ufl(a)
 
@@ -531,31 +578,38 @@ class Imag(Operator):
 
         return Operator.__new__(cls)
 
-    def __init__(self, a):
+    def __init__(self, a: Expr | complex) -> None:
         """Initialise."""
-        Operator.__init__(self, (a,))
+        # __new__ creates an instance only for an expression, which as_ufl returns unchanged
+        Operator.__init__(self, (as_ufl(a),))
 
     @property
-    def ufl_shape(self):
+    def ufl_shape(self) -> tuple[int, ...]:
         """Return the shape of the first operand."""
         return self.ufl_operands[0].ufl_shape
 
     @property
-    def ufl_free_indices(self):
+    def ufl_free_indices(self) -> tuple[int, ...]:
         """Return the free indices of the first operand."""
         return self.ufl_operands[0].ufl_free_indices
 
     @property
-    def ufl_index_dimensions(self):
+    def ufl_index_dimensions(self) -> tuple[int, ...]:
         """Return the index dimensions of the first operand."""
         return self.ufl_operands[0].ufl_index_dimensions
 
-    def evaluate(self, x, mapping, component, index_values):
+    def evaluate(
+        self,
+        x: Any,
+        mapping: Mapping[Expr, Any],
+        component: tuple[int, ...],
+        index_values: StackDict[Index, int],
+    ) -> Any:
         """Evaluate."""
         a = self.ufl_operands[0].evaluate(x, mapping, component, index_values)
         return a.imag
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Format as a string."""
         (a,) = self.ufl_operands
         return f"Im[{parstr(a, self)}]"
