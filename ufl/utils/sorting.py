@@ -8,40 +8,47 @@
 
 import typing
 import warnings
+from collections import deque
+from collections.abc import Hashable, Mapping, Sequence
 
 import numpy as np
 
+_T = typing.TypeVar("_T", bound=Hashable)
 
-def topological_sorting(nodes, edges):
-    """Return a topologically sorted list of the nodes.
 
-    Implemented algorithm from Wikipedia (http://en.wikipedia.org/wiki/Topological_sorting).
+def topological_sorting(nodes: Sequence[_T], edges: Mapping[_T, Sequence[_T]]) -> list[_T]:
+    """Sort nodes so that each node comes before the targets of its edges.
 
-    No error for cyclic edges...
+    Args:
+        nodes: The nodes.
+        edges: The targets of the edges from each node, with an entry for every node.
+
+    Returns:
+        The sorted nodes. Nodes on a cycle, or reachable from one, are omitted.
     """
-    L = []
-    S = nodes[:]
-    for node in nodes:
-        for es in edges.values():
-            if node in es and node in S:
-                S.remove(node)
-                break
+    # Work with node numbers to avoid hashing the nodes in the main loop.
+    keys = list(edges)
+    number = {node: i for i, node in enumerate(keys)}
+    targets = [[number[target] for target in ts] for ts in edges.values()]
+    incoming = [0] * len(keys)
+    for ts in targets:
+        for j in ts:
+            incoming[j] += 1
 
-    while S:
-        node = S.pop(0)
-        L.append(node)
-        node_edges = edges[node]
-        while node_edges:
-            m = node_edges.pop(0)
-            found = False
-            for es in edges.values():
-                found = m in es
-                if found:
-                    break
-            if not found:
-                S.insert(0, m)
+    ready = deque(number[node] for node in nodes if not incoming[number[node]])
+    result: list[_T] = []
+    while ready:
+        i = ready.popleft()
+        result.append(keys[i])
+        ts, targets[i] = targets[i], []
+        for j in ts:
+            incoming[j] -= 1
+            if not incoming[j]:
+                # A node that has just become free comes before the waiting ones. Knuth's
+                # Algorithm T puts it last, which is also valid but gives a different order.
+                ready.appendleft(j)
 
-    return L
+    return result
 
 
 def sorted_by_count(seq):
