@@ -56,7 +56,7 @@ def read_lines_decoded(fn):
 
     def match(line):
         """Match."""
-        return r.match(line, re.ASCII)
+        return r.match(line)
 
     # First read lines as bytes
     with open(fn, "rb") as f:
@@ -66,7 +66,8 @@ def read_lines_decoded(fn):
     for i in range(min(2, len(lines))):
         m = match(lines[i])
         if m:
-            (encoding,) = m.groups()
+            # The name of the encoding, without the line ending
+            encoding = m.group(1).strip().decode("ascii")
             # Drop encoding line
             lines = lines[:i] + lines[i + 1 :]
             break
