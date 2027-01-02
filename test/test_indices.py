@@ -27,7 +27,8 @@ from ufl import (
     sin,
     triangle,
 )
-from ufl.classes import IndexSum
+from ufl.classes import ComponentTensor, IndexSum, MultiIndex
+from ufl.index_combination_utils import remove_indices
 
 # TODO: add more expressions to test as many possible combinations of
 # index notation as feasible...
@@ -375,3 +376,14 @@ def test_renumber_indices_accepts_cofunctions():
         component for component in result.components() if type(component) is type(form)
     )
     assert renumbered_form == ufl.algorithms.renumbering.renumber_indices(form)
+
+
+def test_remove_no_indices():
+    assert remove_indices((1, 4), (2, 3), ()) == ((1, 4), (2, 3), ())
+
+    domain = Mesh(LagrangeElement(triangle, 1, (2,)))
+    v = Coefficient(FunctionSpace(domain, LagrangeElement(triangle, 1, (2,))))
+    A = ComponentTensor(2 * v[i], MultiIndex(()))
+    assert A.ufl_shape == ()
+    assert A.ufl_free_indices == (i.count(),)
+    assert A.ufl_index_dimensions == (2,)
