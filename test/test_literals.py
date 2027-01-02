@@ -4,7 +4,7 @@ __date__ = "2011-04-14"
 import numpy as np
 
 from ufl import PermutationSymbol, as_matrix, as_vector, indices, product
-from ufl.classes import Indexed
+from ufl.classes import FixedIndex, Indexed
 from ufl.constantvalue import ComplexValue, FloatValue, IntValue, Zero, as_ufl
 
 
@@ -131,6 +131,15 @@ def test_permutation_symbol_3(self):
     self.assertIsInstance(e[i, j, k], Indexed)
     x = (0, 0, 0)
     self.assertEqual((e[i, j, k] * e[i, j, k])(x), 6)
+
+
+def test_permutation_symbol_fixed_indices():
+    e = PermutationSymbol(3)
+    for i in range(3):
+        for j in range(3):
+            for k in range(3):
+                assert e[FixedIndex(i), FixedIndex(j), FixedIndex(k)] == e[i, j, k]
+                assert e[FixedIndex(i), j, FixedIndex(k)] == e[i, j, k]
 
 
 def test_permutation_symbol_n(self):

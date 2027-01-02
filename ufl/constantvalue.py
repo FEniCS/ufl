@@ -507,10 +507,12 @@ class PermutationSymbol(ConstantValue):
         This function body is taken from
         http://www.mathkb.com/Uwe/Forum.aspx/math/29865/N-integer-Levi-Civita
         """
+        # Fixed indices are compared by their values.
+        values = [int(k) for k in x]
         result = IntValue(1)
-        for i, x1 in enumerate(x):
-            for j in range(i + 1, len(x)):
-                x2 = x[j]
+        for i, x1 in enumerate(values):
+            for j in range(i + 1, len(values)):
+                x2 = values[j]
                 if x1 > x2:
                     result = -result
                 elif x1 == x2:
