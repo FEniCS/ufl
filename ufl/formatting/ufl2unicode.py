@@ -292,7 +292,7 @@ def get_integral_symbol(integral_type, domain, subdomain_id):
     """Get the symbol for an integral."""
     tdim = domain.topological_dimension
     codim = integral_type_to_codim[integral_type]
-    itgdim = tdim - codim
+    itgdim = 0 if codim == "tdim" else tdim - codim
 
     # ipost = integral_postfixes[integral_type]
     istr = integral_by_dim[itgdim]
@@ -367,7 +367,11 @@ def form2unicode(form, formdata):
     for itg in integrals:
         integrand_string = expression2unicode(itg.integrand(), argument_names, coefficient_names)
 
-        istr, dxstr = get_integral_symbol(itg.integral_type(), itg.ufl_domain(), itg.subdomain_id())
+        # A preprocessed form has tuples of subdomain ids, another form can have a single id
+        subdomain_id = itg.subdomain_id()
+        if not isinstance(subdomain_id, tuple):
+            subdomain_id = (subdomain_id,)
+        istr, dxstr = get_integral_symbol(itg.integral_type(), itg.ufl_domain(), subdomain_id)
 
         line = f"{istr} {integrand_string} {dxstr}"
         lines.append(line)
